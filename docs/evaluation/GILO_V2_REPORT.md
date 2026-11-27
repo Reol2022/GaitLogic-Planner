@@ -30,7 +30,8 @@
 - 固定契约评测：80/80，其中预分区留出 20/20；不打自然语言专业分。
 - 原 Coach 离线评测：32/32，`scripts/evaluate_coach_agent.py --no-write`。
 - Coach/对话/Evidence/训练事实最终定向回归：211 passed；Runner State/Weekly Review/AI Plan/MCP HTTP 与检索定向回归：94 passed、6 skipped。不能与全量或子集叠加计数。
-- 全量后端一轮：1337 passed、202 skipped、3 failed。旧 MCP 分页失败在精确基线的独立快照复现；Windows 公开边界测试启用 Python UTF-8 模式后在两侧都通过。统一评测曾只统计到 230/275，需区分单独运行及 MCP 子进程超时；不修改旧 suite 或伪报全量通过。
+- 全量后端一轮：1337 passed、202 skipped、3 failed。旧 MCP 分页失败在精确基线的独立快照复现；Windows 公开边界测试启用 Python UTF-8 模式后在两侧都通过。统一评测在沙箱内 134 秒后仅统计到 230/275（MCP 是受 120 秒子进程边界约束的 45 个案例）；允许本地 stdio 子进程后同一断言单独通过（34.82 秒）。没有重跑整套，因此不报全量通过。
+- 提交前公开边界扫描通过；最终 Gilo 分析与 Context Builder 子集 123 passed，覆盖提交前最后一处日期过滤修改。
 - RAG 固定 Holdout：成功加载 40 个冻结案例；本地没有真实 embedding/index 配置，Dense、Qdrant、BM25、Hybrid、Rerank 均未打分。检索单测不等于真实检索 Holdout 分数。
 - Web 类型检查、生产构建、231 项测试通过。构建有第三方注释与包体告警。
 - 实际模型版本、真人评分、Token、成本、端到端延迟：未测。本地简单跑量路径结构上减少至 0 次生成，但不对真实线上节省作数值承诺。
