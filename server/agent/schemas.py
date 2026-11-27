@@ -128,6 +128,11 @@ class AgentContextSeed(AgentContractModel):
 
 class AgentContext(AgentContractModel):
     workout_detail: dict[str, JsonValue] | None = None
+    analysis_task: str | None = None
+    analysis_profile: dict[str, JsonValue] | None = None
+    training_analysis: list[dict[str, JsonValue]] = Field(default_factory=list, max_length=3)
+    historical_comparison: dict[str, JsonValue] | None = None
+    runner_pace_reference: dict[str, JsonValue] | None = None
     request_id: UUID
     user_id: int = Field(gt=0)
     intent: AgentIntent

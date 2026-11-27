@@ -1,5 +1,8 @@
 from __future__ import annotations
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
+from server.agent.coach_analysis_task import FOCUSED_ANALYSIS_KINDS, resolve_analysis_task
 from server.agent.enums import AgentIntent
 from server.agent.schemas import AgentConversationMessage
 
@@ -52,16 +55,28 @@ class CoachTaskClassifier:
         conversation_summary: str | None = None,
     ) -> AgentIntent:
         normalized = message.strip().lower()
+        if any(marker in normalized for marker in cls._STATUS_MARKERS):
+            return AgentIntent.PERSONAL_TRAINING_STATUS
+        if any(marker in normalized for marker in cls._STATE_MARKERS):
+            return AgentIntent.EXPLAIN_RUNNER_STATE
+        task = resolve_analysis_task(normalized, datetime.now(ZoneInfo("Asia/Shanghai")), conversation_context or ())
+        if task is not None:
+            if task.distance_only:
+                return AgentIntent.PERSONAL_TRAINING_FACT_QUERY
+            if task.kind in {"PLAN_REVIEW", "PLAN_COMPLIANCE", "TRAINING_ADVICE"}:
+                return AgentIntent.PLAN_ADJUSTMENT_ANALYSIS
+            if task.kind in FOCUSED_ANALYSIS_KINDS:
+                return AgentIntent.PERSONAL_TRAINING_ANALYSIS
+        if any(marker in normalized for marker in ("什么是", "有什么作用", "一般怎么", "怎么计算", "what is")) and not any(
+            marker in normalized for marker in ("我", "今天", "昨天", "本周", "本月", " my ")
+        ):
+            return AgentIntent.GENERAL_TRAINING_QUESTION
         if (any(marker in normalized for marker in ("分析", "复盘", "分段", "练得怎么样", "跑得怎么样", "analyse", "analyze"))
             and any(marker in normalized for marker in ("今天", "今日", "昨天", "训练", "跑步", "workout_log:", "external_activity:"))
             and not any(marker in normalized for marker in ("该怎么", "应该怎么", "计划怎么", "今天该", "今天应该"))):
             return AgentIntent.PERSONAL_TRAINING_ANALYSIS
         if any(marker in normalized for marker in cls._TODAY_MARKERS):
             return AgentIntent.TODAY_RECOMMENDATION
-        if any(marker in normalized for marker in cls._STATUS_MARKERS):
-            return AgentIntent.PERSONAL_TRAINING_STATUS
-        if any(marker in normalized for marker in cls._STATE_MARKERS):
-            return AgentIntent.EXPLAIN_RUNNER_STATE
         if normalized.rstrip("!！。.?？") in cls._GREETING_MARKERS:
             return AgentIntent.CASUAL_CONVERSATION
         if cls._is_capability_query(normalized):

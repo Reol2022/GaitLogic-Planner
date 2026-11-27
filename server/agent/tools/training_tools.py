@@ -38,7 +38,7 @@ class GetRecentTrainingTool(AgentTool):
     description = "Read bounded normalized recent workout facts for the authenticated runner."
     input_model = RecentTrainingInput
     output_model = RecentTrainingOutput
-    allowed_intents = _ALL_TRAINING_INTENTS
+    allowed_intents = (*_ALL_TRAINING_INTENTS, AgentIntent.PERSONAL_TRAINING_FACT_QUERY)
     provided_fact_domains = (
         "training_volume",
         "training_frequency",

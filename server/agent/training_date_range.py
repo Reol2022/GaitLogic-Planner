@@ -40,6 +40,9 @@ def parse_training_date_range(message: str, current_time: datetime) -> TrainingD
         return TrainingDateRange(today.replace(day=1), today, "CURRENT_CALENDAR_MONTH", "本月截至当前日期")
     if any(marker in text for marker in ("本周", "这周", "this week")):
         return TrainingDateRange(today - timedelta(days=today.weekday()), today, "CURRENT_CALENDAR_WEEK", "本周截至当前日期")
+    if any(marker in text for marker in ("上周", "last week")):
+        monday = today - timedelta(days=today.weekday())
+        return TrainingDateRange(monday - timedelta(days=7), monday - timedelta(days=1), "PREVIOUS_CALENDAR_WEEK", "上一个完整自然周")
     if any(marker in text for marker in ("最近7天", "近7天", "过去7天", "last 7 days")):
         return TrainingDateRange(today - timedelta(days=6), today, "ROLLING_7_DAYS", "最近 7 天")
     if any(marker in text for marker in ("最近28天", "近28天", "最近四周", "近四周", "last 28 days")):

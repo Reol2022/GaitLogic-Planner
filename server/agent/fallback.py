@@ -10,6 +10,7 @@ from server.agent.enums import (
     AgentTraceStatus,
 )
 from server.agent.knowledge_references import KNOWLEDGE_TOOL_NAME
+from server.agent.professional_training_analysis import render_available_workouts
 from server.agent.schemas import AgentContext, AgentNotice, AgentTodayRecommendation
 from server.agent.today_recommendation import build_authoritative_today_facts
 from server.agent.trace import AgentTrace
@@ -102,6 +103,11 @@ class DeterministicCoachFallback:
                 else "Model explanation is unavailable. Personal training facts are incomplete, so no personalised conclusion or formal plan change is generated."
             )
             summary = "Personal analysis unavailable"
+            if context.analysis_task:
+                reported = render_available_workouts(context, chinese=chinese)
+                if reported:
+                    answer = reported
+                    summary = "Available recorded workout facts"
         else:
             answer = (
                 "模型解释暂不可用。当前只能提供已注册的公开训练规则摘要，不能生成新的训练结论。"

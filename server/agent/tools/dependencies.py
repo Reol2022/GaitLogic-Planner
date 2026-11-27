@@ -3,7 +3,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date
 
+from sqlalchemy import select
+from sqlalchemy.orm import selectinload
 from sqlalchemy.orm import Session
+from planner_core.database.models import PaceProfile
 
 from server.services import (
     planned_workout_service,
@@ -36,6 +39,22 @@ class CoachAgentToolDependencies:
 
     def current_runner_state(self, user_id: int):
         return self.runner_state_service.get_current_for_user_id(user_id)
+
+    def configured_pace_reference(self, user_id: int) -> dict | None:
+        profile = self.db.scalar(select(PaceProfile).where(PaceProfile.user_id == user_id)
+            .options(selectinload(PaceProfile.zones))
+            .order_by(PaceProfile.updated_at.desc(), PaceProfile.id.desc()).limit(1))
+        if profile is None:
+            return None
+        return {
+            "source_ref": f"pace_profile:{profile.id}", "basis": "CONFIGURED_TARGETS_NOT_CURRENT_PHYSIOLOGY",
+            "configured_at": profile.updated_at.isoformat(),
+            "algorithm_version": profile.algorithm_version,
+            "vdot": float(profile.vdot),
+            "zones": [{"code": zone.zone_code.value, "lower_pace_s_per_km": zone.pace_min_seconds_per_km,
+                       "upper_pace_s_per_km": zone.pace_max_seconds_per_km}
+                      for zone in sorted(profile.zones, key=lambda item: item.sort_order)[:8]],
+        }
 
     def runner_state_history(self, user_id: int, limit: int):
         return self.snapshot_service.list_snapshots(user_id=user_id, limit=limit, offset=0)

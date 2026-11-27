@@ -1,13 +1,17 @@
 from __future__ import annotations
 
 import json
+import re
 from copy import deepcopy
+from datetime import date, timedelta
 from time import perf_counter
 from typing import Any, Callable
 
 from pydantic import ValidationError
 
 from server.agent.context import AgentContextBuilder
+from server.agent.coach_analysis_task import FOCUSED_ANALYSIS_KINDS, resolve_analysis_task
+from server.agent.professional_training_analysis import analyze_workout, compare_recorded_sessions
 from server.agent.enums import (
     AgentToolStatus,
     AgentTraceEventType,
@@ -67,11 +71,13 @@ class AgentTrainingContextBuilder(AgentContextBuilder):
         *,
         registry: AgentToolRegistry,
         progress_callback: Callable[[str, list[Any]], None] | None = None,
+        pace_reference_reader: Callable[[int], dict | None] | None = None,
         **kwargs: Any,
     ) -> None:
         super().__init__(**kwargs)
         self.registry = registry
         self.progress_callback = progress_callback
+        self.pace_reference_reader = pace_reference_reader
 
     def build(
         self,
@@ -81,14 +87,26 @@ class AgentTrainingContextBuilder(AgentContextBuilder):
         trace: AgentTrace | None = None,
     ) -> AgentContext:
         context = super().build(request, seed)
-        results = list(context.tool_results)
-        values = context.model_dump(mode="python")
-        missing = dict(context.missing_reasons)
+        task = resolve_analysis_task(request.message, context.current_time, context.conversation_context)
         policy = resolve_required_facts_policy(
             intent=request.intent,
             message=request.message,
             current_time=context.current_time,
+            task=task,
         )
+        focused = task is not None and (
+            (request.intent.value == "PERSONAL_TRAINING_FACT_QUERY" and task.distance_only)
+            or (request.intent.value in {"PERSONAL_TRAINING_ANALYSIS", "PLAN_ADJUSTMENT_ANALYSIS"}
+                and task.kind in FOCUSED_ANALYSIS_KINDS)
+        )
+        if focused:
+            context = context.model_copy(update={
+                "analysis_task": task.kind,
+                "analysis_profile": {"required": list(policy.required_fact_set), "optional": list(policy.optional_fact_set),
+                    "next_advice": task.next_advice, "compare_history": task.compare_history, "distance_only": task.distance_only,
+                    "start_date": task.window.start_date.isoformat() if not task.refs else None,
+                    "end_date": task.window.end_date.isoformat() if not task.refs else None},
+            })
         preloads = list(policy.tool_preloads)
         available_tools = {
             definition.name for definition in self.registry.list_tools(request.intent)
@@ -99,33 +117,69 @@ class AgentTrainingContextBuilder(AgentContextBuilder):
         ):
             preloads.append((KNOWLEDGE_TOOL_NAME, {"query": request.message}))
         preload_limit = min(self.limits.max_tool_calls, len(preloads))
-        if preload_limit:
+        if preload_limit or (focused and task.refs and "get_workout_detail" in available_tools):
             self._report_progress("FACTS_LOADING", [])
         for name, arguments in preloads[:preload_limit]:
-            started = perf_counter()
-            if trace is not None:
-                trace.add_event(
-                    AgentTraceEventType.CONTEXT_TOOL_STARTED,
-                    AgentTraceStatus.STARTED,
-                    tool_name=name,
-                )
-            result = self.registry.invoke(name, arguments, context)
-            if trace is not None:
-                trace.add_event(
-                    AgentTraceEventType.CONTEXT_TOOL_COMPLETED,
-                    AgentTraceStatus.SUCCEEDED
-                    if result.status == AgentToolStatus.SUCCEEDED
-                    else AgentTraceStatus.FAILED,
-                    tool_name=name,
-                    safe_error_code=result.safe_error_code,
-                    duration_ms=(perf_counter() - started) * 1000,
-                )
+            result = self._invoke(name, arguments, context, trace)
             context = merge_agent_tool_results(context, [result])
-            results = list(context.tool_results)
-            values = context.model_dump(mode="python")
-            missing = dict(context.missing_reasons)
-        if request.intent.value == "PERSONAL_TRAINING_ANALYSIS" and "get_workout_detail" in available_tools:
-            import re
+        if focused and task.kind in {"TODAY_WORKOUT_ANALYSIS", "ACTIVITY_ANALYSIS", "RACE_REVIEW"}:
+            recent = context.recent_training or {}
+            # Read only the requested refs or a bounded set on a single local date.
+            candidates = task.refs or tuple(dict.fromkeys(
+                row["record_ref"] for row in recent.get("items", []) if isinstance(row, dict)
+                and isinstance(row.get("record_ref"), str)
+                and recent.get("range_start") == recent.get("range_end") == task.window.start_date.isoformat()
+                and row.get("date") == recent.get("range_start")
+            ))[:3]
+            analyses = []
+            historical_target = None
+            if "get_workout_detail" in available_tools:
+                for ref in candidates:
+                    if len(context.tool_results) >= self.limits.max_tool_calls:
+                        break
+                    result = self._invoke("get_workout_detail", {"record_ref": ref}, context, trace)
+                    if result.status == AgentToolStatus.SUCCEEDED and isinstance(result.data, dict):
+                        analysis = analyze_workout(result.data)
+                        if analysis:
+                            analyses.append(analysis)
+                        if len(candidates) == 1 and result.data.get("linked_activity_count", 0) <= 1:
+                            historical_target = result.data.get("record")
+                        # Do not inject both bounded analysis segments and duplicate large detail payloads.
+                        compact = {key: value for key, value in result.data.items()
+                                   if key not in {"segments", "normalized_segments"}}
+                        result = result.model_copy(update={"data": compact})
+                    context = merge_agent_tool_results(context, [result])
+            context = context.model_copy(update={"training_analysis": analyses})
+            if (analyses and self.pace_reference_reader is not None
+                    and re.search(r"强度|配速区间|阈值|intensity|threshold", request.message, re.I)):
+                try:
+                    reference = self.pace_reference_reader(context.user_id)
+                except Exception:
+                    reference = None
+                if reference is not None:
+                    context = context.model_copy(update={"runner_pace_reference": reference})
+            if task.compare_history and isinstance(historical_target, dict) and "get_recent_training" in available_tools and len(context.tool_results) < self.limits.max_tool_calls:
+                try:
+                    date_of_target = date.fromisoformat(historical_target.get("date"))
+                except (TypeError, ValueError):
+                    date_of_target = None
+                if date_of_target is not None and date_of_target <= context.current_time.date():
+                    history = self._invoke("get_recent_training", {
+                        "start_date": (date_of_target - timedelta(days=28)).isoformat(),
+                        "end_date": (date_of_target - timedelta(days=1)).isoformat(),
+                        "range_kind": "HISTORY_BEFORE_ACTIVITY", "limit": 20,
+                    }, context, trace)
+                    if history.status == AgentToolStatus.SUCCEEDED and isinstance(history.data, dict):
+                        comparison = compare_recorded_sessions(historical_target, history.data.get("items", []))
+                        context = context.model_copy(update={"historical_comparison": comparison})
+                    # Keep audit provenance, but do not replace the requested date's canonical facts.
+                    context = context.model_copy(update={
+                        "tool_results": [*context.tool_results, history.model_copy(update={"data": None})]
+                    })
+            if task.knowledge_topic and analyses and KNOWLEDGE_TOOL_NAME in available_tools and len(context.tool_results) < self.limits.max_tool_calls:
+                result = self._invoke(KNOWLEDGE_TOOL_NAME, {"query": task.knowledge_topic}, context, trace)
+                context = merge_agent_tool_results(context, [result])
+        elif not focused and request.intent.value == "PERSONAL_TRAINING_ANALYSIS" and "get_workout_detail" in available_tools:
             explicit = re.search(r"(?:workout_log|external_activity):[1-9][0-9]{0,17}", request.message)
             recent = context.recent_training or {}
             items = recent.get("items", [])
@@ -133,11 +187,24 @@ class AgentTrainingContextBuilder(AgentContextBuilder):
             target_ref = explicit.group(0) if explicit else (
                 items[0].get("record_ref") if single_day and len(items)==1 and recent.get("details_complete") else None)
             if target_ref and len(context.tool_results) < self.limits.max_tool_calls:
-                result = self.registry.invoke("get_workout_detail", {"record_ref":target_ref}, context)
+                result = self._invoke("get_workout_detail", {"record_ref":target_ref}, context, trace)
                 context = merge_agent_tool_results(context,[result])
-        if preload_limit:
+        if context.tool_results:
             self._report_progress("FACTS_READY", list(context.tool_results))
         return self._bounded_context(context)
+
+    def _invoke(self, name, arguments, context, trace):
+        started = perf_counter()
+        if trace is not None:
+            trace.add_event(AgentTraceEventType.CONTEXT_TOOL_STARTED, AgentTraceStatus.STARTED, tool_name=name)
+        result = self.registry.invoke(name, arguments, context)
+        if trace is not None:
+            trace.add_event(
+                AgentTraceEventType.CONTEXT_TOOL_COMPLETED,
+                AgentTraceStatus.SUCCEEDED if result.status == AgentToolStatus.SUCCEEDED else AgentTraceStatus.FAILED,
+                tool_name=name, safe_error_code=result.safe_error_code, duration_ms=(perf_counter() - started) * 1000,
+            )
+        return result
 
     def _report_progress(self, stage: str, results: list[Any]) -> None:
         if self.progress_callback is None:
@@ -174,13 +241,27 @@ class AgentTrainingContextBuilder(AgentContextBuilder):
         if size() > self.limits.max_context_chars and values.get("runner_state_history"):
             trimmed = True
             values["runner_state_history"]["items"] = []
-        if size() > self.limits.max_context_chars and values.get("recent_training"):
+        if size() > self.limits.max_context_chars and values.get("recent_training") and not values.get("analysis_task"):
             trimmed = True
             values["recent_training"]["items"] = []
         if size() > self.limits.max_context_chars:
             trimmed = True
             for result in values["tool_results"]:
-                result["data"] = None
+                # Canonical knowledge catalog is materialized from the retrieval result.
+                if result["tool_name"] != KNOWLEDGE_TOOL_NAME or not values.get("analysis_task"):
+                    result["data"] = None
+        if size() > self.limits.max_context_chars and values.get("analysis_task"):
+            trimmed = True
+            for field in ("segments", "normalized_segments", "activities"):
+                if values.get("workout_detail"):
+                    values["workout_detail"].pop(field, None)
+            for analysis in values["training_analysis"]:
+                analysis["segments"] = []
+            if values.get("recent_training"):
+                values["recent_training"]["items"] = values["recent_training"].get("items", [])[:3]
+            if size() > self.limits.max_context_chars:
+                for result in values["tool_results"]:
+                    result["data"] = None
         if trimmed:
             values["limitations"] = [
                 *values.get("limitations", []),

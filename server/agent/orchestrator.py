@@ -39,6 +39,7 @@ from server.agent.trace import AgentTrace
 from server.agent.training_context_builder import merge_agent_tool_results
 from server.agent.validator import AgentResponseValidator
 from server.agent.prompts import build_coach_agent_system_prompt
+from server.agent.professional_training_analysis import render_distance_fact
 from server.domain.evidence import EvidenceAssessmentStatus, EvidenceJudgeResult, ReflectSummary
 from server.observability.tracing import NOOP_TRACER, SafeTracer, active_trace_handle
 from server.observability.decision import classify_decision_outcome
@@ -152,8 +153,19 @@ class GaitLogicCoachAgent:
         context: AgentContext,
         operation: str = "judge",
     ) -> tuple[AgentContext, EvidenceJudgeResult]:
+        domains = relevant_domains_for_request(request.intent, request.message)
+        if context.analysis_task in {"TODAY_WORKOUT_ANALYSIS", "ACTIVITY_ANALYSIS", "RACE_REVIEW"}:
+            domains = ["training_volume", "recent_intensity"]
+            if (context.analysis_profile or {}).get("next_advice"):
+                domains += ["training_load", "recovery"]
+        elif context.analysis_task == "PERIOD_ANALYSIS":
+            domains = ["training_volume", "training_frequency", "recent_intensity", "training_load"]
+        elif context.analysis_task == "PLAN_COMPLIANCE":
+            domains = ["plan_execution", "training_volume"]
+        elif context.analysis_task == "TRAINING_ADVICE":
+            domains = ["training_load", "recent_intensity", "recovery"]
         result = self.evidence_judge.assess(
-            relevant_domains=relevant_domains_for_request(request.intent, request.message),
+            relevant_domains=domains,
             evidence=materialize_agent_evidence(context),
         )
         self.last_evidence_result = result
@@ -525,7 +537,7 @@ class GaitLogicCoachAgent:
             "get_runner_state_history",
             "get_training_data_quality",
         }.issubset(completed_tool_names)
-        if request.intent == AgentIntent.TODAY_RECOMMENDATION or (
+        if context.analysis_task is not None or request.intent == AgentIntent.TODAY_RECOMMENDATION or (
             request.intent == AgentIntent.EXPLAIN_RUNNER_STATE
             and explain_context_complete
         ):
@@ -770,6 +782,8 @@ class GaitLogicCoachAgent:
         *,
         context_seed: AgentContextSeed | None = None,
     ) -> AgentResponse:
+        self.last_context = None
+        self.last_evidence_result = None
         handle = active_trace_handle()
         trace = AgentTrace(
             request_id=request.request_id,
@@ -807,12 +821,20 @@ class GaitLogicCoachAgent:
             )
         trace.add_event(AgentTraceEventType.CONTEXT_BUILT, AgentTraceStatus.SUCCEEDED)
 
+        if context.analysis_task in {"FACT_QUERY", "CLARIFY_ACTIVITY"}:
+            answer = (render_distance_fact(context) if context.analysis_task == "FACT_QUERY" else
+                      "你说的是哪一次活动或哪一组？告诉我日期或活动记录，我再对照实际分段。")
+            return self._finish(
+                request=request, trace=trace, context=context, status=AgentRunStatus.SUCCEEDED,
+                output=AgentModelOutput(intent=request.intent, answer=answer),
+            )
         context, evidence_result = self._judge_context(request=request, context=context)
-        context, evidence_result = self._reflect_context(
-            request=request,
-            context=context,
-            initial=evidence_result,
-        )
+        if context.analysis_task is None:
+            context, evidence_result = self._reflect_context(
+                request=request,
+                context=context,
+                initial=evidence_result,
+            )
         self.last_evidence_result = evidence_result
 
         execution_state = AgentExecutionState()

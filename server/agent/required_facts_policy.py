@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Literal
 
+from server.agent.coach_analysis_task import AnalysisTask
 from server.agent.enums import AgentIntent
 from server.agent.training_date_range import parse_race_context, parse_training_date_range
 
@@ -27,6 +28,7 @@ class RequiredFactsPolicy:
     required_fact_set: tuple[str, ...]
     tool_preloads: tuple[ToolPreload, ...]
     knowledge_retrieval: KnowledgeRetrievalMode
+    optional_fact_set: tuple[str, ...] = ()
 
     @property
     def requires_knowledge_retrieval(self) -> bool:
@@ -132,9 +134,36 @@ _POLICIES: dict[AgentIntent, RequiredFactsPolicy] = {
 
 
 def resolve_required_facts_policy(
-    *, intent: AgentIntent, message: str, current_time: datetime
+    *, intent: AgentIntent, message: str, current_time: datetime, task: AnalysisTask | None = None
 ) -> RequiredFactsPolicy:
     """Return the bounded policy for this request without executing any tool."""
+    if task is not None:
+        window = task.window
+        recent = ("get_recent_training", {
+            "start_date": window.start_date.isoformat(), "end_date": window.end_date.isoformat(),
+            "range_kind": window.kind, "range_label": window.label, "limit": 6 if window.days == 1 else 20,
+        })
+        if task.distance_only and intent == AgentIntent.PERSONAL_TRAINING_FACT_QUERY:
+            return RequiredFactsPolicy(intent, ("recent_training",), (recent,), "never")
+        if intent == AgentIntent.PERSONAL_TRAINING_ANALYSIS and task.kind == "CLARIFY_ACTIVITY":
+            return RequiredFactsPolicy(intent, (), (), "never")
+        if intent == AgentIntent.PERSONAL_TRAINING_ANALYSIS and task.kind in {"TODAY_WORKOUT_ANALYSIS", "ACTIVITY_ANALYSIS", "RACE_REVIEW"}:
+            preloads = () if task.refs else (recent,)
+            if task.next_advice:
+                preloads += (("get_runner_state", {}),)
+            return RequiredFactsPolicy(intent, ("workout_detail",) if task.refs else ("recent_training",),
+                                       preloads, "never", ("workout_detail", "runner_state", "training_knowledge"))
+        if intent == AgentIntent.PERSONAL_TRAINING_ANALYSIS and task.kind == "PERIOD_ANALYSIS":
+            return RequiredFactsPolicy(intent, ("recent_training",), (recent, ("get_runner_state", {})), "never", ("runner_state",))
+        if intent == AgentIntent.PLAN_ADJUSTMENT_ANALYSIS and task.kind in {"PLAN_REVIEW", "PLAN_COMPLIANCE", "TRAINING_ADVICE"}:
+            if task.kind == "TRAINING_ADVICE":
+                target = current_time.date() + timedelta(days=1)
+                return RequiredFactsPolicy(intent, ("runner_state",), (("get_runner_state", {}), recent,
+                    ("get_today_workout", {"target_date": target.isoformat()})), "never", ("recent_training", "today_workout"))
+            return RequiredFactsPolicy(intent, ("plan_window", "recent_training"), (
+                ("get_training_plan_window", {"start_date": window.start_date.isoformat(), "end_date": window.end_date.isoformat()}),
+                recent,
+            ), "never")
     if intent in {AgentIntent.PERSONAL_TRAINING_ANALYSIS, AgentIntent.PLAN_ADJUSTMENT_ANALYSIS}:
         requested = parse_training_date_range(message, current_time)
         recent_args = {

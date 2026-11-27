@@ -208,7 +208,7 @@ class GetCurrentTrainingCycleTool(AgentTool):
 
 class GetTrainingPlanWindowTool(AgentTool):
     name = "get_training_plan_window"
-    description = "Read a bounded future formal-plan window for the authenticated runner; never change it."
+    description = "Read a bounded formal-plan window for the authenticated runner; never change it."
     input_model = TrainingPlanWindowInput
     output_model = TrainingPlanWindowOutput
     allowed_intents = (
@@ -222,7 +222,7 @@ class GetTrainingPlanWindowTool(AgentTool):
 
     def execute(self, arguments: TrainingPlanWindowInput, context: AgentContext) -> TrainingPlanWindowOutput:
         range_end = arguments.end_date
-        range_source = "USER_STATED_RACE_DATE"
+        range_source = "USER_STATED_RACE_DATE" if arguments.prefer_confirmed_race_date else "REQUESTED_RANGE"
         limitations: list[AgentNotice] = []
         if arguments.prefer_confirmed_race_date:
             cycle = self.dependencies.current_cycle(context.user_id)

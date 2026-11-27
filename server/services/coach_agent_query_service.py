@@ -302,6 +302,7 @@ class CoachAgentQueryService:
             limits=limits,
             clock=self.clock,
             progress_callback=report_progress,
+            pace_reference_reader=getattr(dependencies, "configured_pace_reference", None),
         )
         agent = GaitLogicCoachAgent(
             gateway=gateway,
@@ -329,7 +330,9 @@ class CoachAgentQueryService:
         if not isinstance(effective_model, str) or not effective_model:
             effective_model = self.settings.coach_agent_model
         provider_status = initial_provider_status
-        if initial_provider_status == "SUCCEEDED":
+        if context is not None and context.analysis_task in {"FACT_QUERY", "CLARIFY_ACTIVITY"}:
+            provider_status = "NOT_CALLED"
+        elif initial_provider_status == "SUCCEEDED":
             # Provider delivery and Agent validation are independent.  A HTTP
             # 200 structured response that fails the validator must remain a
             # provider success in operational usage, while the Agent response
@@ -355,8 +358,10 @@ class CoachAgentQueryService:
         model_profile = response_metadata.get("model_profile")
         thinking_enabled = response_metadata.get("thinking_enabled")
         logger.info(
-            "coach_agent_task_result intent=%s profile=%s thinking_enabled=%s tool_calls=%s valid_facts=%s validator_status=%s duration_ms=%.2f",
+            "coach_agent_task_result intent=%s task=%s analysis_count=%s profile=%s thinking_enabled=%s tool_calls=%s valid_facts=%s validator_status=%s duration_ms=%.2f",
             intent.value,
+            (context.analysis_task or "legacy") if context is not None else "unavailable",
+            len(context.training_analysis) if context is not None else 0,
             model_profile if isinstance(model_profile, str) else "unknown",
             thinking_enabled if isinstance(thinking_enabled, bool) else False,
             len(tool_results),
@@ -385,9 +390,15 @@ class CoachAgentQueryService:
         context_has_tool_failure = context is not None and any(
             item.status != AgentToolStatus.SUCCEEDED for item in context.tool_results
         )
-        if agent_response.status == AgentRunStatus.SUCCEEDED and not context_has_tool_failure:
+        if agent_response.status == AgentRunStatus.SUCCEEDED and (
+            not context_has_tool_failure or (context is not None and context.analysis_task is not None)
+        ):
             warnings, limitations = _deduplicate_notices(
-                agent_response.warnings, agent_response.limitations
+                agent_response.warnings, [
+                    *agent_response.limitations,
+                    *([AgentNotice(code="FOCUSED_FACTS_PARTIAL", message="部分数据未能读取；回答仅依据这次成功取得的记录。")]
+                      if context_has_tool_failure else []),
+                ][:20]
             )
             return CoachQueryResponse(
                 request_id=agent_response.request_id,

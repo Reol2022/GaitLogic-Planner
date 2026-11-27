@@ -71,6 +71,70 @@ _GENERAL_PERSONAL_FACT_PATTERNS = (
 _NUMBER_WITH_TRAINING_UNIT = re.compile(
     r"(?i)(\d+(?:\.\d+)?)\s*(km|kilometers?|minutes?|min|公里|分钟)"
 )
+_OBSERVED_QUANTITY = re.compile(
+    r"(?<![\d.])([0-9]+(?:\.[0-9]+)?)\s*(公里|km(?!/)|bpm|次/分)", re.I
+)
+_ANSWER_REF = re.compile(r"(?:workout_log|external_activity):[1-9][0-9]{0,17}")
+
+
+def _focused_claim_errors(text: str, context: AgentContext) -> list[str]:
+    volumes: set[float] = set()
+    hearts: set[float] = set()
+    refs: set[str] = set()
+    metric_ids: set[str] = set()
+    work_counts: set[int] = set()
+
+    def numeric(value, target):
+        if type(value) in (int, float):
+            target.add(round(value, 2))
+
+    recent = context.recent_training or {}
+    for item in recent.get("items", []):
+        numeric(item.get("distance_km"), volumes)
+        numeric(item.get("average_heart_rate"), hearts)
+        if isinstance(item.get("record_ref"), str):
+            refs.add(item["record_ref"])
+    if not any("total_distance_km" in issue.get("affected_metrics", ())
+               and issue.get("code") != "TRAINING_DETAILS_TRUNCATED" for issue in recent.get("fact_issues", ())):
+        numeric((recent.get("summary") or {}).get("total_distance_km"), volumes)
+    for report in context.training_analysis:
+        refs.add(report["source_ref"])
+        for item in report["metrics"]:
+            metric_ids.add(item["metric_id"])
+            if item["metric_id"] == "work_segment_count":
+                work_counts.add(item["value"])
+            if item["unit"] == "km":
+                numeric(item["value"], volumes)
+            elif item["unit"] == "m":
+                numeric(item["value"] / 1000, volumes)
+            elif item["unit"] == "bpm":
+                numeric(item["value"], hearts)
+        for row in report["segments"]:
+            numeric(row["distance_m"] / 1000, volumes)
+            numeric(row["heart_rate_bpm"], hearts)
+    for sample in (context.historical_comparison or {}).get("samples", []):
+        numeric(sample.get("distance_km"), volumes)
+        numeric(sample.get("average_heart_rate_bpm"), hearts)
+        refs.update(sample.get("source_refs", []))
+    errors = []
+    if any(ref not in refs for ref in _ANSWER_REF.findall(text)):
+        errors.append("UNSUPPORTED_ACTIVITY_REFERENCE")
+    claimed_repetitions = re.findall(r"(?:实际完成了?|已完成|实跑了?)\s*(\d+)\s*(?:组|次主训练)", text)
+    if any(int(value) not in work_counts for value in claimed_repetitions):
+        errors.append("UNSUPPORTED_WORK_REPETITIONS")
+    # Narrow factual anchors only. Free-form prescriptions are not treated as observed quantities.
+    for line in text.splitlines():
+        if not re.search(r"跑了|实际|实测|平均心率|avg heart rate|recorded", line, re.I):
+            continue
+        for match in _OBSERVED_QUANTITY.finditer(line):
+            permitted = hearts if match.group(2).lower() in {"bpm", "次/分"} else volumes
+            if round(float(match.group(1)), 2) not in permitted:
+                errors.append("UNSUPPORTED_FOCUSED_QUANTITY")
+    if "aerobic_decoupling" not in metric_ids and re.search(
+        r"(?:心率漂移|有氧解耦|aerobic decoupling|heart.rate drift)[：:=为是约 ]{0,8}\d+(?:\.\d+)?\s*[%％]", text, re.I
+    ):
+        errors.append("UNSUPPORTED_DERIVED_PHYSIOLOGY")
+    return list(dict.fromkeys(errors))
 
 
 def _numbers(value: object) -> set[float]:
@@ -230,6 +294,8 @@ class AgentResponseValidator:
             reject(AgentErrorCode.AGENT_CALL_LIMIT_EXCEEDED, "REPEATED_KNOWLEDGE_CALL")
         if final and output.tool_calls:
             reject(AgentErrorCode.AGENT_CALL_LIMIT_EXCEEDED, "FINAL_HAS_TOOL_CALLS")
+        if context.analysis_task is not None and output.tool_calls:
+            reject(AgentErrorCode.AGENT_TOOL_NOT_ALLOWED, "FOCUSED_SERVER_OWNED_FACTS")
 
         for invocation in output.tool_calls:
             if any(
@@ -349,6 +415,9 @@ class AgentResponseValidator:
                 for match in _NUMBER_WITH_TRAINING_UNIT.finditer(text)
             ):
                 reject(AgentErrorCode.AGENT_VALIDATION_FAILED, "UNSUPPORTED_TRAINING_NUMBER")
+        if final and context.analysis_task in {"TODAY_WORKOUT_ANALYSIS", "ACTIVITY_ANALYSIS", "RACE_REVIEW"}:
+            for reason in _focused_claim_errors(output.answer or "", context):
+                reject(AgentErrorCode.AGENT_VALIDATION_FAILED, reason)
 
         if final and context.intent == AgentIntent.GENERAL_TRAINING_QUESTION:
             if any(
