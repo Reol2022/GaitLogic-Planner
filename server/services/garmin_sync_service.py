@@ -913,12 +913,25 @@ def _copy_activity_metrics(activity: ExternalActivity, provider_activity: Provid
         "average_running_power_w",
         "max_running_power_w",
         "garmin_primary_benefit",
-        "garmin_aerobic_training_effect",
-        "garmin_anaerobic_training_effect",
-        "garmin_training_load",
         "garmin_recovery_time_seconds",
     ]:
         setattr(activity, field, getattr(provider_activity, field))
+    # A summary/list response may omit values already read from activity detail.
+    if activity.provider == PROVIDER:
+        existing = previous_sources.get("native_load_synced_at")
+        metric_times = dict(existing) if isinstance(existing, dict) else {}
+        observed_at = datetime.utcnow().isoformat() + "Z"
+        for column, metric in (
+            ("garmin_training_load", "exercise_load"),
+            ("garmin_aerobic_training_effect", "aerobic_effect"),
+            ("garmin_anaerobic_training_effect", "anaerobic_effect"),
+        ):
+            value = getattr(provider_activity, column)
+            if value is not None:
+                setattr(activity, column, value)
+                metric_times[metric] = observed_at
+        if metric_times:
+            previous_sources["native_load_synced_at"] = metric_times
     activity.average_pace_seconds_per_km = _pace(provider_activity.average_speed_mps)
     activity.best_pace_seconds_per_km = _pace(provider_activity.max_speed_mps)
     activity.quality_warnings_json = _quality_warnings(activity)

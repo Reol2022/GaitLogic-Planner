@@ -61,3 +61,17 @@ export function getTrainingLoadTrend(startDate?: string, endDate?: string) {
     params: { start_date: startDate, end_date: endDate },
   });
 }
+
+export interface NativeActivityLoad {
+  activity_ref: string;
+  activity_date: string;
+  exercise_load: number | null;
+  aerobic_effect: number | null;
+  anaerobic_effect: number | null;
+}
+
+export function getNativeTrainingLoad(days: number) {
+  return request.get<{ status: "AVAILABLE" | "NO_DATA" | "NOT_ENABLED"; items: NativeActivityLoad[]; truncated: boolean }>(
+    "/training-load/native", { params: { days, source: "garmin_epoc" }, skipErrorMessage: true },
+  );
+}

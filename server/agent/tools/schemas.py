@@ -7,6 +7,7 @@ from typing import Literal
 from pydantic import Field, model_validator
 
 from server.agent.schemas import AgentContractModel, AgentNotice
+from server.schemas.native_training_load import NativeActivityLoadWindow
 from server.schemas.smart_sync import SyncFreshness
 
 
@@ -42,6 +43,7 @@ class AgentDataQualityRead(AgentContractModel):
 
 
 class RunnerStateToolOutput(AgentContractModel):
+    native_training_load: NativeActivityLoadWindow | None = None
     sync_provenance: SyncFreshness | None = None
     data_status: TrainingDataStatus
     as_of_date: date
