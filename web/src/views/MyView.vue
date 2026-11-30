@@ -53,6 +53,7 @@ const allPrimaryItems = [
   { path: "/data-management", title: "数据管理", desc: "导入课表、补录训练和查看导入历史。", icon: FolderOpened },
   { path: "/feedback", title: "反馈", desc: "提交问题或使用建议", icon: Message },
   { path: "/ai-coach-preference", title: "教练偏好", desc: "调整训练讨论的个人偏好。", icon: Setting },
+  { path: "/runner-memory", title: "洛教练记忆", desc: "管理跨会话偏好、临时安排和待确认记忆。", icon: Memo },
 ];
 
 const primaryItems = computed(() => allPrimaryItems.filter((item) => item.path !== "/data-sync" || garminSyncVisible.value));

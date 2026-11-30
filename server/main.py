@@ -28,6 +28,7 @@ from server.api.routes import (
     onboarding,
     recovery_checkins,
     run_reviews,
+    runner_memory,
     runner_state,
     rule_loop,
     system_settings,
@@ -131,6 +132,7 @@ def create_app() -> FastAPI:
     app.include_router(recovery_checkins.router, prefix="/api")
     app.include_router(run_reviews.router, prefix="/api")
     app.include_router(runner_state.router, prefix="/api")
+    app.include_router(runner_memory.router, prefix="/api")
     app.include_router(rule_loop.router, prefix="/api")
     app.include_router(training_load.router, prefix="/api")
     app.include_router(training_readiness.router, prefix="/api")

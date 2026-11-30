@@ -127,6 +127,7 @@ class AgentContextSeed(AgentContractModel):
 
 
 class AgentContext(AgentContractModel):
+    runner_memory: list[dict[str, JsonValue]] = Field(default_factory=list, max_length=4)
     workout_detail: dict[str, JsonValue] | None = None
     analysis_task: str | None = None
     analysis_profile: dict[str, JsonValue] | None = None

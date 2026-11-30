@@ -1897,6 +1897,33 @@ class AIPlanCoachPreference(IdMixin, TimestampMixin, Base):
     user: Mapped[UserAccount] = relationship(back_populates="ai_coach_preference")
 
 
+class RunnerMemoryPreference(TimestampMixin, Base):
+    __tablename__ = "runner_memory_preference"
+    __table_args__ = MYSQL_TABLE_ARGS
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("user_account.id", ondelete="CASCADE"), primary_key=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+
+
+class RunnerMemory(IdMixin, TimestampMixin, Base):
+    __tablename__ = "runner_memory"
+    __table_args__ = (
+        Index("ix_runner_memory_user_status_expiry", "user_id", "status", "valid_until"),
+        UniqueConstraint("user_id", "subject", "version", name="uq_runner_memory_version"),
+        MYSQL_TABLE_ARGS,
+    )
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("user_account.id", ondelete="CASCADE"), nullable=False)
+    subject: Mapped[str] = mapped_column(String(48), nullable=False)
+    kind: Mapped[str] = mapped_column(String(32), nullable=False)
+    value: Mapped[str | None] = mapped_column(String(32))
+    status: Mapped[str] = mapped_column(String(24), nullable=False)
+    source_type: Mapped[str] = mapped_column(String(24), nullable=False)
+    valid_until: Mapped[date | None] = mapped_column(Date)
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+    supersedes_id: Mapped[int | None] = mapped_column(Integer)
+
+
 class AIPlanDraft(IdMixin, TimestampMixin, Base):
     __tablename__ = "ai_plan_draft"
     __table_args__ = (

@@ -98,6 +98,14 @@ def provider_context_payload(context: AgentContext) -> dict[str, Any]:
         mode="json",
         exclude={"user_id", "request_id", "tool_results"},
     )
+    if context.runner_memory:
+        payload["runner_memory_policy"] = (
+            "These are confirmed preferences, not plans, workout history, or physiological evidence. "
+            "Use only when pertinent. TEMP_REST_DAY overrides a conflicting preference only on its given date. "
+            "Current instructions, verified facts and training safety have priority. Do not claim a plan was changed."
+        )
+    else:
+        payload.pop("runner_memory", None)
     payload["tool_results"] = [
         {
             "tool_name": item.tool_name,

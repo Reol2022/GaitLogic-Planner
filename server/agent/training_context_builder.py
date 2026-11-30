@@ -72,12 +72,14 @@ class AgentTrainingContextBuilder(AgentContextBuilder):
         registry: AgentToolRegistry,
         progress_callback: Callable[[str, list[Any]], None] | None = None,
         pace_reference_reader: Callable[[int], dict | None] | None = None,
+        runner_memory_reader: Callable[[int, date, tuple[str, ...]], list[dict]] | None = None,
         **kwargs: Any,
     ) -> None:
         super().__init__(**kwargs)
         self.registry = registry
         self.progress_callback = progress_callback
         self.pace_reference_reader = pace_reference_reader
+        self.runner_memory_reader = runner_memory_reader
 
     def build(
         self,
@@ -191,7 +193,27 @@ class AgentTrainingContextBuilder(AgentContextBuilder):
                 context = merge_agent_tool_results(context,[result])
         if context.tool_results:
             self._report_progress("FACTS_READY", list(context.tool_results))
-        return self._bounded_context(context)
+        bounded = self._bounded_context(context)
+        if self.runner_memory_reader is None or request.intent.value not in {
+            "PERSONAL_TRAINING_ANALYSIS", "PLAN_ADJUSTMENT_ANALYSIS",
+        } or not focused or task.kind in {"FACT_QUERY", "CLARIFY_ACTIVITY"}:
+            return bounded
+        kinds = ["ANSWER_DETAIL"]
+        if task.next_advice or request.intent.value == "PLAN_ADJUSTMENT_ANALYSIS":
+            kinds.extend(("REST_DAY", "TEMP_REST_DAY", "SESSION_FORMAT"))
+        elif re.search(r"间歇|坡跑|节奏|阈值|interval|tempo|threshold", request.message, re.I):
+            kinds.append("SESSION_FORMAT")
+        try:
+            rows = self.runner_memory_reader(context.user_id, context.current_time.date(), tuple(kinds))
+            if rows:
+                values = bounded.model_dump(mode="python")
+                values["runner_memory"] = rows[:4]
+                if len(json.dumps(values, ensure_ascii=False, sort_keys=True, default=str)) <= self.limits.max_context_chars:
+                    return AgentContext.model_validate(values)
+        except Exception:
+            # Memory retrieval is optional; retain the already-built canonical context.
+            pass
+        return bounded
 
     def _invoke(self, name, arguments, context, trace):
         started = perf_counter()

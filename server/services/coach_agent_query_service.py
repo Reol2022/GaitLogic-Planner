@@ -23,6 +23,7 @@ from server.agent.tools.dependencies import CoachAgentToolDependencies
 from server.agent.tools.factory import build_coach_agent_tool_registry
 from server.agent.tools.knowledge_tools import build_configured_knowledge_tool
 from server.agent.training_context_builder import AgentTrainingContextBuilder
+from server.services.runner_memory import context_memory
 from server.agent.trace import AgentTrace
 from server.schemas.coach_agent import (
     CoachKnowledgeReferenceRead,
@@ -303,6 +304,9 @@ class CoachAgentQueryService:
             clock=self.clock,
             progress_callback=report_progress,
             pace_reference_reader=getattr(dependencies, "configured_pace_reference", None),
+            runner_memory_reader=(
+                lambda user, day, kinds: context_memory(self.db, user, day, kinds)
+            ) if self.settings.runner_memory_enabled else None,
         )
         agent = GaitLogicCoachAgent(
             gateway=gateway,

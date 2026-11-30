@@ -198,6 +198,12 @@ const router = createRouter({
       meta: { title: "我的" },
     },
     {
+      path: "/runner-memory",
+      name: "RunnerMemory",
+      component: () => import("@/views/RunnerMemoryView.vue"),
+      meta: { title: "洛教练记忆" },
+    },
+    {
       path: "/admin",
       redirect: "/admin/users",
     },

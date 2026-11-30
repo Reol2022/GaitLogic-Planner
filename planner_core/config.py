@@ -225,6 +225,7 @@ class Settings(BaseSettings):
         default=False,
         validation_alias="COACH_AGENT_ENABLED",
     )
+    runner_memory_enabled: bool = Field(default=False, validation_alias="RUNNER_MEMORY_ENABLED")
     coach_agent_provider: str = Field(
         default="openai-compatible",
         min_length=1,

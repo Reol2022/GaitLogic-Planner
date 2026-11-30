@@ -409,7 +409,7 @@ class AgentResponseValidator:
             reject(AgentErrorCode.AGENT_VALIDATION_FAILED, "UNVERIFIED_EXTERNAL_CITATION")
 
         if final and context.intent == AgentIntent.EXPLAIN_RUNNER_STATE:
-            allowed_numbers = _numbers(context.model_dump(mode="json"))
+            allowed_numbers = _numbers(context.model_dump(mode="json", exclude={"runner_memory"}))
             if any(
                 round(float(match.group(1)), 4) not in allowed_numbers
                 for match in _NUMBER_WITH_TRAINING_UNIT.finditer(text)
