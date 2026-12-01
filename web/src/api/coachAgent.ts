@@ -7,6 +7,7 @@ import type {
   CoachConversationPage,
   CoachConversationStatus,
   CoachMessagePage,
+  CoachTimeline,
   CoachQueryRequest,
   CoachQueryResponse,
 } from "@/types/coachAgent";
@@ -88,6 +89,26 @@ export async function queryCoach(
 
 export async function createCoachConversation(title?: string): Promise<CoachConversation> {
   return request.post<CoachConversation>("/coach/conversations", title ? { title } : {});
+}
+
+export function getDefaultCoachConversation(): Promise<CoachConversation> {
+  return request.post("/coach/conversations/default");
+}
+
+export function getCoachTimeline(id: string, before?: number): Promise<CoachTimeline> {
+  return request.get(`/coach/conversations/${id}/timeline`, { params: before ? { before } : {} });
+}
+
+export function searchCoachHistory(id: string, keyword: string): Promise<CoachTimeline> {
+  return request.post(`/coach/conversations/${id}/history-search`, { keyword });
+}
+
+export function getCoachMessageAround(id: string, messageId: string): Promise<CoachTimeline> {
+  return request.get(`/coach/conversations/${id}/messages/${messageId}/around`);
+}
+
+export function cancelCoachTurn(id: string, turnId: string): Promise<CoachConversationTurnStatus> {
+  return request.post(`/coach/conversations/${id}/turns/${turnId}/cancel`, undefined, { skipErrorMessage: true });
 }
 
 export async function listCoachConversations(

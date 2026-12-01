@@ -8,7 +8,11 @@ const api = vi.hoisted(() => ({
   createCoachConversation: vi.fn(),
   deleteCoachConversation: vi.fn(),
   getCoachAgentErrorMessage: vi.fn(() => "请求失败"),
-  getCoachConversationMessages: vi.fn(),
+  getCoachTimeline: vi.fn(),
+  getDefaultCoachConversation: vi.fn(),
+  searchCoachHistory: vi.fn(),
+  getCoachMessageAround: vi.fn(),
+  cancelCoachTurn: vi.fn(),
   getCoachConversationTurnStatus: vi.fn(),
   listCoachConversations: vi.fn(),
   sendCoachConversationMessage: vi.fn(),
@@ -31,6 +35,7 @@ const conversation = {
 };
 
 const stubs = {
+  CoachMessageBody: { props: ["content"], template: "<p>{{ content }}</p>" },
   ElButton: { emits: ['click'], template: "<button @click='$emit(\"click\")'><slot /></button>" },
   ElInput: {
     props: ["modelValue", "disabled"],
@@ -50,7 +55,8 @@ describe("CoachAgentView persistent chat", () => {
     entryRoute.query = {};
     vi.clearAllMocks();
     api.listCoachConversations.mockResolvedValue({ items: [conversation], page: 1, page_size: 20, total: 1 });
-    api.getCoachConversationMessages.mockResolvedValue({
+    api.getDefaultCoachConversation.mockResolvedValue({ ...conversation, is_default: true });
+    api.getCoachTimeline.mockResolvedValue({
       items: [{
         id: "message-1", role: "assistant", content: "虚构安全回答。", status: "completed", sequence_no: 2,
         evidence_refs: [], warnings: [], limitations: [], tool_calls: [], created_at: "2026-10-01T08:00:00",
@@ -69,12 +75,13 @@ describe("CoachAgentView persistent chat", () => {
     });
   });
 
-  it("restores the most recent persisted conversation without browser chat storage", async () => {
+  it("restores the default conversation without browser chat storage", async () => {
     const localSet = vi.spyOn(Storage.prototype, "setItem");
     const wrapper = mountPage();
     await flushPromises();
     expect(api.listCoachConversations).toHaveBeenCalledTimes(1);
-    expect(api.getCoachConversationMessages).toHaveBeenCalledWith("conversation-1");
+    expect(api.getDefaultCoachConversation).toHaveBeenCalledTimes(1);
+    expect(api.getCoachTimeline).toHaveBeenCalledWith("conversation-1");
     expect(wrapper.text()).toContain("虚构安全回答。");
     expect(wrapper.text()).toContain("训练事实与统计口径");
     expect(wrapper.text()).toContain("本月截至当前日期");
@@ -133,7 +140,7 @@ describe("CoachAgentView persistent chat", () => {
     wrapper.findComponent(CoachConversationList).vm.$emit("select", "conversation-2");
     await flushPromises();
 
-    expect(api.getCoachConversationMessages).toHaveBeenLastCalledWith("conversation-2");
+    expect(api.getCoachTimeline).toHaveBeenLastCalledWith("conversation-2");
     expect(messageList.scrollTop).toBe(960);
 
     if (originalScrollHeight) {

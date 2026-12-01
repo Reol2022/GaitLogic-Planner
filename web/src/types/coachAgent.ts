@@ -164,6 +164,7 @@ export interface CoachConversation {
   updated_at: string;
   last_message_at?: string | null;
   message_count: number;
+  is_default?: boolean;
 }
 
 export interface CoachConversationPage {
@@ -198,6 +199,11 @@ export interface CoachMessagePage {
   page: number;
   page_size: number;
   total: number;
+}
+
+export interface CoachTimeline {
+  items: CoachStoredMessage[];
+  next_before?: number | null;
 }
 
 export interface CoachConversationMessageResult {

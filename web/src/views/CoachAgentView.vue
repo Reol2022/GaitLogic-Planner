@@ -7,7 +7,7 @@
         <h1>和 Gilo 聊训练</h1>
         <p class="gilo-tagline">GaitLogic 负责管理训练，Gilo 负责理解训练。</p></div>
       </div>
-      <el-button class="mobile-history" plain @click="drawerOpen = true">历史会话</el-button>
+      <el-button plain @click="drawerOpen = true">历史与话题</el-button>
       <el-button v-if="entryPrompt && shortViewport" :disabled="sending" :loading="preparingEntry" @click="prepareContextConversation">带入问题</el-button>
     </header>
 
@@ -15,20 +15,7 @@
       <div><strong>带着当前训练问题开始</strong><p>{{ entryPrompt }}</p><small>仅准备问题；发送后会重新查询你有权访问的事实，不自动修改计划。</small></div>
       <el-button :disabled="sending" :loading="preparingEntry" @click="prepareContextConversation">放入新对话</el-button>
     </section>
-    <div class="coach-chat-layout">
-      <aside class="conversation-panel desktop-conversations">
-        <CoachConversationList
-          :items="conversations"
-          :active-id="activeConversationId ?? undefined"
-          :loading="conversationsLoading"
-          @create="createConversation"
-          @select="selectConversation"
-          @rename="renameConversation"
-          @archive="archiveConversation"
-          @delete="removeConversation"
-        />
-      </aside>
-
+    <div class="coach-chat-layout continuous-layout">
       <main class="chat-panel">
         <div v-if="!activeConversationId" class="empty-chat">
           <GiloWelcome :disabled="sending || startingPrompt" @select="startWithPrompt" />
@@ -38,12 +25,16 @@
           <div ref="messageListRef" class="message-list" aria-live="polite">
             <div v-if="messagesLoading" class="message-loading"><el-skeleton :rows="5" animated /></div>
             <template v-else>
+              <el-button v-if="nextBefore" size="small" :loading="loadingOlder" @click="loadOlder">加载更早消息</el-button>
+              <el-button v-if="browsingHistory" size="small" @click="returnToLatest">返回最新</el-button>
               <GiloWelcome v-if="!messages.length" :disabled="sending || startingPrompt" @select="startWithPrompt" />
               <TransitionGroup name="gilo-message" tag="div" class="message-turns">
-              <article v-for="item in messages" :key="item.id" class="chat-message" :class="[item.role,{'is-pending':isWorking(item)}]">
+              <article v-for="(item, index) in messages" :id="'coach-message-' + item.id" :key="item.id" class="chat-message" :class="[item.role,{'is-pending':isWorking(item)}]">
+                <time v-if="index === 0 || messageDate(item) !== messageDate(messages[index - 1])" class="message-date">{{ messageDate(item) }}</time>
                 <span class="message-role"><GiloAvatar v-if="item.role==='assistant'" :active="isWorking(item)" />{{ item.role === "user" ? "你" : "Gilo · 洛教练" }}</span>
                 <div class="message-bubble">
-                  <p v-if="item.content" class="message-content">{{ item.content }}</p>
+                  <CoachMessageBody v-if="item.content && item.role === 'assistant'" :content="item.content" />
+                  <p v-else-if="item.content" class="message-content">{{ item.content }}</p>
                   <div v-else-if="item.status === 'pending'" class="execution-card">
                     <div v-if="isWorking(item)" class="gilo-signal" aria-hidden="true"><i /><i /><i /><i /><i /></div>
                     <span class="execution-current">{{ progressLabel(item.progress?.stage) }}</span>
@@ -128,6 +119,7 @@
             />
             <div class="composer-actions">
               <span>Enter 发送，Shift + Enter 换行</span>
+              <el-button v-if="pendingTurn" :disabled="cancelling" @click="stopTurn">停止本轮</el-button>
               <el-button type="primary" native-type="submit" :loading="sending" :disabled="!draft.trim()">
                 发送
               </el-button>
@@ -138,6 +130,15 @@
     </div>
 
     <el-drawer v-model="drawerOpen" title="历史会话" direction="ltr" size="86%" class="history-drawer">
+      <el-button v-if="defaultId" @click="selectConversation(defaultId)">回到主对话</el-button>
+      <form v-if="activeConversationId" class="history-search" @submit.prevent="findHistory">
+        <input v-model="historyKeyword" aria-label="搜索当前会话" placeholder="搜索当前会话" maxlength="80" />
+        <el-button native-type="submit" :disabled="historyKeyword.trim().length < 2">搜索</el-button>
+      </form>
+      <div v-if="historyResults !== null" class="history-matches">
+        <p v-if="!historyResults.length">本会话没有找到匹配消息。</p>
+        <button v-for="row in historyResults" :key="row.id" type="button" @click="openHistory(row.id)">{{ messageDate(row) }} · {{ row.content?.slice(0, 90) }}</button>
+      </div>
       <CoachConversationList
         :items="conversations"
         :active-id="activeConversationId ?? undefined"
@@ -148,6 +149,7 @@
         @archive="archiveConversation"
         @delete="removeConversation"
       />
+      <el-button v-if="conversationPage * 20 < conversationTotal" :loading="conversationsLoading" @click="refreshConversations(true)">更多历史话题</el-button>
     </el-drawer>
   </div>
 </template>
@@ -159,13 +161,18 @@ import { useRoute, useRouter } from "vue-router";
 import { coachEntryPrompt } from "@/utils/coreExperience";
 import { shouldSubmitCoachMessage } from "@/utils/coachKeyboard";
 import CoachConversationList from "@/components/coach/CoachConversationList.vue";
+import CoachMessageBody from "@/components/coach/CoachMessageBody.vue";
 import GiloAvatar from '@/components/coach/GiloAvatar.vue';
 import GiloWelcome from '@/components/coach/GiloWelcome.vue';
 import {
   createCoachConversation,
   deleteCoachConversation,
   getCoachAgentErrorMessage,
-  getCoachConversationMessages,
+  getCoachTimeline,
+  getDefaultCoachConversation,
+  searchCoachHistory,
+  getCoachMessageAround,
+  cancelCoachTurn,
   getCoachConversationTurnStatus,
   listCoachConversations,
   sendCoachConversationMessage,
@@ -176,8 +183,19 @@ import { confirmMemory, deleteMemory, describeMemory, fetchMemoryRows, previewMe
 
 function isWorking(message:CoachStoredMessage){return message.status==='pending' && !message.progress?.terminal && !['COMPLETED','FAILED'].includes(message.progress?.stage || '');}
 const conversations = ref<CoachConversation[]>([]);
+const conversationPage = ref(1);
+const conversationTotal = ref(0);
 const messages = ref<CoachStoredMessage[]>([]);
 const activeConversationId = ref<string | null>(null);
+const defaultId = ref<string | null>(null);
+const nextBefore = ref<number | null>(null);
+const loadingOlder = ref(false);
+const browsingHistory = ref(false);
+const historyKeyword = ref("");
+const historyResults = ref<CoachStoredMessage[] | null>(null);
+const pendingTurn = ref<{ conversation: string; turn: string } | null>(null);
+const cancelling = ref(false);
+let historyGeneration = 0;
 const memoryDraft = ref<MemoryCandidate | null>(null);
 const memoryDeletion = ref<MemoryRow[]>([]);
 const memoryNotice = ref('');
@@ -273,27 +291,38 @@ function turnId(): string {
   return crypto.randomUUID ? crypto.randomUUID().replace(/-/g, "") : `${Date.now()}_${Math.random().toString(36).slice(2)}`;
 }
 
-async function refreshConversations(): Promise<void> {
+async function refreshConversations(more = false): Promise<void> {
   conversationsLoading.value = true;
   try {
-    conversations.value = (await listCoachConversations()).items;
+    const page = more ? await listCoachConversations(conversationPage.value + 1) : await listCoachConversations();
+    if (more) {
+      const ids = new Set(conversations.value.map(item => item.id));
+      conversations.value.push(...page.items.filter(item => !ids.has(item.id)));
+    } else conversations.value = page.items;
+    conversationPage.value = page.page;
+    conversationTotal.value = page.total;
   } finally {
     conversationsLoading.value = false;
   }
 }
 
 async function loadMessages(id: string): Promise<void> {
+  const generation = ++historyGeneration;
   messagesLoading.value = true;
   submitError.value = "";
   retryPayload.value = null;
   let loaded = false;
   try {
-    messages.value = (await getCoachConversationMessages(id)).items;
+    const page = await getCoachTimeline(id);
+    if (generation !== historyGeneration || activeConversationId.value !== id) return;
+    messages.value = page.items;
+    nextBefore.value = page.next_before ?? null;
+    browsingHistory.value = false;
     loaded = true;
   } catch (error) {
     ElMessage.error(getCoachAgentErrorMessage(error));
   } finally {
-    messagesLoading.value = false;
+    if (generation === historyGeneration) messagesLoading.value = false;
   }
   // Wait until the loading skeleton has been replaced by the actual messages.
   // Scrolling before this point only scrolls the skeleton and leaves a restored
@@ -304,8 +333,73 @@ async function loadMessages(id: string): Promise<void> {
 async function selectConversation(id: string): Promise<void> {
   stopProgressPolling();
   activeConversationId.value = id;
+  historyResults.value = null;
+  historyKeyword.value = "";
   drawerOpen.value = false;
   await loadMessages(id);
+}
+
+function messageDate(item: CoachStoredMessage): string {
+  if (!item.completed_at) return item.created_at.slice(0, 10);
+  const raw = item.completed_at;
+  const value = new Date(/(?:Z|[+-]\d\d:\d\d)$/.test(raw) ? raw : raw + "Z");
+  return Number.isNaN(value.valueOf()) ? "" : value.toLocaleDateString("zh-CN");
+}
+
+async function loadOlder(): Promise<void> {
+  const id = activeConversationId.value, before = nextBefore.value, generation = historyGeneration;
+  const list = messageListRef.value;
+  if (!id || !before || !list || loadingOlder.value) return;
+  loadingOlder.value = true;
+  try {
+    const page = await getCoachTimeline(id, before);
+    if (historyGeneration !== generation || activeConversationId.value !== id) return;
+    const { scrollTop, scrollHeight } = list;
+    const included = new Set(messages.value.map(row => row.id));
+    messages.value = [...page.items.filter(row => !included.has(row.id)), ...messages.value];
+    nextBefore.value = page.next_before ?? null;
+    browsingHistory.value = true;
+    await nextTick();
+    if (historyGeneration === generation) list.scrollTop = scrollTop + list.scrollHeight - scrollHeight;
+  } catch (error) { ElMessage.error(getCoachAgentErrorMessage(error)); }
+  finally { loadingOlder.value = false; }
+}
+
+async function findHistory(): Promise<void> {
+  const id = activeConversationId.value, keyword = historyKeyword.value.trim();
+  if (!id || keyword.length < 2) return;
+  try {
+    const page = await searchCoachHistory(id, keyword);
+    if (activeConversationId.value === id && historyKeyword.value.trim() === keyword) historyResults.value = page.items;
+  } catch (error) { ElMessage.error(getCoachAgentErrorMessage(error)); }
+}
+
+async function openHistory(messageId: string): Promise<void> {
+  const id = activeConversationId.value, generation = ++historyGeneration;
+  if (!id) return;
+  try {
+    const page = await getCoachMessageAround(id, messageId);
+    if (generation !== historyGeneration || activeConversationId.value !== id) return;
+    messages.value = page.items;
+    nextBefore.value = page.next_before ?? null;
+    browsingHistory.value = true;
+    drawerOpen.value = false;
+    await nextTick();
+    document.getElementById("coach-message-" + messageId)?.scrollIntoView?.({ block: "center" });
+  } catch (error) { ElMessage.error(getCoachAgentErrorMessage(error)); }
+}
+
+function returnToLatest() { if (activeConversationId.value) void loadMessages(activeConversationId.value); }
+
+async function stopTurn() {
+  const target = pendingTurn.value;
+  if (!target || cancelling.value) return;
+  cancelling.value = true;
+  try {
+    await cancelCoachTurn(target.conversation, target.turn);
+    ElMessage.info("已请求停止保存本轮回答。");
+  } catch (error) { ElMessage.error(getCoachAgentErrorMessage(error)); }
+  finally { cancelling.value = false; }
 }
 
 async function createConversation(): Promise<boolean> {
@@ -333,6 +427,11 @@ async function startWithPrompt(prompt: string): Promise<void> {
 async function sendMessage(): Promise<void> {
   const message = draft.value.trim();
   if (!message || !activeConversationId.value || sending.value || memoryBusy.value) return;
+  if (browsingHistory.value) {
+    const target = activeConversationId.value;
+    await loadMessages(target);
+    if (activeConversationId.value !== target || sending.value) return;
+  }
   dismissChatMemory();
   if (message.length <= 200 && /^(?:请)?记住|^(?:请)?忘掉|^(?:我)?这周|^以后(?:周|每周|目标)|^我考虑跑|^我不准备跑/.test(message)) {
     const id = activeConversationId.value;
@@ -457,13 +556,14 @@ async function submit(payload: { message: string; turnId: string }, retry = fals
   if (!activeConversationId.value) return;
   const conversationId = activeConversationId.value;
   sending.value = true;
+  pendingTurn.value = { conversation: conversationId, turn: payload.turnId };
   submitError.value = "";
   retryPayload.value = null;
   const localAssistantId = showOptimisticTurn(payload, retry);
   const poll = pollTurnProgress(conversationId, payload.turnId, localAssistantId);
   try {
     const result = await sendCoachConversationMessage(conversationId, payload.message, payload.turnId);
-    if (activeConversationId.value === conversationId) await loadMessages(conversationId);
+    if (activeConversationId.value === conversationId && !browsingHistory.value) await loadMessages(conversationId);
     await refreshConversations();
     if (result.status !== "completed") {
       submitError.value = "本轮教练回复未完成，原问题已安全保存。";
@@ -478,6 +578,7 @@ async function submit(payload: { message: string; turnId: string }, retry = fals
   } finally {
     stopProgressPolling();
     await poll;
+    pendingTurn.value = null;
     sending.value = false;
   }
 }
@@ -520,12 +621,19 @@ async function renameConversation(id: string, currentTitle: string): Promise<voi
 
 async function removeConversation(id: string): Promise<void> {
   try {
-    await ElMessageBox.confirm("删除后无法恢复该会话及其中消息，是否继续？", "删除会话", { type: "warning" });
+    const primary = id === defaultId.value;
+    await ElMessageBox.confirm(primary ? "清除主对话会删除其中的消息和摘要，保留独立话题、长期记忆及训练记录。是否继续？"
+      : "删除后无法恢复该会话及其中消息，是否继续？", primary ? "清除主对话" : "删除会话", { type: "warning" });
     await deleteCoachConversation(id);
     if (activeConversationId.value === id) {
       stopProgressPolling();
       activeConversationId.value = null;
       messages.value = [];
+    }
+    if (id === defaultId.value) {
+      const primary = await getDefaultCoachConversation();
+      defaultId.value = primary.id;
+      await selectConversation(primary.id);
     }
     await refreshConversations();
     drawerOpen.value = false;
@@ -540,14 +648,20 @@ async function scrollToBottom(): Promise<void> {
 }
 
 onMounted(async () => {
-  await refreshConversations();
-  if (conversations.value[0]) await selectConversation(conversations.value[0].id);
+  try {
+    const primary = await getDefaultCoachConversation();
+    defaultId.value = primary.id;
+    await Promise.all([refreshConversations(), selectConversation(primary.id)]);
+  } catch (error) {
+    ElMessage.error(getCoachAgentErrorMessage(error));
+  }
 });
 
 onBeforeUnmount(stopProgressPolling);
 </script>
 
 <style scoped>
+.continuous-layout{grid-template-columns:minmax(0,1fr)!important}.message-date{display:block;color:var(--el-text-color-secondary);font-size:12px}.history-search{display:flex;gap:8px;margin:12px 0}.history-search input{min-width:0;flex:1}.history-matches{display:grid;gap:5px}.history-matches button{text-align:left}
 .context-entry{display:flex;justify-content:space-between;gap:18px;align-items:center;padding:16px 18px;border-radius:12px;border:1px solid var(--line);background:var(--el-color-primary-light-9);margin-bottom:14px}.context-entry p{margin:6px 0;line-height:1.6}.context-entry small{color:var(--muted)}.limitation summary{cursor:pointer}@media(max-width:640px){.context-entry{flex-direction:column;align-items:stretch}}
 .coach-chat-page { max-width: 1260px; margin: 0 auto; padding: 22px; }
 .coach-chat-header { display: flex; justify-content: space-between; gap: 18px; align-items: start; margin-bottom: 18px; }
