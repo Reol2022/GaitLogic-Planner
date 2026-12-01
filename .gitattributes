@@ -1,3 +1,5 @@
 # Preserve the raw-byte identities recorded by the frozen Gilo quality run.
 evaluation/coach_agent/gilo_quality_v212.json text eol=lf
 scripts/evaluate_gilo_quality_gate.py text eol=lf
+evaluation/coach_agent/gilo_quality_v213.json text eol=lf
+evaluation/coach_agent/gilo_rag_confirmation_v213.json text eol=lf

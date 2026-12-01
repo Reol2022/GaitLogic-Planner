@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Protocol
 
+from server.knowledge_retrieval.admission import admitted_chunks, matches_canonical
+
 from server.knowledge_retrieval.errors import KnowledgeRetrievalError
 from server.knowledge_retrieval.hybrid.fusion import ReciprocalRankFusion
 from server.knowledge_retrieval.manifest import load_manifest
@@ -49,8 +51,10 @@ class RerankingKnowledgeRetriever:
         bm25, bm25_error = self._response_or_none(self.bm25_retriever, candidate_request)
         if dense is None and bm25 is None:
             raise KnowledgeRetrievalError("Rerank knowledge retrieval is unavailable.")
-        dense_results = dense.results if dense else []
-        bm25_results = bm25.results if bm25 else []
+        corpus = load_manifest(self.corpus_manifest_path)
+        admitted = admitted_chunks(corpus, request)
+        dense_results = [item for item in dense.results if matches_canonical(item, admitted.get(item.chunk_id))] if dense else []
+        bm25_results = [item for item in bm25.results if matches_canonical(item, admitted.get(item.chunk_id))] if bm25 else []
         if not dense_results and not bm25_results:
             response = dense or bm25
             assert response is not None
@@ -69,9 +73,7 @@ class RerankingKnowledgeRetriever:
         by_chunk = {item.chunk_id: item for item in bm25_results}
         by_chunk.update({item.chunk_id: item for item in dense_results})
         fallback_items = [by_chunk[item.chunk_id] for item in fused]
-        corpus = load_manifest(self.corpus_manifest_path)
-        content = {item.chunk_id: item.content for item in corpus.chunks}
-        candidates = [RerankCandidate(chunk_id=item.chunk_id, text=content[item.chunk_id]) for item in fallback_items if item.chunk_id in content]
+        candidates = [RerankCandidate(chunk_id=item.chunk_id, text=admitted[item.chunk_id].content) for item in fallback_items]
         if not candidates:
             return KnowledgeRetrievalResponse(
                 query=request.query, results=[], limitations=["No knowledge chunks matched the requested filters."],
@@ -105,11 +107,14 @@ class RerankingKnowledgeRetriever:
             limitations.append("Dense retrieval was unavailable; BM25 candidates were used.")
         if bm25_error is not None:
             limitations.append("BM25 retrieval was unavailable; Dense candidates were used.")
-        if failure is not None or reranked is None:
+        indices = [item.index for item in reranked] if reranked is not None else []
+        valid_order = (bool(indices) and len(indices) <= top_n and len(set(indices)) == len(indices)
+                       and all(type(index) is int and 0 <= index < len(candidates) for index in indices))
+        if failure is not None or not valid_order:
             ordered = fallback_items[:top_n]
             limitations.append("Reranker was unavailable; stable Hybrid RRF ordering was used.")
         else:
-            ordered = [fallback_items[item.index] for item in reranked]
+            ordered = [by_chunk[candidates[index].chunk_id] for index in indices]
         return KnowledgeRetrievalResponse(
             query=request.query,
             results=[item.model_copy(update={"rank": rank}) for rank, item in enumerate(ordered, start=1)],

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from server.knowledge_retrieval.admission import admitted_chunks
+
 from server.knowledge_retrieval.embeddings.base import EmbeddingProvider
 from server.knowledge_retrieval.errors import KnowledgeRetrievalError
 from server.knowledge_retrieval.index_service import KnowledgeIndexService
@@ -100,22 +102,20 @@ class TrainingKnowledgeRetriever:
             matches = [
                 match for match in matches if match.score >= request.min_score
             ]
-        chunks = {chunk.chunk_id: chunk for chunk in corpus.chunks}
+        chunks = admitted_chunks(corpus, request)
         documents = {item.document_id: item for item in corpus.documents}
         sources = {item.source_id: item for item in corpus.sources}
         results: list[KnowledgeRetrievalResult] = []
-        for rank, match in enumerate(matches, start=1):
+        for match in matches:
             chunk = chunks.get(match.chunk_id)
             if chunk is None:
-                raise KnowledgeRetrievalError(
-                    "Index references a missing corpus chunk."
-                )
+                continue
             document = documents[chunk.document_id]
             source = sources[chunk.source_id]
             excerpt = chunk.content[:MAX_EXCERPT_CHARS]
             results.append(
                 KnowledgeRetrievalResult(
-                    rank=rank,
+                    rank=len(results) + 1,
                     score=match.score,
                     chunk_id=chunk.chunk_id,
                     document_id=chunk.document_id,

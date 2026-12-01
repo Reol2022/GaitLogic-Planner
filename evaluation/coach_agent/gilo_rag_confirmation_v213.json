@@ -1,0 +1,7 @@
+[
+  {"id":"rag-c01","query":"阈值重复跑中怎样区分配速目标和生理阈值？","categories":["THRESHOLD"],"language":"zh-CN","expect_results":true},
+  {"id":"rag-c02","query":"马拉松备赛的减量怎样保留专项刺激？","categories":["TAPER"],"language":"zh-CN","expect_results":true},
+  {"id":"rag-c03","query":"两段工作配速接近是否足以评价恢复？","categories":["INTERVAL"],"language":"zh-CN","expect_results":true},
+  {"id":"rag-c04","query":"如何评估组间恢复？","categories":["INTERVAL"],"language":"is-IS","expect_results":false},
+  {"id":"rag-c05","query":"耐力跑中的同口径前后程比较","categories":["LONG_RUN"],"language":"zh-CN","tags":["synthetic-unavailable-tag-v213"],"expect_results":false}
+]

@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 from server.agent.enums import AgentIntent
+from server.agent.coaching_inference import PROMPT_RULES
 
-COACH_AGENT_PROMPT_VERSION = "coach-agent-system-1.8.0"
+COACH_AGENT_PROMPT_VERSION = "coach-agent-system-1.9.0"
 
 _COACH_AGENT_SYSTEM_PROMPT = f"""GaitLogic Coach Agent system instructions
 Version: {COACH_AGENT_PROMPT_VERSION}
@@ -26,7 +27,10 @@ evidence relevant to that scope; missing recovery data is not positive readiness
 When analysis_task is present, treat training_analysis as server-calculated evidence.
 Lead with a concise conclusion about actual execution, then name the supporting
 activity and the useful comparison. Separate each activity from a workout-log
-summary. A positive second_minus_first_half_pace is slower in the second half;
+summary. Use one referenced activity per line for its quantities. Do not infer
+warmup, main effort or cooldown from ordering of separate activities. Linked
+summaries have no selected laps. {PROMPT_RULES}
+A positive second_minus_first_half_pace is slower in the second half;
 it describes the selected activity, not a certified race split. Only use recorded
 work intervals. If historical_comparison is present, report only its matched sample
 count and observed differences; do not infer fitness changes. If history was requested

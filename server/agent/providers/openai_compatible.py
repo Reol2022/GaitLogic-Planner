@@ -113,7 +113,14 @@ def provider_context_payload(context: AgentContext) -> dict[str, Any]:
         {
             "tool_name": item.tool_name,
             "status": item.status.value,
-            "data": item.data,
+            # Focused tasks already carry the recent-training contract at top
+            # level. Keep receipt/errors but do not send a second copy.
+            "data": None if (
+                context.analysis_task and context.recent_training is not None
+                and item.tool_name == "get_recent_training"
+                and item.status.value == "SUCCEEDED"
+                and item.data == context.recent_training
+            ) else item.data,
             "safe_error_code": item.safe_error_code.value if item.safe_error_code else None,
             "warnings": [warning.model_dump(mode="json") for warning in item.warnings],
         }

@@ -8,6 +8,7 @@ import json
 from pathlib import Path
 import secrets
 from statistics import mean
+from itertools import combinations
 
 WEIGHTS = {"facts": 25, "science": 20, "personal": 20, "depth": 15, "action": 10, "relevance": 10}
 LABELS = {
@@ -115,6 +116,8 @@ def weighted(dimensions):
 
 def summarize(key, ballots):
     scores, best, hard, pairs, reviewers = defaultdict(list), Counter(), Counter(), Counter(), set()
+    dimensions_by_arm, skipped = defaultdict(list), Counter()
+    preferences, feedback = {}, []
     mapping = key["map"]
     for ballot in ballots:
         reviewer = ballot["reviewer"].strip()
@@ -123,6 +126,7 @@ def summarize(key, ballots):
                 or len(cases) != len(mapping) or {c["case"] for c in cases} != set(mapping)):
             raise ValueError("Ballot is not complete, unique or from the matching packet")
         reviewers.add(reviewer)
+        preferences[reviewer] = {}
         for case in cases:
             arms = mapping[case["case"]]
             items = case["scores"]
@@ -130,7 +134,9 @@ def summarize(key, ballots):
                 raise ValueError("Invalid answer labels")
             if case["best"] not in {*arms, "tie", "none"}:
                 raise ValueError("Invalid preference")
-            best[arms.get(case["best"], case["best"])] += 1
+            choice = arms.get(case["best"], case["best"])
+            best[choice] += 1
+            preferences[reviewer][case["case"]] = choice
             by_arm = {}
             for item in items:
                 arm = arms[item["label"]]
@@ -139,14 +145,41 @@ def summarize(key, ballots):
                 hard[arm] += item["hard"]
                 score = weighted(item["dimensions"])
                 scores[arm].append(score)
+                for dimension, value in item["dimensions"].items():
+                    if value is None:
+                        skipped[arm, dimension] += 1
+                    else:
+                        dimensions_by_arm[arm, dimension].append(value)
+                if item["note"].strip():
+                    feedback.append({"reviewer": reviewer, "case": case["case"], "arm": arm,
+                                     "hard": item["hard"], "note": item["note"]})
                 by_arm[arm] = (not item["hard"], score)
             for i, left in enumerate("ABCD"):
                 for right in "ABCD"[i + 1:]:
                     winner = left if by_arm[left] > by_arm[right] else right if by_arm[right] > by_arm[left] else "tie"
                     pairs[f"{left}/{right}:{winner}"] += 1
+    agreement = []
+    for left, right in combinations(sorted(reviewers), 2):
+        a, b = preferences[left], preferences[right]
+        n = len(a)
+        observed = sum(a[case] == b[case] for case in a) / n
+        first, second = Counter(a.values()), Counter(b.values())
+        expected = sum(first[k] * second[k] for k in first) / (n * n)
+        agreement.append({"reviewers": [left, right], "n": n, "raw": observed,
+                          "kappa": (observed - expected) / (1 - expected) if expected < 1 else None})
+    total = sum(best.values())
+    dimensions = {}
+    for arm in "ABCD":
+        dimensions[arm] = {}
+        for dimension in WEIGHTS:
+            scored = dimensions_by_arm[arm, dimension]
+            dimensions[arm][dimension] = {"mean": mean(scored) if scored else None, "n": len(scored),
+                                          "not_applicable": skipped[arm, dimension]}
     return {"source": "human", "reviewers": len(reviewers), "cases": len(mapping),
             "weighted_1_to_5": {a: mean(s) for a, s in scores.items()}, "best_choices": best,
-            "hard_failures": hard, "pairwise": pairs}
+            "best_choice_rate": {k: best[k] / total for k in ("A", "B", "C", "D", "tie", "none")} if total else {},
+            "hard_failures": hard, "pairwise": pairs, "dimensions": dimensions,
+            "preference_agreement": agreement, "feedback": feedback}
 
 
 def main():

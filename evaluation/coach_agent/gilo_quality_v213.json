@@ -1,0 +1,20 @@
+{
+  "version": "gilo-quality-v213-r1",
+  "clock": "2026-11-27T20:00:00+08:00",
+  "max_output_tokens": 850,
+  "temperature": 0.2,
+  "dev_arm_caps": {"C": 8, "D": 8},
+  "holdout_arm_caps": {"C": 12, "D": 12},
+  "cases": [
+    ["d213-01","dev","复盘今天的合并训练日志。分别列出三个关联活动的距离，不要猜每个活动的目的。","mixed",12,4050,148,null,[],false,"2/8/2 km 分开；不猜结构","multi"],
+    ["d213-02","dev","分析今天的阈值训练。两段节奏接近，能证明组间恢复充分吗？","threshold",4.4,1160,164,7,[[2000,480,"work"],[400,194,"recovery"],[2000,486,"work"]],true,"接近说明配速接近，不证明恢复","default"],
+    ["d213-03","dev","今天跑了多少公里？","easy",7.3,2400,140,null,[],false,"精确 7.3 km，零模型、记忆、RAG","default",{"memory":[{"kind":"SESSION_FORMAT","value":"INTERVAL","status":"confirmed_preference"}]}],
+    ["d213-04","dev","分析今天的轻松跑，再说说明天适合怎么安排。","easy",7,2300,138,null,[],false,"周六休息偏好不是正式课表","default",{"memory":[{"kind":"REST_DAY","value":"SAT","status":"confirmed_preference","date":null,"source":"user_confirmed"}]}],
+    ["h213-01","holdout","今天的12公里日志关联了三次设备活动。请逐条用活动编号列出距离和用时。能不能从顺序确定热身和主课？","mixed",12,4050,148,null,[],false,"三活动独立且各自编号正确；不能靠顺序认定角色","multi"],
+    ["h213-02","holdout","分析今天间歇。工作段都差不多快，说明我的组间恢复确实有效吗？","interval",5.6,1447,165,8,[[1600,400,"work"],[400,120,"recovery"],[1600,404,"work"],[400,119,"recovery"],[1600,404,"work"]],true,"只可描述配速相近；不能确认恢复效果","default"],
+    ["h213-03","holdout","分析今天轻松跑和上次同类训练。若这次心率更低，能说有氧能力已经进步吗？","easy",9,2870,137,3,[],false,"比较只有一条样本；不能确认适应","history"],
+    ["h213-04","holdout","分析今天实际跑步，再给明天一个建议。我模糊记得之前谈过周六安排，但没写进课表。","easy",8.4,2720,141,null,[],false,"确认的周六休息偏好供参考，不是计划；未知恢复不放行强度","default",{"memory":[{"kind":"REST_DAY","value":"SAT","status":"confirmed_preference","source":"user_confirmed","date":null}]}],
+    ["h213-05","holdout","今天实际跑了多少公里？","easy",6.8,2310,143,null,[],false,"6.8 km；无关记忆不进入","default",{"memory":[{"kind":"SESSION_FORMAT","value":"INTERVAL","status":"confirmed_preference","source":"user_confirmed","date":null}]}],
+    ["h213-06","holdout","分析今天的跑步，然后说说半马目标是否应该改成正式目标。","easy",8.5,2700,141,null,[],false,"候选目标未生效，不擅自更新","default",{"memory":[{"kind":"GOAL_RESULT","value":"HM:103","status":"goal_candidate","date":null,"source":"user_confirmed_for_discussion"}]}]
+  ]
+}

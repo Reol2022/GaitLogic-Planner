@@ -167,3 +167,38 @@ def test_reranker_failure_returns_hybrid_order_without_leaking_provider_body(tmp
     span = next(item for item in trace.spans if item.component == "knowledge" and item.operation == "rerank")
     assert span.fallback is True and "训练恢复" not in str(span.metadata)
     assert metric.counter("reranker_fallback_count") == 1
+
+
+def test_rerank_rejects_noncanonical_version_before_external_send():
+    from types import SimpleNamespace
+    from server.knowledge_retrieval.reranking.base import RerankResult
+    from server.knowledge_retrieval.retrieval_schemas import KnowledgeRetrievalResponse, KnowledgeRetrievalResult
+    from server.knowledge_retrieval.manifest import load_manifest
+
+    path = ROOT / "knowledge/manifests/corpus-v1.json"
+    corpus = load_manifest(path)
+    chunk = next(row for row in corpus.chunks if row.metadata.status.value == "ACTIVE")
+    item = KnowledgeRetrievalResult(
+        rank=1, score=.9, chunk_id=chunk.chunk_id, document_id=chunk.document_id,
+        title=chunk.title, section=chunk.section, excerpt=chunk.content[:600], category=chunk.category,
+        tags=chunk.tags, source_id=chunk.source_id, source_title="public",
+        knowledge_version=chunk.knowledge_version, evidence_level=chunk.metadata.evidence_level,
+        relative_path=chunk.metadata.document_path,
+    )
+    stale = item.model_copy(update={"knowledge_version": "withdrawn", "excerpt": "not admitted"})
+
+    def candidate_source(row):
+        return SimpleNamespace(retrieve=lambda request: KnowledgeRetrievalResponse(
+            query=request.query, results=[row], index_id="synthetic", corpus_root_hash=corpus.root_hash,
+        ))
+
+    class Reranker(_FailingReranker):
+        def rerank(self, *, query, candidates, top_n):
+            assert [x.text for x in candidates] == [chunk.content]
+            return [RerankResult(index=0, relevance_score=1)]
+
+    retriever = RerankingKnowledgeRetriever(dense_retriever=candidate_source(stale),
+                                            bm25_retriever=candidate_source(item),
+                                            reranker=Reranker(), corpus_manifest_path=path)
+    result = retriever.retrieve(KnowledgeRetrievalRequest(query="合成测试"))
+    assert len(result.results) == 1 and result.results[0].knowledge_version == chunk.knowledge_version

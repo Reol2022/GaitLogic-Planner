@@ -39,7 +39,7 @@ from server.agent.trace import AgentTrace
 from server.agent.training_context_builder import merge_agent_tool_results
 from server.agent.validator import AgentResponseValidator
 from server.agent.prompts import build_coach_agent_system_prompt
-from server.agent.professional_training_analysis import render_distance_fact
+from server.agent.professional_training_analysis import render_available_workouts, render_distance_fact
 from server.agent.memory_response import clean_memory_output
 from server.domain.evidence import EvidenceAssessmentStatus, EvidenceJudgeResult, ReflectSummary
 from server.observability.tracing import NOOP_TRACER, SafeTracer, active_trace_handle
@@ -855,6 +855,15 @@ class GaitLogicCoachAgent:
                 request=request, trace=trace, context=context, status=AgentRunStatus.SUCCEEDED,
                 output=AgentModelOutput(intent=request.intent, answer=answer),
             )
+        if (context.analysis_profile or {}).get("linked_inventory") and any(
+            item.get("linked_activity_summaries") for item in context.training_analysis
+        ):
+            answer = render_available_workouts(context, chinese=any("\u4e00" <= c <= "\u9fff" for c in request.message))
+            if answer:
+                return self._finish(
+                    request=request, trace=trace, context=context, status=AgentRunStatus.SUCCEEDED,
+                    output=AgentModelOutput(intent=request.intent, answer=answer),
+                )
         context, evidence_result = self._judge_context(request=request, context=context)
         if context.analysis_task is None:
             context, evidence_result = self._reflect_context(

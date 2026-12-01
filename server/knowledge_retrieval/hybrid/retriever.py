@@ -2,6 +2,9 @@ from __future__ import annotations
 
 from typing import Protocol
 
+from server.knowledge_retrieval.admission import admitted_chunks, matches_canonical
+from server.knowledge_retrieval.manifest import load_manifest
+
 from server.knowledge_retrieval.errors import KnowledgeRetrievalError
 from server.knowledge_retrieval.hybrid.fusion import ReciprocalRankFusion
 from server.knowledge_retrieval.retrieval_schemas import KnowledgeRetrievalRequest, KnowledgeRetrievalResponse
@@ -23,6 +26,7 @@ class HybridKnowledgeRetriever:
         dense_candidate_depth: int = 8,
         bm25_candidate_depth: int = 8,
         fusion: ReciprocalRankFusion | None = None,
+        corpus_manifest_path=None,
     ) -> None:
         if not 4 <= dense_candidate_depth <= 12 or not 4 <= bm25_candidate_depth <= 12:
             raise ValueError("Hybrid candidate depths must be between 4 and 12.")
@@ -31,6 +35,7 @@ class HybridKnowledgeRetriever:
         self.dense_candidate_depth = dense_candidate_depth
         self.bm25_candidate_depth = bm25_candidate_depth
         self.fusion = fusion or ReciprocalRankFusion()
+        self.corpus_manifest_path = corpus_manifest_path
 
     @staticmethod
     def _safe_error(error: Exception) -> str:
@@ -72,6 +77,10 @@ class HybridKnowledgeRetriever:
             raise KnowledgeRetrievalError("Hybrid knowledge retrieval is unavailable.")
         dense_results = dense_response.results if dense_response else []
         bm25_results = bm25_response.results if bm25_response else []
+        if self.corpus_manifest_path is not None:
+            admitted = admitted_chunks(load_manifest(self.corpus_manifest_path), request)
+            dense_results = [item for item in dense_results if matches_canonical(item, admitted.get(item.chunk_id))]
+            bm25_results = [item for item in bm25_results if matches_canonical(item, admitted.get(item.chunk_id))]
         fused = self.fusion.fuse(
             dense_chunk_ids=[item.chunk_id for item in dense_results],
             bm25_chunk_ids=[item.chunk_id for item in bm25_results],

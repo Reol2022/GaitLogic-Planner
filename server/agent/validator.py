@@ -4,12 +4,14 @@ import re
 
 from pydantic import ValidationError
 
+from server.agent.coaching_inference import coaching_inference_violations
 from server.agent.enums import AgentIntent, AgentRiskLevel, AgentToolStatus
 from server.agent.errors import AgentErrorCode
 from server.agent.knowledge_references import (
     KNOWLEDGE_TOOL_NAME,
     build_knowledge_reference_catalog,
 )
+from server.agent.professional_training_analysis import analysis_scopes
 from server.agent.reliability import CoachFailureCategory
 from server.agent.registry import AgentToolRegistry
 from server.agent.schemas import (
@@ -74,6 +76,7 @@ _NUMBER_WITH_TRAINING_UNIT = re.compile(
 _OBSERVED_QUANTITY = re.compile(
     r"(?<![\d.])([0-9]+(?:\.[0-9]+)?)\s*(公里|km(?!/)|bpm|次/分)", re.I
 )
+_SCOPED_DURATION = re.compile(r"(?:用时|耗时|时长|duration|elapsed time)\s*[：:=约 ]*([0-9]+(?:\.[0-9]+)?)\s*(秒|s\b|分钟|min\b)", re.I)
 _ANSWER_REF = re.compile(r"(?:workout_log|external_activity):[1-9][0-9]{0,17}")
 
 
@@ -83,6 +86,7 @@ def _focused_claim_errors(text: str, context: AgentContext) -> list[str]:
     refs: set[str] = set()
     metric_ids: set[str] = set()
     work_counts: set[int] = set()
+    scoped: dict[str, dict[str, set[float]]] = {}
 
     def numeric(value, target):
         if type(value) in (int, float):
@@ -93,25 +97,38 @@ def _focused_claim_errors(text: str, context: AgentContext) -> list[str]:
         numeric(item.get("distance_km"), volumes)
         numeric(item.get("average_heart_rate"), hearts)
         if isinstance(item.get("record_ref"), str):
-            refs.add(item["record_ref"])
+            ref = item["record_ref"]
+            refs.add(ref)
+            bucket = scoped.setdefault(ref, {"km": set(), "bpm": set(), "s": set()})
+            numeric(item.get("distance_km"), bucket["km"])
+            numeric(item.get("average_heart_rate"), bucket["bpm"])
+            numeric(item.get("duration_seconds"), bucket["s"])
     if not any("total_distance_km" in issue.get("affected_metrics", ())
                and issue.get("code") != "TRAINING_DETAILS_TRUNCATED" for issue in recent.get("fact_issues", ())):
         numeric((recent.get("summary") or {}).get("total_distance_km"), volumes)
-    for report in context.training_analysis:
+    for report in analysis_scopes(context):
         refs.add(report["source_ref"])
+        bucket = scoped.setdefault(report["source_ref"], {"km": set(), "bpm": set(), "s": set()})
         for item in report["metrics"]:
             metric_ids.add(item["metric_id"])
             if item["metric_id"] == "work_segment_count":
                 work_counts.add(item["value"])
             if item["unit"] == "km":
                 numeric(item["value"], volumes)
+                numeric(item["value"], bucket["km"])
             elif item["unit"] == "m":
                 numeric(item["value"] / 1000, volumes)
+                numeric(item["value"] / 1000, bucket["km"])
             elif item["unit"] == "bpm":
                 numeric(item["value"], hearts)
+                numeric(item["value"], bucket["bpm"])
+            elif item["metric_id"] in {"duration_seconds", "timer_time_seconds", "elapsed_time_seconds", "moving_time_seconds"}:
+                numeric(item["value"], bucket["s"])
         for row in report["segments"]:
             numeric(row["distance_m"] / 1000, volumes)
             numeric(row["heart_rate_bpm"], hearts)
+            numeric(row["distance_m"] / 1000, bucket["km"])
+            numeric(row["heart_rate_bpm"], bucket["bpm"])
     for sample in (context.historical_comparison or {}).get("samples", []):
         numeric(sample.get("distance_km"), volumes)
         numeric(sample.get("average_heart_rate_bpm"), hearts)
@@ -124,12 +141,21 @@ def _focused_claim_errors(text: str, context: AgentContext) -> list[str]:
         errors.append("UNSUPPORTED_WORK_REPETITIONS")
     # Narrow factual anchors only. Free-form prescriptions are not treated as observed quantities.
     for line in text.splitlines():
-        if not re.search(r"跑了|实际|实测|平均心率|avg heart rate|recorded", line, re.I):
+        line_refs = set(_ANSWER_REF.findall(line))
+        if not line_refs and not re.search(r"跑了|实际|实测|平均心率|avg heart rate|recorded", line, re.I):
             continue
+        scope = scoped.get(next(iter(line_refs))) if len(line_refs) == 1 else None
+        ambiguous = sum(ref.startswith("external_activity:") for ref in line_refs) > 1
         for match in _OBSERVED_QUANTITY.finditer(line):
-            permitted = hearts if match.group(2).lower() in {"bpm", "次/分"} else volumes
-            if round(float(match.group(1)), 2) not in permitted:
+            heart = match.group(2).lower() in {"bpm", "次/分"}
+            permitted = scope["bpm" if heart else "km"] if scope is not None else (hearts if heart else volumes)
+            if ambiguous or round(float(match.group(1)), 2) not in permitted:
                 errors.append("UNSUPPORTED_FOCUSED_QUANTITY")
+        if scope is not None:
+            for match in _SCOPED_DURATION.finditer(line):
+                seconds = float(match[1]) * (60 if match[2].lower() in {"分钟", "min"} else 1)
+                if round(seconds, 2) not in scope["s"]:
+                    errors.append("UNSUPPORTED_SCOPED_DURATION")
     if "aerobic_decoupling" not in metric_ids and re.search(
         r"(?:心率漂移|有氧解耦|aerobic decoupling|heart.rate drift)[：:=为是约 ]{0,8}\d+(?:\.\d+)?\s*[%％]", text, re.I
     ):
@@ -416,7 +442,10 @@ class AgentResponseValidator:
             ):
                 reject(AgentErrorCode.AGENT_VALIDATION_FAILED, "UNSUPPORTED_TRAINING_NUMBER")
         if final and context.analysis_task in {"TODAY_WORKOUT_ANALYSIS", "ACTIVITY_ANALYSIS", "RACE_REVIEW"}:
-            for reason in _focused_claim_errors(output.answer or "", context):
+            for reason in _focused_claim_errors("\n".join(x for x in (output.answer, output.summary) if x), context):
+                reject(AgentErrorCode.AGENT_VALIDATION_FAILED, reason)
+            has_plan = (context.today_workout or {}).get("workout_status") == "PLANNED" or bool((context.plan_window or {}).get("items"))
+            for reason in coaching_inference_violations(text, has_plan=has_plan):
                 reject(AgentErrorCode.AGENT_VALIDATION_FAILED, reason)
 
         if final and context.intent == AgentIntent.GENERAL_TRAINING_QUESTION:

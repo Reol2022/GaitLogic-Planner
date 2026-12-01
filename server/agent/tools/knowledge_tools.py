@@ -280,10 +280,12 @@ def build_configured_knowledge_tool(
         strategy_name = "rerank"
     elif settings.knowledge_retrieval_strategy == "hybrid":
         def factory() -> HybridKnowledgeRetriever:
+            dense_retriever = dense()
             return HybridKnowledgeRetriever(
-                dense_retriever=dense(), bm25_retriever=bm25(),
+                dense_retriever=dense_retriever, bm25_retriever=bm25(),
                 dense_candidate_depth=settings.knowledge_hybrid_dense_candidates,
                 bm25_candidate_depth=settings.knowledge_hybrid_bm25_candidates,
+                corpus_manifest_path=dense_retriever.index_service.corpus_manifest_path,
             )
         strategy_name = "hybrid"
     elif settings.knowledge_retrieval_strategy == "bm25":

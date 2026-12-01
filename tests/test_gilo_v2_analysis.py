@@ -82,6 +82,14 @@ def test_contextual_rag_names_training_question_not_missing_recovery_fields():
     assert resolve_analysis_task("分析今天的阈值训练", NOW).knowledge_topic is None
 
 
+def test_linked_inventory_is_an_actual_workout_query_not_today_advice():
+    query = "昨天的日志关联了几次活动，分别列一下每条的距离和时长。"
+    assert CoachTaskClassifier.classify(query) == AgentIntent.PERSONAL_TRAINING_ANALYSIS
+    assert resolve_analysis_task(query, NOW).linked_inventory
+    assert not resolve_analysis_task(query + " 再分析恢复是否充分。", NOW).linked_inventory
+    assert resolve_analysis_task("分析昨天的轻松跑，和上次同类训练相比如何", NOW).compare_history
+
+
 @pytest.mark.parametrize("preset", [
     ([(1000, 220), (1000, 240)], 20),
     ([(500, 110), (1500, 360), (2000, 490)], 10),
@@ -208,6 +216,49 @@ def test_validator_rejects_bogus_observed_quantity_reference_and_drift():
     result = validator.validate_model_output(invalid, context=context, registry=registry, final=True)
     assert not result.valid
     assert set(result.reason_codes) >= {"UNSUPPORTED_FOCUSED_QUANTITY", "UNSUPPORTED_ACTIVITY_REFERENCE", "UNSUPPORTED_DERIVED_PHYSIOLOGY"}
+
+
+def test_linked_activity_facts_have_scoped_quantities_and_survive_fallback():
+    from server.agent.professional_training_analysis import render_available_workouts
+    from server.agent.validator import _focused_claim_errors
+
+    fixture = detail(selected=False)
+    fixture["activities"] = [
+        {"activity_ref": "external_activity:703", "distance_km": 3, "duration_seconds": 1200},
+        {"activity_ref": "external_activity:704", "distance_km": 11, "duration_seconds": 3000},
+    ]
+    context = SimpleNamespace(training_analysis=[analyze_workout(fixture)], recent_training={},
+                              historical_comparison=None)
+    valid = "external_activity:703：实际 3 公里。\nexternal_activity:704：实际 11 公里。"
+    assert _focused_claim_errors(valid, context) == []
+    assert _focused_claim_errors("external_activity:703：实际 11 公里。", context) == ["UNSUPPORTED_FOCUSED_QUANTITY"]
+    assert _focused_claim_errors("external_activity:704：实际 3 公里。", context) == ["UNSUPPORTED_FOCUSED_QUANTITY"]
+    answer = render_available_workouts(context, chinese=True)
+    assert "活动 external_activity:703：距离 3 km；用时 1200 s" in answer
+    assert "活动 external_activity:704：距离 11 km；用时 3000 s" in answer
+    assert "不能按顺序判定热身、主课或放松" in answer
+    assert _focused_claim_errors("external_activity:704：用时 1200 秒。", context) == ["UNSUPPORTED_SCOPED_DURATION"]
+
+
+@pytest.mark.parametrize("statement,blocked", [
+    ("配速相近，说明这段恢复基本达到了目的。", True),
+    ("没有相关个体证据，不能确认组间恢复有效。", False),
+    ("组间恢复有效。", True),
+    ("后两组配速相近，组间安排了慢跑。", False),
+    ("一次心率更低，证明有氧能力已经提高。", True),
+    ("一次心率更低，不能证明有氧能力已经提高。", False),
+])
+def test_inference_guard_targets_affirmed_conclusions(statement, blocked):
+    from server.agent.coaching_inference import coaching_inference_violations
+
+    assert bool(coaching_inference_violations(statement)) is blocked
+
+
+def test_plan_completion_requires_plan_context():
+    from server.agent.coaching_inference import coaching_inference_violations
+
+    assert coaching_inference_violations("今天已按计划完成。", has_plan=False) == ["UNSUPPORTED_PLAN_COMPLETION"]
+    assert not coaching_inference_violations("没有课表，不能评价是否按计划完成。", has_plan=False)
 
 
 def test_historical_comparisons_reject_mixed_unverified_and_out_of_window_samples():

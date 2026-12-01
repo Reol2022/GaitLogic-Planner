@@ -107,6 +107,7 @@ class AgentTrainingContextBuilder(AgentContextBuilder):
                 "analysis_task": task.kind,
                 "analysis_profile": {"required": list(policy.required_fact_set), "optional": list(policy.optional_fact_set),
                     "next_advice": task.next_advice, "compare_history": task.compare_history, "distance_only": task.distance_only,
+                    "linked_inventory": task.linked_inventory,
                     "start_date": task.window.start_date.isoformat() if not task.refs else None,
                     "end_date": task.window.end_date.isoformat() if not task.refs else None},
             })
@@ -197,7 +198,7 @@ class AgentTrainingContextBuilder(AgentContextBuilder):
         bounded = self._bounded_context(context)
         if self.runner_memory_reader is None or request.intent.value not in {
             "PERSONAL_TRAINING_ANALYSIS", "PLAN_ADJUSTMENT_ANALYSIS",
-        } or not focused or task.kind in {"FACT_QUERY", "CLARIFY_ACTIVITY"}:
+        } or not focused or task.kind in {"FACT_QUERY", "CLARIFY_ACTIVITY"} or task.linked_inventory:
             return bounded
         # Do not reconstruct long-term goals/preferences from older linguistic
         # summary sections when the structured memory path is enabled.

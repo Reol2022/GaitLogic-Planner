@@ -11,6 +11,7 @@ _EXECUTION = re.compile(r"训练|跑[步了得量]|轻松跑|节奏跑|间歇|�
 _DISTANCE = re.compile(r"^(?:请|帮我|告诉我|查一下|我想知道|我| )*(?:今天|今日|昨天|昨日|本周|这周|本月|这个月|上月|上个月|最近\s*(?:7|28)\s*天)(?:我|一共|总共|实际|的| )*(?:跑了多少(?:公里)?|跑量(?:是多少|多少)?|里程(?:是多少|多少)?)[？?。！! ]*$")
 _ADVICE = re.compile(r"(?:明天|下次|下一次|tomorrow).{0,12}(?:怎么|如何|该|建议|安排|how|should)", re.I)
 _PERSONAL_SCOPE = re.compile(r"我|今天|今日|昨天|昨日|本周|这周|上周|本月|上月|这个月|上个月|最近|过去|\bmy\b|today|yesterday|this week|last week|20\d{2}-", re.I)
+_LINKED_ACTIVITY_LIST = re.compile(r"列出|列一下|逐条|分别|list|enumerate", re.I)
 FOCUSED_ANALYSIS_KINDS = frozenset({
     "TODAY_WORKOUT_ANALYSIS", "ACTIVITY_ANALYSIS", "PERIOD_ANALYSIS", "RACE_REVIEW",
     "CLARIFY_ACTIVITY", "PLAN_REVIEW", "PLAN_COMPLIANCE", "TRAINING_ADVICE",
@@ -26,6 +27,7 @@ class AnalysisTask:
     knowledge_topic: str | None = None
     distance_only: bool = False
     compare_history: bool = False
+    linked_inventory: bool = False
 
 
 def resolve_analysis_task(message: str, now: datetime, history=()) -> AnalysisTask | None:
@@ -36,7 +38,13 @@ def resolve_analysis_task(message: str, now: datetime, history=()) -> AnalysisTa
     window = parse_training_date_range(text, now)
     if not refs and re.search(r"20\d{2}-\d{2}-\d{2}", text) and window.kind == "ROLLING_28_DAYS" and _ANALYSIS.search(text):
         return AnalysisTask("CLARIFY_ACTIVITY", window)
-    actual = bool(_ANALYSIS.search(text) and (refs or (
+    linked_inventory = bool(
+        (refs or window.kind in {"LOCAL_DAY", "EXPLICIT_DAY"})
+        and re.search(r"关联|linked", text, re.I)
+        and re.search(r"活动|activit", text, re.I)
+        and _LINKED_ACTIVITY_LIST.search(text)
+    )
+    actual = linked_inventory or bool(_ANALYSIS.search(text) and (refs or (
         _PERSONAL_SCOPE.search(text) and (_EXECUTION.search(text) or window.kind == "CURRENT_CALENDAR_WEEK")
     )))
     if _PERSONAL_SCOPE.search(text) and re.search(r"计划完成|完成率|是否完成.*计划|按计划完成|compliance", text, re.I):
@@ -72,4 +80,6 @@ def resolve_analysis_task(message: str, now: datetime, history=()) -> AnalysisTa
     kind = "RACE_REVIEW" if re.search(r"比赛复盘|复盘.*(?:比赛|半马|马拉松)|race review", text, re.I) else (
         "ACTIVITY_ANALYSIS" if refs else "TODAY_WORKOUT_ANALYSIS" if window.kind in {"LOCAL_DAY", "EXPLICIT_DAY"} else "PERIOD_ANALYSIS")
     return AnalysisTask(kind, window, refs[:3], bool(_ADVICE.search(text)), topic,
-                        compare_history=bool(re.search(r"对比|相比|和上周|compare", text, re.I)))
+                        compare_history=bool(re.search(r"对比|相比|和上周|上次同类|上一次同类|compare", text, re.I)),
+                        linked_inventory=linked_inventory and not _ANALYSIS.search(text) and not _ADVICE.search(text)
+                        and not re.search(r"建议|强度|恢复|为什么|调整|效果|recommend|why", text, re.I))

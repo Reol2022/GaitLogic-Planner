@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from server.knowledge_retrieval.errors import KnowledgeRetrievalError
+from server.knowledge_retrieval.admission import admitted_chunks
+
 from server.knowledge_retrieval.manifest import load_manifest
 from server.knowledge_retrieval.retrieval_schemas import MAX_EXCERPT_CHARS, KnowledgeRetrievalRequest, KnowledgeRetrievalResponse, KnowledgeRetrievalResult
 from server.knowledge_retrieval.sparse.index_service import Bm25IndexService
@@ -31,19 +32,19 @@ class TrainingKnowledgeBm25Retriever:
             with tracer.span(handle, component="knowledge", operation="sparse_search", metadata={"retrieval_strategy": "bm25", "index_id": manifest.index_id}) as span:
                 matches = search()
                 span.add_metadata(result_count=len(matches))
-        chunks = {item.chunk_id: item for item in corpus.chunks}
+        chunks = admitted_chunks(corpus, request)
         documents = {item.document_id: item for item in corpus.documents}
         sources = {item.source_id: item for item in corpus.sources}
         results: list[KnowledgeRetrievalResult] = []
-        for rank, (match, score) in enumerate(matches, start=1):
+        for match, score in matches:
             chunk = chunks.get(match.chunk_id)
             if chunk is None:
-                raise KnowledgeRetrievalError("BM25 index references a missing corpus chunk.")
+                continue
             document, source = documents[chunk.document_id], sources[chunk.source_id]
             # Public retrieval results historically use a bounded score.  BM25 is
             # unbounded, so expose only its monotonic bounded projection; raw
             # scores remain process-local and are never part of the API contract.
             bounded_score = score / (1.0 + score)
-            results.append(KnowledgeRetrievalResult(rank=rank, score=round(bounded_score, 8), chunk_id=chunk.chunk_id, document_id=chunk.document_id, title=chunk.title, section=chunk.section, excerpt=chunk.content[:MAX_EXCERPT_CHARS], category=chunk.category, tags=chunk.tags, source_id=chunk.source_id, source_title=source.title, knowledge_version=chunk.knowledge_version, evidence_level=chunk.metadata.evidence_level, relative_path=document.relative_path, limitations=[]))
+            results.append(KnowledgeRetrievalResult(rank=len(results) + 1, score=round(bounded_score, 8), chunk_id=chunk.chunk_id, document_id=chunk.document_id, title=chunk.title, section=chunk.section, excerpt=chunk.content[:MAX_EXCERPT_CHARS], category=chunk.category, tags=chunk.tags, source_id=chunk.source_id, source_title=source.title, knowledge_version=chunk.knowledge_version, evidence_level=chunk.metadata.evidence_level, relative_path=document.relative_path, limitations=[]))
         limitations = [] if results else ["No knowledge chunks matched the requested filters."]
         return KnowledgeRetrievalResponse(query=request.query, results=results, limitations=limitations, index_id=manifest.index_id, corpus_root_hash=manifest.corpus_root_hash)

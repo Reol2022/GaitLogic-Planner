@@ -60,6 +60,31 @@ def compare_recorded_sessions(target, history) -> dict:
             if samples else unavailable["limitations"]}
 
 
+def linked_activity_summaries(detail: Mapping) -> list[dict]:
+    """Project ownership-checked links as separate facts, never as laps."""
+    if detail.get("selection_required") is not True or detail.get("selected_activity") is not None:
+        return []
+    rows = detail.get("activities")
+    if not isinstance(rows, list):
+        return []
+    summaries, seen = [], set()
+    for row in rows[:20]:
+        ref = row.get("activity_ref") if isinstance(row, Mapping) else None
+        if not isinstance(ref, str) or not ref.startswith("external_activity:") or not _REF.fullmatch(ref) or ref in seen:
+            continue
+        seen.add(ref)
+        metrics = [
+            {"metric_id": key, "value": positive(row.get(key)), "unit": unit, "source_refs": [ref],
+             "method": "STORED_LINKED_ACTIVITY_SUMMARY", "scope": "LINKED_ACTIVITY_SUMMARY"}
+            for key, unit in _BASE.items() if positive(row.get(key)) is not None
+        ]
+        summaries.append({"scope": "LINKED_ACTIVITY_SUMMARY", "source_ref": ref,
+                          "metrics": metrics, "segments": [], "limitations": ["LAPS_NOT_SELECTED"]})
+        if len(summaries) == 6:
+            break
+    return summaries
+
+
 def analyze_workout(detail: Mapping) -> dict:
     """Never combine activities, auto-label a race, or infer physiological adaptation."""
     selected = detail.get("selected_activity")
@@ -98,6 +123,11 @@ def analyze_workout(detail: Mapping) -> dict:
                 source_ref=ref, metrics=metrics, limitations=notes, segments=[])
     if source is not selected or detail.get("selection_required"):
         notes.append("SELECT_ACTIVITY_FOR_SPLITS")
+        children = linked_activity_summaries(detail)
+        if children:
+            data["linked_activity_summaries"] = children
+            if detail.get("linked_activity_count", len(children)) > len(children):
+                notes.append("LINKED_ACTIVITY_SUMMARIES_LIMITED")
         return data
 
     # Only the vetted additive projection is eligible. Its raw roll-ups may overlap.
@@ -195,7 +225,7 @@ def render_distance_fact(context):
 
 def render_available_workouts(context, *, chinese: bool) -> str | None:
     lines = []
-    for item in context.training_analysis:
+    for item in analysis_scopes(context):
         values = {metric["metric_id"]: metric["value"] for metric in item["metrics"]}
         if not values:
             continue
@@ -219,7 +249,7 @@ def render_available_workouts(context, *, chinese: bool) -> str | None:
                 details.append(f"后半程每公里{'慢' if half > 0 else '快'} {abs(half):g} 秒" if half else "前后半程配速相同")
             else:
                 details.append(f"Second half {'slower' if half > 0 else 'faster'} by {abs(half):g} s/km" if half else "Identical half paces")
-        label = ("活动" if chinese else "Activity") if item["scope"] == "SELECTED_ACTIVITY" else ("日志汇总" if chinese else "Log summary")
+        label = ("日志汇总" if chinese else "Log summary") if item["scope"] == "WORKOUT_LOG_SUMMARY" else ("活动" if chinese else "Activity")
         lines.append(f'- {label} {item["source_ref"]}：' + "；".join(details))
     if not lines and context.analysis_task == "TODAY_WORKOUT_ANALYSIS":
         recent = context.recent_training or {}
@@ -237,4 +267,15 @@ def render_available_workouts(context, *, chinese: bool) -> str | None:
     lead = "可确认的实际训练表现：" if chinese else "Available recorded workout facts:"
     tail = ("仅依据已入库的记录；不能据此确认未记录的分段、恢复程度或训练效果。"
             if chinese else "These are stored facts, not proof of unrecorded splits, recovery, or fitness changes.")
+    if any(item.get("linked_activity_summaries") for item in context.training_analysis):
+        lines.append("关联活动分别列出；不能按顺序判定热身、主课或放松，也不合并分段。"
+                     if chinese else "Linked activities are separate; their order does not identify training roles or combine laps.")
+    if any("LINKED_ACTIVITY_SUMMARIES_LIMITED" in item.get("limitations", ()) for item in context.training_analysis):
+        lines.append("这里只列出部分关联活动。" if chinese else "Only some linked activities are shown.")
     return "\n".join([lead, *lines, tail])
+
+
+def analysis_scopes(context):
+    for item in context.training_analysis:
+        yield item
+        yield from item.get("linked_activity_summaries", ())
