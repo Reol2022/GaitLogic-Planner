@@ -477,11 +477,13 @@ Readiness performs no network request and prints no credential. Smoke uses immut
 
 Retrieval supports Dense Exact, optional Qdrant, BM25, Hybrid RRF and an optional reranker; the active strategy depends on deployment configuration. Public tools are read-only. Formal plan changes require approval and server-side validation. Long-term memory across conversations, streaming and a multi-agent runtime are not implied by these capabilities.
 
-### MCP Read-only Interoperability
+### MCP Access and Local Workout Approval
 
-GaitLogic exposes authenticated, read-only training facts and public knowledge over MCP. Six tools cover current plans, recent training, runner state, training knowledge, selected-activity details and separately authorized recovery trends. Clients cannot supply a user_id to select another runner. Activity selection, source limitations and permission checks remain server-owned.
+GaitLogic provides six default MCP tools for authenticated training facts and public knowledge: current plans, recent training, runner state, knowledge retrieval, activity details and separately authorized recovery trends. The server controls identity, activity selection and source boundaries.
 
-See the [MCP integration report](docs/evaluation/mcp-remote-e2e-report.md) for tested versions and deployment status.
+An optional feature, disabled by default, lets a client with a separate OAuth write scope propose a single local workout. The account holder must approve it in the Web training calendar before the client can apply it. Workouts linked to training logs cannot be overwritten. The server verifies the result after writing. No Garmin or COROS device write is involved.
+
+See the [local workout write guide](docs/MCP_TRAINING_PLAN_WRITE.md), [acceptance report](docs/TRAINING_PLAN_WRITE_ACCEPTANCE.md), and [changelog](docs/更新历史.md) for deployment status.
 
 ### Training Management Pages
 
