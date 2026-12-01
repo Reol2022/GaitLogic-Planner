@@ -182,6 +182,7 @@ class McpToolAdapter:
         metrics = {key: val for key, val in value.get('metrics', {}).items() if key in allowed and (val is None or type(val) in (int, float))}
         evidence = [McpEvidence.model_validate(item) for item in value.get('evidence', []) if item.get('metric') in allowed][:15]
         return McpRunnerState(
+            native_training_load=value.get("native_training_load"),
             sync_provenance=value.get('sync_provenance'),
             data_status=value["data_status"],
             as_of_date=value["as_of_date"],

@@ -79,7 +79,11 @@ def _limitation_message(value: str) -> str:
 
 class GetRunnerStateTool(AgentTool):
     name = "get_runner_state"
-    description = "Read the authenticated runner's current deterministic state summary."
+    description = (
+        "Read the authenticated runner's current deterministic state summary. "
+        "Garmin per-activity scores, if present, are supplemental: never combine them with sRPE, "
+        "treat them as Garmin acute load, or use them as clearance or injury probabilities."
+    )
     input_model = EmptyToolInput
     output_model = RunnerStateToolOutput
     allowed_intents = _INTENTS
@@ -206,6 +210,7 @@ class GetRunnerStateTool(AgentTool):
                 limitations.insert(0, _notice('SYNC_FACTS_INCOMPLETE',
                     '训练或恢复同步尚未确认足够新；当前规则风险只适用于已读取的事实，不代表恢复充分。'))
         return RunnerStateToolOutput(
+            native_training_load=snapshot.native_training_load,
             sync_provenance=provenance,
             data_status=data_status,
             as_of_date=snapshot.identity.calculation_window_end,

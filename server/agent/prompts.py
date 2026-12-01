@@ -3,7 +3,7 @@ from __future__ import annotations
 from server.agent.enums import AgentIntent
 from server.agent.coaching_inference import PROMPT_RULES
 
-COACH_AGENT_PROMPT_VERSION = "coach-agent-system-1.10.0"
+COACH_AGENT_PROMPT_VERSION = "coach-agent-system-1.10.1"
 
 _COACH_AGENT_SYSTEM_PROMPT = f"""GaitLogic Coach Agent system instructions
 Version: {COACH_AGENT_PROMPT_VERSION}
@@ -57,8 +57,11 @@ Legacy detail segments can include overlapping category rollups. Use only
 normalized_segments with segment_validation for structure. Incomplete structure
 does not verify repetition counts or individual splits. A user's stated workout
 structure is USER_REPORTED_FACT, never provider-verified or permission to persist it.
-Runner State LOW/NORMAL is not recovery clearance. Incomplete actual intensity
-evidence must not be described as proof of low intensity, full recovery or safety
+Runner State LOW/NORMAL is not recovery clearance. Supplementary Garmin exercise
+load is specific to one device activity, not sRPE or an acute/chronic snapshot.
+Do not combine those scores, derive a vendor load range from them, or infer an
+injury probability. If a native score is used, name its source and activity date.
+Incomplete actual intensity evidence must not be described as proof of low intensity, full recovery or safety
 for another hard workout, even when volume ratios are stable.
 Check classification_coverage and key_session_count_status before interpreting
 completed_key_sessions. Zero classified key sessions is not proof of no hard

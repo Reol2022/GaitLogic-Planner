@@ -147,17 +147,22 @@
 
       <section class="panel">
         <div class="panel-header">
-          <h2 class="panel-title">趋势图</h2>
+          <h2 class="panel-title">训练负荷趋势</h2>
+          <el-radio-group v-model="loadSource" size="small">
+            <el-radio-button label="srpe">GaitLogic sRPE</el-radio-button>
+            <el-radio-button label="garmin">Garmin 原生</el-radio-button>
+          </el-radio-group>
+        </div>
+        <div v-show="loadSource === 'srpe'" class="panel-body">
           <el-radio-group v-model="trendDays" size="small" @change="loadTrend">
             <el-radio-button :label="7">7 天</el-radio-button>
             <el-radio-button :label="28">28 天</el-radio-button>
             <el-radio-button :label="42">42 天</el-radio-button>
           </el-radio-group>
-        </div>
-        <div class="panel-body">
           <div ref="loadChartRef" class="chart"></div>
           <p class="chart-note">sRPE = 实际训练时长（分钟）× 整堂训练 RPE。缺少时长或 RPE 时不参与该日 sRPE 计算。</p>
         </div>
+        <NativeLoadChart v-if="loadSource === 'garmin'" />
       </section>
 
       <section class="panel">
@@ -273,7 +278,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, defineComponent, h, nextTick, onBeforeUnmount, onMounted, reactive, ref } from "vue";
+import { computed, defineComponent, h, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
+import NativeLoadChart from "@/components/NativeLoadChart.vue";
 import { EditPen, Refresh, WarningFilled } from "@element-plus/icons-vue";
 import { ElButton, ElIcon, ElMessage, ElPopover } from "element-plus";
 import * as echarts from "echarts";
@@ -386,6 +392,13 @@ const garminStatus = ref<GarminConnectionStatus | null>(null);
 const availabilityMessage = ref("");
 const availabilityType = ref<"info" | "warning" | "error">("info");
 const trendDays = ref(42);
+const loadSource = ref<"srpe" | "garmin">("srpe");
+watch(loadSource, async (source) => {
+  if (source === "srpe") {
+    await nextTick();
+    loadChart?.resize();
+  }
+});
 const trendItems = ref<DailyTrainingLoad[]>([]);
 const loadChartRef = ref<HTMLDivElement | null>(null);
 const checkinDialogVisible = ref(false);

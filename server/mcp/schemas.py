@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator, model_serial
 from server.mcp.errors import McpErrorCode
 from server.mcp.catalog import MCP_SERVER_VERSION
 from server.schemas.smart_sync import SyncFreshness
+from server.schemas.native_training_load import NativeActivityLoadWindow
 
 
 class McpContractModel(BaseModel):
@@ -119,6 +120,7 @@ class McpRecentTraining(McpVersionedData):
 
 
 class McpRunnerState(McpVersionedData):
+    native_training_load: NativeActivityLoadWindow | None = None
     sync_provenance: SyncFreshness | None = None
     data_status: str = Field(min_length=1, max_length=32)
     as_of_date: date
@@ -140,6 +142,13 @@ class McpRunnerState(McpVersionedData):
     training_load_risk_level: str = Field(default='UNKNOWN', max_length=40)
     recovery_evidence_status: Literal['UNKNOWN', 'PARTIAL'] = 'UNKNOWN'
     risk_interpretation: str = Field(default='Training-rule risk is not medical clearance or proof of adequate recovery.', max_length=200)
+
+    @model_serializer(mode="wrap")
+    def omit_unavailable_native_load(self, handler):
+        value = handler(self)
+        if self.native_training_load is None:
+            value.pop("native_training_load", None)
+        return value
 
 
 class _McpToolResult(McpContractModel):

@@ -83,7 +83,7 @@ def test_stale_persisted_rating_is_withheld_readonly_but_manual_session_rating_s
 
 
 def test_list_sync_does_not_erase_prior_rpe_or_laps():
-    row=SimpleNamespace(field_sources_json={'rpe_evidence':evidence()})
+    row=SimpleNamespace(provider='garmin',field_sources_json={'rpe_evidence':evidence()})
     summary=ProviderActivity('synthetic',None,'running',None,datetime(2026,6,1),distance_m=12000)
     _copy_activity_metrics(row,summary)
     assert row.field_sources_json['rpe_evidence']['value']==8

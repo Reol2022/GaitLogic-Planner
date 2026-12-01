@@ -4,6 +4,7 @@ from datetime import date, datetime
 from enum import Enum
 
 from pydantic import BaseModel, Field
+from server.schemas.native_training_load import NativeActivityLoadWindow
 
 
 class UnknownState(str, Enum):
@@ -289,6 +290,7 @@ class RunnerStateDataQuality(BaseModel):
 
 
 class RunnerStateSnapshot(BaseModel):
+    native_training_load: NativeActivityLoadWindow | None = None
     identity: RunnerIdentityReference
     goal_context: RunnerGoalContext
     recent_training: RecentTrainingMetrics

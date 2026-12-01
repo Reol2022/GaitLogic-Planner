@@ -28,6 +28,7 @@ from server.schemas.runner_state import (
     RunnerStateSnapshot,
 )
 from server.schemas.training_cycle import TrainingCycleLifecycleRead
+from server.services.native_training_load_service import read_native_activity_load
 from server.services import training_cycle_lifecycle_service
 from server.services.training_load_service import EASY_TYPES, MODERATE_TYPES, _query_logs
 from server.services.weekly_review_stats_service import APP_TIMEZONE, COMPLETED_STATUSES, REST_STATUSES
@@ -566,6 +567,9 @@ class RunnerStateService:
             latest_recovery=latest_recovery,
             latest_objective_recovery=latest_objective_recovery,
         )
+        native = read_native_activity_load(self.db, current_user.id, start_28d, window_end, limit=5)
+        if native.items:
+            snapshot.native_training_load = native
         logger.info(
             "runner_state_snapshot_generated runner_id=%s window_end=%s valid_workouts_28d=%s data_quality=%s",
             current_user.id,

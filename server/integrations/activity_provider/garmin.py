@@ -556,9 +556,9 @@ def _activity_from_payload(payload: dict[str, Any], client: Any | None = None) -
         elevation_gain_m=_int(_first(payload, "elevationGain", "sumElevationGain")),
         elevation_loss_m=_int(_first(payload, "elevationLoss", "sumElevationLoss")),
         calories_kcal=_int(_first(payload, "calories", "activeKilocalories")),
-        garmin_aerobic_training_effect=_decimal(_first(payload, "aerobicTrainingEffect")),
-        garmin_anaerobic_training_effect=_decimal(_first(payload, "anaerobicTrainingEffect")),
-        garmin_training_load=_decimal(_first(payload, "trainingLoad")),
+        garmin_aerobic_training_effect=_load_metric(payload, "aerobicTrainingEffect", maximum=Decimal("5")),
+        garmin_anaerobic_training_effect=_load_metric(payload, "anaerobicTrainingEffect", maximum=Decimal("5")),
+        garmin_training_load=_load_metric(payload, "activityTrainingLoad", "trainingLoad", maximum=Decimal("999999.99")),
         raw_payload=payload,
         laps=laps,
     )
@@ -636,6 +636,18 @@ def _text(value: Any) -> str | None:
         return None
     text = str(value).strip()
     return text or None
+
+
+def _load_metric(payload: dict[str, Any], *keys: str, maximum: Decimal) -> Decimal | None:
+    summary = payload.get("summaryDTO")
+    for fields in (summary, payload):
+        if not isinstance(fields, dict):
+            continue
+        for key in keys:
+            value = _decimal(_first(fields, key))
+            if value is not None and value.is_finite() and 0 <= value <= maximum:
+                return value
+    return None
 
 
 def _decimal(value: Any) -> Decimal | None:

@@ -127,7 +127,7 @@ def create_mcp_server(
 
     @mcp.tool(
         name="get_runner_state",
-        description="Read current deterministic Runner State. May enqueue background Garmin activity cache sync if enabled; returns existing facts without waiting. Does not change plans or manual input.",
+        description="Read current deterministic Runner State. Optional Garmin scores are per-activity, not sRPE, acute/chronic load or recovery clearance. May enqueue background Garmin activity cache sync if enabled; returns existing facts without waiting. Does not change plans or manual input.",
         structured_output=True,
         annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=True),
     )
