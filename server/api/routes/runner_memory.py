@@ -79,6 +79,16 @@ def extract(payload: ExtractInput, db: DB, user: User):
     return extract_candidate(payload.message, local_today())
 
 
+@router.get("/insights")
+def insights(db: DB, user: User, response: Response):
+    from server.services.runner_memory_insights import project
+    _available()
+    response.headers["Cache-Control"] = "no-store"
+    if not memory.enabled(db, user.id):
+        raise HTTPException(409, "Runner memory is not enabled")
+    return project(db, user.id, local_today())
+
+
 @router.post("", response_model=MemoryRead)
 def propose(payload: MemoryInput, db: DB, user: User):
     _available()

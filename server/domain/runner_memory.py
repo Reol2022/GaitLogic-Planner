@@ -6,7 +6,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, model_validator
 
-Kind = Literal["REST_DAY", "SESSION_FORMAT", "ANSWER_DETAIL", "TEMP_REST_DAY"]
+Kind = Literal["REST_DAY", "SESSION_FORMAT", "ANSWER_DETAIL", "TEMP_REST_DAY",
+               "GOAL_DISCUSSION", "GOAL_RESULT", "GOAL_CANCEL"]
 VALUES = {
     "REST_DAY": ("MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"),
     "TEMP_REST_DAY": ("MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"),
@@ -25,7 +26,15 @@ class MemoryInput(BaseModel):
 
     @model_validator(mode="after")
     def check_vocabulary(self):
-        if self.value not in VALUES[self.kind]:
+        if self.kind == "GOAL_DISCUSSION":
+            allowed = re.fullmatch(r"[\u4e00-\u9fff0-9]{1,20}(?:半马|马拉松|公里赛)", self.value)
+        elif self.kind == "GOAL_RESULT":
+            allowed = re.fullmatch(r"HM:[0-9]{2,3}", self.value) and 40 <= int(self.value[3:]) <= 300
+        elif self.kind == "GOAL_CANCEL":
+            allowed = self.value == "CURRENT"
+        else:
+            allowed = self.value in VALUES[self.kind]
+        if not allowed:
             raise ValueError("unsupported memory value")
         if (self.kind == "TEMP_REST_DAY") != (self.valid_until is not None):
             raise ValueError("only temporary constraints accept and require an expiry date")
@@ -43,6 +52,11 @@ def extract_candidate(message: str, today: date) -> MemoryInput | None:
     match = re.fullmatch(r"(?:请)?记住[，：:]?我以后每周([一二三四五六日])休息[。！!]?", text)
     if match:
         return MemoryInput(kind="REST_DAY", value=WEEKDAYS[match[1]])
+    match = re.fullmatch(r"(?:请)?记住[，：:]?以后(?:每周|周)([一二三四五六日])休息[。！!]?", text)
+    if not match:
+        match = re.fullmatch(r"以后(?:每周|周)([一二三四五六日])休息(?:[，,]周[一二三四五六日]正常跑)?[。！!]?", text)
+    if match:
+        return MemoryInput(kind="REST_DAY", value=WEEKDAYS[match[1]])
     match = re.fullmatch(r"(?:请)?记住[，：:]?我喜欢(间歇跑|节奏跑|坡跑|轻松跑)[。！!]?", text)
     if match:
         return MemoryInput(kind="SESSION_FORMAT", value=FORMATS[match[1]])
@@ -50,9 +64,19 @@ def extract_candidate(message: str, today: date) -> MemoryInput | None:
     if match:
         return MemoryInput(kind="ANSWER_DETAIL", value="BRIEF" if match[1] == "简短" else "DETAILED")
     match = re.fullmatch(r"(?:请)?记住[，：:]?我这周([一二三四五六日])休息[。！!]?", text)
+    if not match:
+        match = re.fullmatch(r"(?:我)?这周([一二三四五六日])有事[，,]不能训练[。！!]?", text)
     if match:
         weekday = list(WEEKDAYS).index(match[1])
         when = today + timedelta(days=weekday - today.weekday())
         if when >= today:
             return MemoryInput(kind="TEMP_REST_DAY", value=WEEKDAYS[match[1]], valid_until=when)
+    match = re.fullmatch(r"我考虑跑([\u4e00-\u9fff0-9]{1,20}(?:半马|马拉松|公里赛))[。！!]?", text)
+    if match:
+        return MemoryInput(kind="GOAL_DISCUSSION", value=match[1])
+    match = re.fullmatch(r"以后目标改成半马([0-9]{2,3})分钟[。！!]?", text)
+    if match and 40 <= int(match[1]) <= 300:
+        return MemoryInput(kind="GOAL_RESULT", value=f"HM:{int(match[1])}")
+    if re.fullmatch(r"我不准备跑之前那场比赛了[。！!]?", text):
+        return MemoryInput(kind="GOAL_CANCEL", value="CURRENT")
     return None

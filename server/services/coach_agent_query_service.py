@@ -298,6 +298,13 @@ class CoachAgentQueryService:
                 # never become a dependency of a Coach response.
                 return
 
+        def read_memory(user, day, kinds):
+            # A fresh transaction avoids reusing the original request's MySQL
+            # repeatable-read snapshot when rechecking after model generation.
+            from sqlalchemy.orm import Session
+            with Session(bind=self.db.get_bind()) as memory_db:
+                return context_memory(memory_db, user, day, kinds)
+
         context_builder = AgentTrainingContextBuilder(
             registry=registry,
             limits=limits,
@@ -305,7 +312,7 @@ class CoachAgentQueryService:
             progress_callback=report_progress,
             pace_reference_reader=getattr(dependencies, "configured_pace_reference", None),
             runner_memory_reader=(
-                lambda user, day, kinds: context_memory(self.db, user, day, kinds)
+                read_memory
             ) if self.settings.runner_memory_enabled else None,
         )
         agent = GaitLogicCoachAgent(
@@ -362,10 +369,11 @@ class CoachAgentQueryService:
         model_profile = response_metadata.get("model_profile")
         thinking_enabled = response_metadata.get("thinking_enabled")
         logger.info(
-            "coach_agent_task_result intent=%s task=%s analysis_count=%s profile=%s thinking_enabled=%s tool_calls=%s valid_facts=%s validator_status=%s duration_ms=%.2f",
+            "coach_agent_task_result intent=%s task=%s analysis_count=%s memory_count=%s profile=%s thinking_enabled=%s tool_calls=%s valid_facts=%s validator_status=%s duration_ms=%.2f",
             intent.value,
             (context.analysis_task or "legacy") if context is not None else "unavailable",
             len(context.training_analysis) if context is not None else 0,
+            len(context.runner_memory) if context is not None else 0,
             model_profile if isinstance(model_profile, str) else "unknown",
             thinking_enabled if isinstance(thinking_enabled, bool) else False,
             len(tool_results),

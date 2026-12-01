@@ -100,9 +100,12 @@ def provider_context_payload(context: AgentContext) -> dict[str, Any]:
     )
     if context.runner_memory:
         payload["runner_memory_policy"] = (
-            "These are confirmed preferences, not plans, workout history, or physiological evidence. "
+            "These are confirmed preferences or goal discussion candidates, not plans, workout history, or physiological evidence. "
+            "A goal_candidate is not a formal goal or race registration. "
             "Use only when pertinent. TEMP_REST_DAY overrides a conflicting preference only on its given date. "
-            "Current instructions, verified facts and training safety have priority. Do not claim a plan was changed."
+            "Current instructions, verified facts and training safety have priority. Do not claim a plan was changed. "
+            "Place preference-derived statements on separate lines and prefix each with [memory:KIND] "
+            "using the exact kind supplied. Never use a preference as numeric evidence."
         )
     else:
         payload.pop("runner_memory", None)

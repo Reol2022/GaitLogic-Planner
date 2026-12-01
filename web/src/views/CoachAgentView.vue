@@ -98,6 +98,21 @@
             <span>{{ submitError }}</span>
             <el-button v-if="retryPayload" size="small" @click="retryLastMessage">重试</el-button>
           </div>
+          <section v-if="memoryDraft || memoryDeletion.length || memoryNotice" class="context-entry" aria-live="polite">
+            <div v-if="memoryDraft">
+              <strong>{{ describeMemory(memoryDraft) }}</strong>
+              <p>这是待确认的记忆{{ memoryDraft.kind.startsWith('GOAL_') ? '；不会更改正式训练目标' : '' }}。</p>
+              <el-button :disabled="memoryBusy" @click="saveChatMemory">确认保存</el-button>
+              <el-button :disabled="memoryBusy" @click="editChatMemory">修改表达</el-button>
+              <el-button :disabled="memoryBusy" @click="dismissChatMemory">不保存</el-button>
+            </div>
+            <div v-else-if="memoryDeletion.length">
+              <strong>选择要删除的记忆及其历史版本</strong>
+              <el-button v-for="row in memoryDeletion" :key="row.id" :disabled="memoryBusy" @click="forgetChatMemory(row.id)">{{ describeMemory(row) }}</el-button>
+              <el-button :disabled="memoryBusy" @click="dismissChatMemory">取消</el-button>
+            </div>
+            <p v-else>{{ memoryNotice }}</p>
+          </section>
           <form class="composer" @submit.prevent="sendMessage">
             <span class="composer-label">问问 Gilo <span>· 你的下一步，从理解训练开始</span></span>
             <el-input
@@ -157,11 +172,42 @@ import {
   updateCoachConversation,
 } from "@/api/coachAgent";
 import type { CoachConversation, CoachStoredMessage, CoachTurnProgress, CoachTurnStage } from "@/types/coachAgent";
+import { confirmMemory, deleteMemory, describeMemory, fetchMemoryRows, previewMemory, type MemoryCandidate, type MemoryRow } from '@/api/runnerMemory';
 
 function isWorking(message:CoachStoredMessage){return message.status==='pending' && !message.progress?.terminal && !['COMPLETED','FAILED'].includes(message.progress?.stage || '');}
 const conversations = ref<CoachConversation[]>([]);
 const messages = ref<CoachStoredMessage[]>([]);
 const activeConversationId = ref<string | null>(null);
+const memoryDraft = ref<MemoryCandidate | null>(null);
+const memoryDeletion = ref<MemoryRow[]>([]);
+const memoryNotice = ref('');
+const memoryBusy = ref(false);
+let memoryText = '';
+function dismissChatMemory() { memoryDraft.value = null; memoryDeletion.value = []; memoryNotice.value = ''; memoryText = ''; }
+watch(activeConversationId, dismissChatMemory);
+function editChatMemory() { draft.value = memoryText; dismissChatMemory(); }
+async function saveChatMemory() {
+  if (!memoryDraft.value || memoryBusy.value) return;
+  const id = activeConversationId.value;
+  memoryBusy.value = true;
+  try {
+    await confirmMemory(memoryDraft.value);
+    if (id === activeConversationId.value) { dismissChatMemory(); memoryNotice.value = '已保存。未改动正式训练计划。'; }
+  } catch {
+    if (id === activeConversationId.value) { dismissChatMemory(); memoryNotice.value = '未完成确认，可到记忆管理核对是否有待确认项。'; }
+  } finally { memoryBusy.value = false; }
+}
+async function forgetChatMemory(id: number) {
+  if (memoryBusy.value) return;
+  const conversation = activeConversationId.value;
+  memoryBusy.value = true;
+  try {
+    await deleteMemory(id);
+    if (conversation === activeConversationId.value) { dismissChatMemory(); memoryNotice.value = '已删除长期记忆；源对话未删除。'; }
+  } catch {
+    if (conversation === activeConversationId.value) { dismissChatMemory(); memoryNotice.value = '删除未完成，请到记忆管理核对。'; }
+  } finally { memoryBusy.value = false; }
+}
 const conversationsLoading = ref(false);
 const messagesLoading = ref(false);
 const sending = ref(false);
@@ -286,7 +332,34 @@ async function startWithPrompt(prompt: string): Promise<void> {
 
 async function sendMessage(): Promise<void> {
   const message = draft.value.trim();
-  if (!message || !activeConversationId.value || sending.value) return;
+  if (!message || !activeConversationId.value || sending.value || memoryBusy.value) return;
+  dismissChatMemory();
+  if (message.length <= 200 && /^(?:请)?记住|^(?:请)?忘掉|^(?:我)?这周|^以后(?:周|每周|目标)|^我考虑跑|^我不准备跑/.test(message)) {
+    const id = activeConversationId.value;
+    memoryBusy.value = true;
+    try {
+      if (/^(?:请)?忘掉/.test(message)) {
+        const state = await fetchMemoryRows();
+        if (id !== activeConversationId.value) return;
+        const kind = /阈值|课型|间歇|节奏|坡跑/.test(message) ? 'SESSION_FORMAT' :
+          /临时|这周/.test(message) ? 'TEMP_REST_DAY' : /休息日/.test(message) ? 'REST_DAY' :
+          /详略|回答/.test(message) ? 'ANSWER_DETAIL' : null;
+        memoryDeletion.value = state.items.filter(item => item.status === 'active' && (!kind || item.kind === kind));
+        if (!memoryDeletion.value.length) memoryNotice.value = '没有可删除的有效记忆。';
+        draft.value = '';
+        return;
+      }
+      const candidate = await previewMemory(message);
+      if (id !== activeConversationId.value) return;
+      if (candidate) { memoryText = message; memoryDraft.value = candidate; draft.value = ''; return; }
+    } catch {
+      if (id !== activeConversationId.value) return;
+      if (/^(?:请)?(?:记住|忘掉)/.test(message)) {
+        memoryNotice.value = '记忆功能暂不可用，没有写入或删除。';
+        return;
+      }
+    } finally { memoryBusy.value = false; }
+  }
   const payload = { message, turnId: turnId() };
   draft.value = "";
   await submit(payload);

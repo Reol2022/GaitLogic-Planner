@@ -8,6 +8,7 @@ from time import perf_counter
 from typing import Any, Callable
 
 from pydantic import ValidationError
+from server.domain.runner_memory import extract_candidate
 
 from server.agent.context import AgentContextBuilder
 from server.agent.coach_analysis_task import FOCUSED_ANALYSIS_KINDS, resolve_analysis_task
@@ -198,11 +199,25 @@ class AgentTrainingContextBuilder(AgentContextBuilder):
             "PERSONAL_TRAINING_ANALYSIS", "PLAN_ADJUSTMENT_ANALYSIS",
         } or not focused or task.kind in {"FACT_QUERY", "CLARIFY_ACTIVITY"}:
             return bounded
+        # Do not reconstruct long-term goals/preferences from older linguistic
+        # summary sections when the structured memory path is enabled.
+        if bounded.conversation_summary:
+            kept = [line for line in bounded.conversation_summary.splitlines() if not line.startswith((
+                "- User-stated current goal:", "- User-stated preference or constraint:",
+                "- User-confirmed or rejected discussion point:",
+            ))]
+            bounded = bounded.model_copy(update={"conversation_summary": "\n".join(kept) or None})
+        bounded = bounded.model_copy(update={"conversation_context": [
+            item for item in bounded.conversation_context
+            if item.role != "user" or extract_candidate(item.content, context.current_time.date()) is None
+        ]})
         kinds = ["ANSWER_DETAIL"]
         if task.next_advice or request.intent.value == "PLAN_ADJUSTMENT_ANALYSIS":
             kinds.extend(("REST_DAY", "TEMP_REST_DAY", "SESSION_FORMAT"))
         elif re.search(r"间歇|坡跑|节奏|阈值|interval|tempo|threshold", request.message, re.I):
             kinds.append("SESSION_FORMAT")
+        if request.intent.value == "PLAN_ADJUSTMENT_ANALYSIS" or task.kind == "RACE_REVIEW":
+            kinds.extend(("GOAL_RESULT", "GOAL_CANCEL"))
         try:
             rows = self.runner_memory_reader(context.user_id, context.current_time.date(), tuple(kinds))
             if rows:
@@ -227,6 +242,16 @@ class AgentTrainingContextBuilder(AgentContextBuilder):
                 tool_name=name, safe_error_code=result.safe_error_code, duration_ms=(perf_counter() - started) * 1000,
             )
         return result
+
+    def recheck_memory(self, context: AgentContext) -> AgentContext:
+        if not context.runner_memory or self.runner_memory_reader is None:
+            return context
+        kinds = tuple(str(row["kind"]) for row in context.runner_memory)
+        try:
+            current = self.runner_memory_reader(context.user_id, self.clock().date(), kinds)
+        except Exception:
+            current = []
+        return context.model_copy(update={"runner_memory": [row for row in context.runner_memory if row in current]})
 
     def _report_progress(self, stage: str, results: list[Any]) -> None:
         if self.progress_callback is None:

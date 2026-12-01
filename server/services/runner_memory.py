@@ -1,6 +1,7 @@
 """User-owned candidate lifecycle and bounded read-only Coach context."""
 
 import json
+from hashlib import sha256
 from datetime import date
 
 from sqlalchemy import delete, select
@@ -54,6 +55,14 @@ def _available(row: RunnerMemory, today: date) -> bool:
     return row.valid_until is None or row.valid_until >= today
 
 
+def _goal_subject(kind: str, cycle) -> str:
+    # A change to the underlying race invalidates even a candidate for the same cycle id.
+    if cycle is None:
+        return f"{kind}:none"
+    payload = [cycle.id, cycle.target_race_name, str(cycle.target_race_date), cycle.target_result]
+    return f"{kind}:" + sha256(json.dumps(payload, ensure_ascii=False).encode()).hexdigest()[:24]
+
+
 def propose(db: Session, user_id: int, data: MemoryInput, today: date, *, source: str) -> RunnerMemory:
     _lock_owner(db, user_id)
     if not enabled(db, user_id, for_update=True):
@@ -63,10 +72,18 @@ def propose(db: Session, user_id: int, data: MemoryInput, today: date, *, source
         or VALUES["TEMP_REST_DAY"][data.valid_until.weekday()] != data.value
     ):
         raise ValueError("invalid temporary date")
-    active = _active(db, user_id, data.kind)
+    subject = data.kind
+    if data.kind == "GOAL_DISCUSSION":
+        subject = "GOAL_DISCUSSION:" + sha256(data.value.encode()).hexdigest()[:24]
+    elif data.kind in {"GOAL_CANCEL", "GOAL_RESULT"}:
+        cycle = get_active_cycle(db, user_id, as_of_date=today)
+        if cycle is None and data.kind == "GOAL_CANCEL":
+            raise ValueError("no active goal to cancel")
+        subject = _goal_subject(data.kind, cycle)
+    active = _active(db, user_id, subject)
     baseline = active.id if active else None
     existing = db.scalar(select(RunnerMemory).where(
-        RunnerMemory.user_id == user_id, RunnerMemory.subject == data.kind,
+        RunnerMemory.user_id == user_id, RunnerMemory.subject == subject,
         RunnerMemory.value == data.value, RunnerMemory.valid_until == data.valid_until,
         (RunnerMemory.status == "active") | (
             (RunnerMemory.status == "pending_confirmation") & (RunnerMemory.supersedes_id == baseline)
@@ -76,9 +93,9 @@ def propose(db: Session, user_id: int, data: MemoryInput, today: date, *, source
         db.commit()
         return existing
     previous = db.scalar(select(RunnerMemory.version).where(
-        RunnerMemory.user_id == user_id, RunnerMemory.subject == data.kind
+        RunnerMemory.user_id == user_id, RunnerMemory.subject == subject
     ).order_by(RunnerMemory.version.desc()).limit(1).with_for_update()) or 0
-    row = RunnerMemory(user_id=user_id, subject=data.kind, kind=data.kind, value=data.value,
+    row = RunnerMemory(user_id=user_id, subject=subject, kind=data.kind, value=data.value,
                        valid_until=data.valid_until, status="pending_confirmation", source_type=source,
                        version=previous + 1, supersedes_id=baseline)
     db.add(row)
@@ -94,6 +111,10 @@ def decide(db: Session, user_id: int, memory_id: int, accept: bool, today: date)
     if row.status != "pending_confirmation" or not _available(row, today):
         raise MemoryConflict
     if accept:
+        if row.kind in {"GOAL_CANCEL", "GOAL_RESULT"}:
+            cycle = get_active_cycle(db, user_id, as_of_date=today)
+            if row.subject != _goal_subject(row.kind, cycle):
+                raise MemoryConflict
         active = _active(db, user_id, row.subject)
         if (active.id if active else None) != row.supersedes_id:
             raise MemoryConflict
@@ -142,11 +163,27 @@ def context_memory(db: Session, user_id: int, today: date, kinds: tuple[str, ...
         (RunnerMemory.valid_until.is_(None)) | (RunnerMemory.valid_until >= today),
     ).order_by(RunnerMemory.kind, RunnerMemory.version.desc()).limit(8))
     values = {}
+    goals = {"GOAL_RESULT", "GOAL_CANCEL"}
+    cycle = get_active_cycle(db, user_id, as_of_date=today) if goals.intersection(kinds) else None
     for row in rows:
-        if row.kind in values or row.value not in VALUES.get(row.kind, ()):
+        if row.kind in values:
+            continue
+        if row.kind in goals:
+            if (row.subject != _goal_subject(row.kind, cycle) or row.value is None
+                    or (today - row.updated_at.date()).days > 30):
+                continue
+            values[row.kind] = {"kind": row.kind, "value": row.value, "status": "goal_candidate",
+                                "source": "user_confirmed_for_discussion", "date": None}
+            continue
+        if row.value not in VALUES.get(row.kind, ()):
             continue
         # A future temporary constraint is only an exception for its explicit date.
         values[row.kind] = {"kind": row.kind, "value": row.value, "status": "confirmed_preference",
                             "source": "user_confirmed", "date": row.valid_until.isoformat() if row.valid_until else None}
-    result = list(values.values())
-    return result if len(json.dumps(result, ensure_ascii=False)) <= 640 else []
+    result = []
+    for kind in ("TEMP_REST_DAY", "GOAL_CANCEL", "GOAL_RESULT", "REST_DAY", "SESSION_FORMAT", "ANSWER_DETAIL"):
+        if kind in values and len(result) < 4:
+            prospective = [*result, values[kind]]
+            if len(json.dumps(prospective, ensure_ascii=False)) <= 640:
+                result = prospective
+    return result

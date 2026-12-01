@@ -17,6 +17,24 @@
         </p>
         <p v-else>没有有效的正式训练周期。</p>
         <router-link to="/training-plan">管理正式计划</router-link>
+        <template v-if="insights">
+          <h2>洛教练了解的我</h2>
+          <p v-for="window in insights.training_windows" :key="window.days">
+            最近 {{ window.days }} 天（{{ window.start }} 至 {{ window.end }}）：{{ window.distance_km ?? '未知' }}<span v-if="window.distance_km != null"> 公里</span>
+            · {{ window.sessions }} 条完成记录 · 来源：训练日志
+          </p>
+          <p v-if="insights.configured_pace">配置 VDOT：{{ insights.configured_pace.vdot }}（配速档案，非当前能力测量）</p>
+          <h2>教练观察</h2>
+          <p v-if="insights.observation">同类已记录训练：{{ insights.observation.range_start }} 至 {{ insights.observation.range_end }}；
+            {{ insights.observation.sample_count }} 个历史对照样本。未控制坡度、天气和恢复条件，不说明体能变化。</p>
+          <p v-else>没有足够可比的记录。</p>
+          <h2>教练经历</h2>
+          <p v-for="entry in insights.experiences" :key="entry.source_ref">
+            {{ entry.plan_applied ? '已应用的调整提案' : '未应用的调整提案' }} · {{ entry.updated_at.slice(0, 10) }} ·
+            后续关联训练日志 {{ entry.linked_records.length }} 条（不等于证明建议执行或有效）
+          </p>
+          <p v-if="!insights.experiences.length">暂无调整提案。</p>
+        </template>
         <form v-if="state.enabled" @submit.prevent="preview">
           <label for="memory-command">拟保存的偏好</label>
           <input id="memory-command" v-model="command" placeholder="例如：记住我以后每周五休息" maxlength="200" required />
@@ -30,6 +48,7 @@
         <article v-for="item in state.items" :key="item.id">
           <strong>{{ description(item) }}</strong>
           <small>{{ item.status === 'active' ? '你已确认' : '待确认' }} · 版本 {{ item.version }} · {{ item.updated_at.slice(0,10) }}</small>
+          <small v-if="item.kind.startsWith('GOAL_')">候选不改变正式目标；正式调整请前往计划管理。</small>
           <div>
             <template v-if="item.status === 'pending_confirmation' && state.enabled">
               <button :disabled="busy" @click="decide(item.id, 'confirm')">确认</button>
@@ -46,6 +65,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import request from '@/api/request'
+import { describeMemory as description } from '@/api/runnerMemory'
 
 interface Candidate { kind: string; value: string; valid_until: string | null }
 interface MemoryItem extends Candidate { id: number; version: number; status: string; updated_at: string }
@@ -54,22 +74,25 @@ interface State { available: boolean; enabled: boolean; items: MemoryItem[]; pro
 } | null }
 const root = '/runner-memory'
 const state = ref<State | null>(null)
+interface Insights {
+  configured_pace: { vdot: number } | null
+  training_windows: { days: number; start: string; end: string; distance_km: number | null; sessions: number }[]
+  observation: { sample_count: number; range_start: string; range_end: string } | null
+  experiences: { source_ref: string; plan_applied: boolean; updated_at: string; linked_records: unknown[] }[]
+}
+const insights = ref<Insights | null>(null)
 const draft = ref<Candidate | null>(null)
 const command = ref('')
 const notice = ref('')
 const busy = ref(false)
-const labels: Record<string, string> = {
-  MON:'周一', TUE:'周二', WED:'周三', THU:'周四', FRI:'周五', SAT:'周六', SUN:'周日',
-  INTERVAL:'间歇跑', TEMPO:'节奏跑', HILLS:'坡跑', EASY:'轻松跑', BRIEF:'简短', DETAILED:'详细',
+async function refresh() {
+  state.value = await request.get<State>(root)
+  insights.value = null
+  if (state.value.enabled) {
+    try { insights.value = await request.get<Insights>(root + '/insights', { skipErrorMessage: true }) }
+    catch { notice.value = '记忆可正常管理，训练画像暂不可用。' }
+  }
 }
-function description(item: Candidate) {
-  const value = labels[item.value] || '未知'
-  if (item.kind === 'TEMP_REST_DAY') return `${item.valid_until} 休息（临时）`
-  if (item.kind === 'REST_DAY') return `通常${value}休息`
-  if (item.kind === 'SESSION_FORMAT') return `偏好${value}`
-  return `偏好${value}的回答`
-}
-async function refresh() { state.value = await request.get<State>(root) }
 async function action(run: () => Promise<void>) {
   if (busy.value) return
   busy.value = true; notice.value = ''

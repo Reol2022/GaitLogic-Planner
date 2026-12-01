@@ -40,6 +40,7 @@ from server.agent.training_context_builder import merge_agent_tool_results
 from server.agent.validator import AgentResponseValidator
 from server.agent.prompts import build_coach_agent_system_prompt
 from server.agent.professional_training_analysis import render_distance_fact
+from server.agent.memory_response import clean_memory_output
 from server.domain.evidence import EvidenceAssessmentStatus, EvidenceJudgeResult, ReflectSummary
 from server.observability.tracing import NOOP_TRACER, SafeTracer, active_trace_handle
 from server.observability.decision import classify_decision_outcome
@@ -626,6 +627,10 @@ class GaitLogicCoachAgent:
                 errors=[AgentErrorCode.AGENT_MODEL_FAILED],
             )
 
+        recheck = getattr(self.context_builder, "recheck_memory", None)
+        if recheck is not None:
+            context = recheck(context)
+        output = clean_memory_output(output, context)
         result = self._validate_output(output, context=context, final=True)
         if not result.valid:
             return self._validation_failure(
@@ -882,6 +887,11 @@ class GaitLogicCoachAgent:
                 )
 
             self._report_progress("VALIDATING")
+            if not output.tool_calls:
+                recheck = getattr(self.context_builder, "recheck_memory", None)
+                if recheck is not None:
+                    context = recheck(context)
+                output = clean_memory_output(output, context)
             validation = self._validate_output(
                 output, context=context, final=not output.tool_calls
             )
