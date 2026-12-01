@@ -1,12 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { get, post, isAxiosError } = vi.hoisted(() => ({
+const { get, post, isAxiosError, authenticatedFetch } = vi.hoisted(() => ({
   get: vi.fn(),
   post: vi.fn(),
+  authenticatedFetch: vi.fn(),
   isAxiosError: vi.fn((error: { isAxiosError?: boolean }) => error?.isAxiosError === true),
 }));
 
-vi.mock("./request", () => ({ default: { get, post } }));
+vi.mock("./request", () => ({ default: { get, post }, authenticatedFetch }));
 vi.mock("axios", () => ({ default: { isAxiosError }, isAxiosError }));
 
 import {
@@ -14,6 +15,7 @@ import {
   getCoachConversationTurnStatus,
   getCoachAgentErrorMessage,
   queryCoach,
+  sendCoachConversationMessage,
 } from "./coachAgent";
 import { createCoachResponse } from "@/test/coachAgentFixture";
 
@@ -21,7 +23,40 @@ describe("coach agent api", () => {
   beforeEach(() => {
     get.mockReset();
     post.mockReset();
+    authenticatedFetch.mockReset();
     isAxiosError.mockClear();
+  });
+
+  it("parses a split UTF-8 stream and publishes only the validated final frame", async () => {
+    const encoder = new TextEncoder();
+    const wire = encoder.encode(
+      'event: stage\ndata: {"stage":"FACTS_READY","summary":[]}\n\n' +
+      'event: provider_first_delta\ndata: {"ms":10}\n\n' +
+      'event: final\ndata: {"conversation_id":"c1","content":"验证后","status":"completed"}\n\n',
+    );
+    const body = new ReadableStream({
+      start(controller) {
+        for (const byte of wire) controller.enqueue(Uint8Array.of(byte));
+        controller.close();
+      },
+    });
+    authenticatedFetch.mockResolvedValue(new Response(body, { headers: { "Content-Type": "text/event-stream" } }));
+    const onStage = vi.fn();
+    const result = await sendCoachConversationMessage("c1", "test", "turn", { signal: new AbortController().signal, onStage });
+    expect(onStage).toHaveBeenCalledTimes(1);
+    expect(onStage).toHaveBeenCalledWith("FACTS_READY", []);
+    expect(result.content).toBe("验证后");
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it("never silently resubmits an admitted stream that closes before final", async () => {
+    authenticatedFetch.mockResolvedValue(new Response("event: stage\ndata: {\"stage\":\"QUEUED\"}\n\n", {
+      headers: { "Content-Type": "text/event-stream" },
+    }));
+    await expect(sendCoachConversationMessage("c1", "test", "turn", {
+      signal: new AbortController().signal, onStage: vi.fn(),
+    })).rejects.toThrow("教练连接中断");
+    expect(post).not.toHaveBeenCalled();
   });
 
   it("suppresses the expected initial progress-read race from global error toasts", async () => {

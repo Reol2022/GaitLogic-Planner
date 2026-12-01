@@ -1,9 +1,11 @@
 import axios from "axios";
-import request from "./request";
+import request, { authenticatedFetch } from "./request";
 import type {
   CoachConversation,
   CoachConversationMessageResult,
   CoachConversationTurnStatus,
+  CoachTurnStage,
+  CoachProgressItem,
   CoachConversationPage,
   CoachConversationStatus,
   CoachMessagePage,
@@ -111,6 +113,10 @@ export function cancelCoachTurn(id: string, turnId: string): Promise<CoachConver
   return request.post(`/coach/conversations/${id}/turns/${turnId}/cancel`, undefined, { skipErrorMessage: true });
 }
 
+export async function eraseCoachMessage(id: string, messageId: string): Promise<void> {
+  await request.delete(`/coach/conversations/${id}/messages/${messageId}`);
+}
+
 export async function listCoachConversations(
   page = 1,
   pageSize = 20,
@@ -135,10 +141,61 @@ export async function sendCoachConversationMessage(
   conversationId: string,
   message: string,
   clientTurnId: string,
+  options?: { signal: AbortSignal; onStage: (stage: CoachTurnStage, summary: CoachProgressItem[]) => void },
 ): Promise<CoachConversationMessageResult> {
+  const path = `/coach/conversations/${encodeURIComponent(conversationId)}`;
+  const payload = { client_turn_id: clientTurnId, message };
+  if (options && typeof fetch === "function" && typeof ReadableStream !== "undefined") {
+    const response = await authenticatedFetch(path + "/stream", {
+      method: "POST", headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+      body: JSON.stringify(payload), signal: options.signal,
+    });
+    if (response.ok && response.body && response.headers.get("content-type")?.includes("text/event-stream")) {
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let pending = "";
+      try {
+        while (true) {
+          const chunk = await reader.read();
+          pending += decoder.decode(chunk.value, { stream: !chunk.done });
+          pending = pending.replace(/\r\n/g, "\n");
+          if (pending.length > 1_048_576) throw new Error("教练响应超出本地缓冲限制。");
+          let newline: number;
+          while ((newline = pending.indexOf("\n\n")) >= 0) {
+            const block = pending.slice(0, newline);
+            pending = pending.slice(newline + 2);
+            const kind = block.split("\n").find(line => line.startsWith("event: "))?.slice(7);
+            const body = block.split("\n").find(line => line.startsWith("data: "))?.slice(6);
+            if (!kind || !body) continue;
+            if (kind === "stage") {
+              const phase = JSON.parse(body) as { stage: CoachTurnStage; summary?: CoachProgressItem[] };
+              options.onStage(phase.stage, phase.summary || []);
+            }
+            if (kind === "final" || kind === "cancelled") {
+              const result = JSON.parse(body) as CoachConversationMessageResult;
+              if (result.conversation_id !== conversationId) throw new Error("教练响应与当前会话不符。");
+              return result;
+            }
+            if (kind === "error") {
+              const { code } = JSON.parse(body) as { code: string };
+              throw new Error(code === "COACH_TURN_CONFLICT" ? "另一个设备正在处理本会话的回复。" : "本轮连接未能完成，可从历史查看结果。");
+            }
+          }
+          if (chunk.done) throw new Error("教练连接中断，可用原问题重试。");
+        }
+      } finally {
+        void reader.cancel().catch(() => undefined);
+        reader.releaseLock();
+      }
+    }
+    // Fall back only if the endpoint isn't implemented or isn't admitted.
+    // A stream that may have started is never silently submitted again.
+    if (![401, 404, 405].includes(response.status)) {
+      throw new Error(ERROR_MESSAGES[response.status] ?? "教练连接未能建立，请稍后重试。");
+    }
+  }
   return request.post<CoachConversationMessageResult>(
-    `/coach/conversations/${conversationId}/messages`,
-    { client_turn_id: clientTurnId, message },
+    path + "/messages", payload,
     { skipErrorMessage: true },
   );
 }

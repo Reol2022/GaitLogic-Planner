@@ -45,7 +45,7 @@
                       </p>
                     </details>
                   </div>
-                  <p v-else class="message-state">本轮回复未能完成，可重试。</p>
+                  <p v-else class="message-state">{{ item.lifecycle === "cancelled" ? "本轮已停止，未保存模型回答。" : "本轮回复未能完成，可重试。" }}</p>
                   <details
                     v-if="item.role === 'assistant' && item.training_fact_context"
                     class="fact-details"
@@ -79,6 +79,8 @@
                       <strong>{{ reference.title }}</strong>：{{ reference.excerpt }}
                     </p>
                   </details>
+                  <button v-if="item.role === 'user' && !item.id.startsWith('local-')" class="turn-erase" type="button"
+                    :disabled="sending || !!restoredTurn" @click="eraseTurn(item.id)">删除此轮</button>
                 </div>
               </article>
               </TransitionGroup>
@@ -119,8 +121,8 @@
             />
             <div class="composer-actions">
               <span>Enter 发送，Shift + Enter 换行</span>
-              <el-button v-if="pendingTurn" :disabled="cancelling" @click="stopTurn">停止本轮</el-button>
-              <el-button type="primary" native-type="submit" :loading="sending" :disabled="!draft.trim()">
+              <el-button v-if="pendingTurn || restoredTurn" :disabled="cancelling" @click="stopTurn">停止本轮</el-button>
+              <el-button type="primary" native-type="submit" :loading="sending" :disabled="!draft.trim() || !!restoredTurn">
                 发送
               </el-button>
             </div>
@@ -173,6 +175,7 @@ import {
   searchCoachHistory,
   getCoachMessageAround,
   cancelCoachTurn,
+  eraseCoachMessage,
   getCoachConversationTurnStatus,
   listCoachConversations,
   sendCoachConversationMessage,
@@ -194,6 +197,10 @@ const browsingHistory = ref(false);
 const historyKeyword = ref("");
 const historyResults = ref<CoachStoredMessage[] | null>(null);
 const pendingTurn = ref<{ conversation: string; turn: string } | null>(null);
+const restoredTurn = ref<{ conversation: string; turn: string } | null>(null);
+let restoreTimer: number | undefined;
+let activeStream: AbortController | null = null;
+let stoppedTurn: string | null = null;
 const cancelling = ref(false);
 let historyGeneration = 0;
 const memoryDraft = ref<MemoryCandidate | null>(null);
@@ -316,6 +323,7 @@ async function loadMessages(id: string): Promise<void> {
     const page = await getCoachTimeline(id);
     if (generation !== historyGeneration || activeConversationId.value !== id) return;
     messages.value = page.items;
+    watchRestoredTurn(id, page.active_turn_id);
     nextBefore.value = page.next_before ?? null;
     browsingHistory.value = false;
     loaded = true;
@@ -332,11 +340,32 @@ async function loadMessages(id: string): Promise<void> {
 
 async function selectConversation(id: string): Promise<void> {
   stopProgressPolling();
+  window.clearTimeout(restoreTimer);
+  restoredTurn.value = null;
   activeConversationId.value = id;
   historyResults.value = null;
   historyKeyword.value = "";
   drawerOpen.value = false;
   await loadMessages(id);
+}
+
+function watchRestoredTurn(id: string, turn?: string | null) {
+  window.clearTimeout(restoreTimer);
+  restoredTurn.value = turn && !pendingTurn.value ? { conversation: id, turn } : null;
+  if (restoredTurn.value) restoreTimer = window.setTimeout(async () => {
+    if (activeConversationId.value !== id || sending.value) return;
+    try {
+      const page = await getCoachTimeline(id);
+      if (activeConversationId.value !== id || sending.value) return;
+      if (!browsingHistory.value) {
+        messages.value = page.items;
+        nextBefore.value = page.next_before ?? null;
+      }
+      watchRestoredTurn(id, page.active_turn_id);
+    } catch {
+      if (activeConversationId.value === id) watchRestoredTurn(id, turn);
+    }
+  }, 1800);
 }
 
 function messageDate(item: CoachStoredMessage): string {
@@ -392,14 +421,35 @@ async function openHistory(messageId: string): Promise<void> {
 function returnToLatest() { if (activeConversationId.value) void loadMessages(activeConversationId.value); }
 
 async function stopTurn() {
-  const target = pendingTurn.value;
+  const target = pendingTurn.value || restoredTurn.value;
   if (!target || cancelling.value) return;
   cancelling.value = true;
   try {
-    await cancelCoachTurn(target.conversation, target.turn);
-    ElMessage.info("已请求停止保存本轮回答。");
+    const result = await cancelCoachTurn(target.conversation, target.turn);
+    if (result.lifecycle === "cancelled") {
+      if (pendingTurn.value?.turn === target.turn && pendingTurn.value.conversation === target.conversation) {
+        stoppedTurn = target.turn;
+        activeStream?.abort();
+      } else if (activeConversationId.value === target.conversation) {
+        await loadMessages(target.conversation);
+      }
+      ElMessage.info("已停止本轮；远端是否停止推理未知。");
+    }
   } catch (error) { ElMessage.error(getCoachAgentErrorMessage(error)); }
   finally { cancelling.value = false; }
+}
+
+async function eraseTurn(messageId: string) {
+  const id = activeConversationId.value;
+  if (!id || sending.value || restoredTurn.value) return;
+  try {
+    await ElMessageBox.confirm("删除这一轮问题和回答，并清除本会话已保存的历史摘录。训练记录和长期记忆不受影响。", "删除此轮", {type: "warning"});
+    if (activeConversationId.value !== id) return;
+    await eraseCoachMessage(id, messageId);
+    await loadMessages(id);
+  } catch (error) {
+    if (error !== "cancel" && error !== "close") ElMessage.error(getCoachAgentErrorMessage(error));
+  }
 }
 
 async function createConversation(): Promise<boolean> {
@@ -426,7 +476,7 @@ async function startWithPrompt(prompt: string): Promise<void> {
 
 async function sendMessage(): Promise<void> {
   const message = draft.value.trim();
-  if (!message || !activeConversationId.value || sending.value || memoryBusy.value) return;
+  if (!message || !activeConversationId.value || sending.value || memoryBusy.value || restoredTurn.value) return;
   if (browsingHistory.value) {
     const target = activeConversationId.value;
     await loadMessages(target);
@@ -560,16 +610,33 @@ async function submit(payload: { message: string; turnId: string }, retry = fals
   submitError.value = "";
   retryPayload.value = null;
   const localAssistantId = showOptimisticTurn(payload, retry);
+  const controller = new AbortController();
+  activeStream = controller;
   const poll = pollTurnProgress(conversationId, payload.turnId, localAssistantId);
+  void poll;
   try {
-    const result = await sendCoachConversationMessage(conversationId, payload.message, payload.turnId);
+    let stageSequence = 0;
+    const result = await sendCoachConversationMessage(conversationId, payload.message, payload.turnId, {
+      signal: controller.signal,
+      onStage: (stage, summary) => {
+        if (activeConversationId.value !== conversationId || controller.signal.aborted) return;
+        if (!stageSequence) stopProgressPolling();
+        const current = messages.value.find(row => row.id === localAssistantId)?.progress;
+        if (current && current.sequence > stageSequence) stageSequence = current.sequence;
+        applyProgress(localAssistantId, { stage, summary, sequence: ++stageSequence, terminal: false });
+      },
+    });
     if (activeConversationId.value === conversationId && !browsingHistory.value) await loadMessages(conversationId);
     await refreshConversations();
-    if (result.status !== "completed") {
+    if (result.status !== "completed" && result.lifecycle !== "cancelled") {
       submitError.value = "本轮教练回复未完成，原问题已安全保存。";
       retryPayload.value = payload;
     }
   } catch (error) {
+    if (stoppedTurn === payload.turnId) {
+      if (activeConversationId.value === conversationId && !browsingHistory.value) await loadMessages(conversationId);
+      return;
+    }
     submitError.value = getCoachAgentErrorMessage(error);
     retryPayload.value = payload;
     stopProgressPolling();
@@ -577,7 +644,8 @@ async function submit(payload: { message: string; turnId: string }, retry = fals
     if(pending){pending.status='failed';pending.progress={...pending.progress,stage:'FAILED',sequence:(pending.progress?.sequence || 0)+1,summary:pending.progress?.summary || [],terminal:true};}
   } finally {
     stopProgressPolling();
-    await poll;
+    if (activeStream === controller) activeStream = null;
+    if (stoppedTurn === payload.turnId) stoppedTurn = null;
     pendingTurn.value = null;
     sending.value = false;
   }
@@ -657,10 +725,11 @@ onMounted(async () => {
   }
 });
 
-onBeforeUnmount(stopProgressPolling);
+onBeforeUnmount(() => { stopProgressPolling(); activeStream?.abort(); window.clearTimeout(restoreTimer); activeConversationId.value = null; });
 </script>
 
 <style scoped>
+.turn-erase{border:0;background:transparent;color:var(--el-text-color-secondary);font-size:11px;cursor:pointer;margin-top:7px}.turn-erase:disabled{cursor:default;opacity:.5}
 .continuous-layout{grid-template-columns:minmax(0,1fr)!important}.message-date{display:block;color:var(--el-text-color-secondary);font-size:12px}.history-search{display:flex;gap:8px;margin:12px 0}.history-search input{min-width:0;flex:1}.history-matches{display:grid;gap:5px}.history-matches button{text-align:left}
 .context-entry{display:flex;justify-content:space-between;gap:18px;align-items:center;padding:16px 18px;border-radius:12px;border:1px solid var(--line);background:var(--el-color-primary-light-9);margin-bottom:14px}.context-entry p{margin:6px 0;line-height:1.6}.context-entry small{color:var(--muted)}.limitation summary{cursor:pointer}@media(max-width:640px){.context-entry{flex-direction:column;align-items:stretch}}
 .coach-chat-page { max-width: 1260px; margin: 0 auto; padding: 22px; }

@@ -13,6 +13,7 @@ const api = vi.hoisted(() => ({
   searchCoachHistory: vi.fn(),
   getCoachMessageAround: vi.fn(),
   cancelCoachTurn: vi.fn(),
+  eraseCoachMessage: vi.fn(),
   getCoachConversationTurnStatus: vi.fn(),
   listCoachConversations: vi.fn(),
   sendCoachConversationMessage: vi.fn(),
@@ -165,6 +166,7 @@ describe("CoachAgentView persistent chat", () => {
       conversation.id,
       "今天怎么练？",
       expect.any(String),
+      expect.objectContaining({ onStage: expect.any(Function) }),
     );
   });
 

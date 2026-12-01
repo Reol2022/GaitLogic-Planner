@@ -6,6 +6,13 @@ import { getCachedAuthEntryMode } from "@/utils/systemSettingsCache";
 
 const TOKEN_STORAGE_KEY = "gaitlogic_access_token";
 
+export function authenticatedFetch(path: string, config: RequestInit): Promise<Response> {
+  const headers = new Headers(config.headers);
+  const token = localStorage.getItem(TOKEN_STORAGE_KEY);
+  if (token) headers.set("Authorization", `Bearer ${token}`);
+  return fetch((import.meta.env.VITE_API_BASE_URL || "/api").replace(/\/$/, "") + path, { ...config, headers });
+}
+
 interface AppRequestConfig extends AxiosRequestConfig {
   skipErrorMessage?: boolean;
 }

@@ -192,6 +192,7 @@ export interface CoachStoredMessage {
   today_recommendation?: CoachTodayRecommendation | null;
   training_fact_context?: CoachTrainingFactContext | null;
   progress?: CoachTurnProgress | null;
+  lifecycle?: CoachConversationMessageResult["lifecycle"];
 }
 
 export interface CoachMessagePage {
@@ -204,6 +205,7 @@ export interface CoachMessagePage {
 export interface CoachTimeline {
   items: CoachStoredMessage[];
   next_before?: number | null;
+  active_turn_id?: string | null;
 }
 
 export interface CoachConversationMessageResult {
@@ -212,10 +214,12 @@ export interface CoachConversationMessageResult {
   status: CoachStoredMessageStatus;
   content?: string | null;
   response?: CoachQueryResponse | null;
+  lifecycle?: "pending" | "running" | "cancelling" | "cancelled" | "completed" | "failed" | null;
 }
 
 export interface CoachConversationTurnStatus {
   conversation_id: string;
+  lifecycle?: CoachConversationMessageResult["lifecycle"];
   message_id: string;
   message_status: CoachStoredMessageStatus;
   client_turn_id: string;
