@@ -14,6 +14,7 @@ from server.common.exceptions import BadRequestError
 from server.schemas.training_calendar import (
     TrainingCalendarDayRead,
     TrainingCalendarRead,
+    TrainingCalendarSessionRead,
     TrainingCalendarSummaryRead,
 )
 from server.services.training_cycle_lifecycle_service import get_lifecycle_snapshot
@@ -67,13 +68,20 @@ def get_training_calendar(
         )
     )
 
-    workout_by_day = {workout.workout_date: workout for workout in workouts if workout.workout_date is not None}
+    workouts_by_day = {}
+    for workout in workouts:
+        workouts_by_day.setdefault(workout.workout_date, []).append(workout)
     unplanned_by_day = {log.activity_date: log for log in unplanned_logs if log.activity_date is not None}
     days: list[TrainingCalendarDayRead] = []
     for day_number in range(1, end_date.day + 1):
         current_date = date(start_date.year, start_date.month, day_number)
-        workout = workout_by_day.get(current_date)
-        days.append(build_day(current_date, workout, unplanned_by_day.get(current_date)))
+        sessions = workouts_by_day.get(current_date, [])
+        day = build_day(current_date, sessions[-1] if sessions else None, unplanned_by_day.get(current_date))
+        day.sessions = [TrainingCalendarSessionRead(
+            planned_workout_id=w.id, session_index=w.session_index, planned_content=w.planned_content,
+            planned_distance_km=w.planned_distance_km, target_pace_text=w.target_pace_text,
+        ) for w in sorted(sessions, key=lambda item: item.session_index)]
+        days.append(day)
 
     summary = build_summary(days)
     return TrainingCalendarRead(month=month, days=days, summary=summary)

@@ -5,6 +5,7 @@ from pydantic import BaseModel, ConfigDict
 
 from planner_core.enums import PlannedWorkoutLifecycleStatus, WorkoutMainTypeNormalized
 from server.schemas.workout_log import WorkoutLogRead
+from server.domain.structured_workout import WorkoutSpecification
 
 
 class PlannedWorkoutBase(BaseModel):
@@ -63,6 +64,8 @@ class PlannedWorkoutRead(PlannedWorkoutBase):
     id: int
     created_at: datetime
     updated_at: datetime
+    structured_workout: WorkoutSpecification | None = None
+    workout_schema_version: int | None = None
 
     model_config = ConfigDict(from_attributes=True)
 

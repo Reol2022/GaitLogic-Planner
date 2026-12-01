@@ -1,0 +1,45 @@
+import { flushPromises, mount } from "@vue/test-utils";
+import { beforeEach, expect, it, vi } from "vitest";
+import TrainingPlanWriteInbox from "./TrainingPlanWriteInbox.vue";
+
+const { get, post, confirm } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), confirm: vi.fn() }));
+vi.mock("@/api/request", () => ({ default: { get, post } }));
+vi.mock("element-plus", () => ({ ElMessageBox: { confirm } }));
+
+const draft = {
+  proposal_ref: "synthetic-proposal", content_hash: "a".repeat(64), state: "PENDING",
+  preview: {
+    operation: { date: "2026-12-03", session_index: 1, operation: "CREATE" }, before: null,
+    after: { planned_content: "1600米法特莱克\n4 组 ×（跑步 1600 米 3:20–3:30/km；恢复慢跑 400 米）",
+      main_type_normalized: "mixed", planned_distance_km: "13.00", target_pace_text: "3:20–3:30/km" },
+  },
+};
+const stubs = { ElButton: { template: "<button><slot /></button>" } };
+beforeEach(() => { vi.resetAllMocks(); get.mockResolvedValue([draft]); });
+
+it("shows the workout preview and only sends its hash after the browser confirmation", async () => {
+  const wrapper = mount(TrainingPlanWriteInbox, { global: { stubs } });
+  await flushPromises();
+  expect(wrapper.text()).toContain("4 组 ×");
+  expect(wrapper.text()).toContain("3:20–3:30/km");
+  expect(post).not.toHaveBeenCalled();
+  const button = wrapper.findAll("button").find(b => b.text() === "确认此提案")!;
+  confirm.mockRejectedValueOnce("cancel");
+  await button.trigger("click");
+  await flushPromises();
+  expect(post).not.toHaveBeenCalled();
+  confirm.mockResolvedValueOnce("confirm");
+  post.mockResolvedValueOnce({ ...draft, state: "APPROVED" });
+  await button.trigger("click");
+  await flushPromises();
+  expect(post).toHaveBeenCalledWith("/training-plan-write/proposals/synthetic-proposal/approve",
+    { content_hash: draft.content_hash }, { skipErrorMessage: true });
+  expect(wrapper.text()).toContain("已确认，待 MCP 执行");
+});
+
+it("keeps the calendar usable when the feature is disabled", async () => {
+  get.mockRejectedValueOnce(new Error("disabled"));
+  const wrapper = mount(TrainingPlanWriteInbox, { global: { stubs } });
+  await flushPromises();
+  expect(wrapper.text()).not.toContain("MCP 课表提案");
+});

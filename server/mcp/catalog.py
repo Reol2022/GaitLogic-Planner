@@ -9,3 +9,11 @@ TOOL_ARGUMENTS = {
     'get_training_detail': frozenset({'record_ref', 'activity_ref'}),
     'get_recovery_trend': frozenset({'days', 'start_date', 'end_date'}),
 }
+PLAN_WRITE_SCOPE = "mcp:training_plan:write"
+PLAN_WRITE_ARGUMENTS = {
+    "get_training_plan": frozenset({"start_date", "end_date"}),
+    "propose_training_plan": frozenset({"operations", "client_request_id"}),
+    "apply_training_plan": frozenset({"proposal_ref", "content_hash"}),
+    "get_training_plan_proposal_status": frozenset({"proposal_ref"}),
+}
+PLAN_WRITE_SCOPED = frozenset(PLAN_WRITE_ARGUMENTS) - {"get_training_plan"}

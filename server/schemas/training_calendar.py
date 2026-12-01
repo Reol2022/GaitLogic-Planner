@@ -1,9 +1,17 @@
 from datetime import date
 from decimal import Decimal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from planner_core.enums import WorkoutMainTypeNormalized, WorkoutStatusNormalized
+
+
+class TrainingCalendarSessionRead(BaseModel):
+    planned_workout_id: int
+    session_index: int
+    planned_content: str
+    planned_distance_km: Decimal | None = None
+    target_pace_text: str | None = None
 
 
 class TrainingCalendarDayRead(BaseModel):
@@ -23,6 +31,7 @@ class TrainingCalendarDayRead(BaseModel):
     source_type: str | None = None
     subjective_status: str | None = None
     has_garmin_activity: bool = False
+    sessions: list[TrainingCalendarSessionRead] = Field(default_factory=list)
 
 
 class TrainingCalendarSummaryRead(BaseModel):

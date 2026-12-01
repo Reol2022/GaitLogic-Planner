@@ -3,6 +3,7 @@
     <PageHeader title="训练日历" subtitle="按月查看每日计划和完成情况，点击日期可查看日志摘要。">
       <template #actions><el-button type="primary" @click="router.push('/weekly-review')">查看周复盘</el-button></template>
     </PageHeader>
+    <TrainingPlanWriteInbox @refresh="load" />
 
     <div class="toolbar calendar-toolbar">
       <div class="filter-row">
@@ -93,7 +94,13 @@
           <dl class="detail-list">
             <div>
               <dt>计划内容</dt>
-              <dd>{{ selectedDay.planned_content || "休息 / 无训练计划" }}</dd>
+              <dd v-if="selectedDay.sessions && selectedDay.sessions.length > 1">
+                <div v-for="session in selectedDay.sessions" :key="session.planned_workout_id">
+                  <strong>第 {{ session.session_index }} 堂</strong>
+                  <div style="white-space: pre-wrap">{{ session.planned_content }}</div>
+                </div>
+              </dd>
+              <dd v-else style="white-space: pre-wrap">{{ selectedDay.planned_content || "休息 / 无训练计划" }}</dd>
             </div>
             <div>
               <dt>实际距离</dt>
@@ -133,6 +140,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
+import TrainingPlanWriteInbox from "@/components/TrainingPlanWriteInbox.vue";
 import { useRouter } from "vue-router";
 import { EditPen, Refresh } from "@element-plus/icons-vue";
 
@@ -182,8 +190,10 @@ const leadingBlankCount = computed(() => {
 async function load() {
   loading.value = true;
   try {
+    const selectedDate = selectedDay.value?.date;
     calendar.value = await getTrainingCalendar({ month: month.value, cycle_id: cycleId.value });
-    selectedDay.value = calendar.value.days.find((day) => day.planned_workout_id) || calendar.value.days[0] || null;
+    selectedDay.value = calendar.value.days.find((day) => day.date === selectedDate)
+      || calendar.value.days.find((day) => day.planned_workout_id) || calendar.value.days[0] || null;
   } finally {
     loading.value = false;
   }

@@ -67,14 +67,14 @@ def _safe_error(status_code: int, code: McpErrorCode, *, settings: Settings | No
     return JSONResponse(status_code=status_code, content={"code": code.value}, headers=headers)
 
 
-def _recovery_scope_challenge(settings: Settings) -> JSONResponse:
+def _scope_challenge(settings: Settings, required_scope: str = "mcp:recovery:read") -> JSONResponse:
     metadata = f"{settings.mcp_public_base_url.rstrip('/')}/.well-known/oauth-protected-resource/mcp"
     return JSONResponse(status_code=403, content={
         "code": McpErrorCode.INSUFFICIENT_PERMISSION.value,
-        "required_scope": "mcp:recovery:read",
+        "required_scope": required_scope,
         "reauthorization_required": True,
     }, headers={"WWW-Authenticate": (
-        'Bearer error="insufficient_scope", scope="mcp:read mcp:recovery:read", '
+        f'Bearer error="insufficient_scope", scope="mcp:read {required_scope}", '
         f'resource_metadata="{metadata}"'
     ), "Cache-Control": "no-store"})
 
@@ -146,7 +146,10 @@ class McpHttpSecurityMiddleware:
                 except AppError as exc:
                     await rejection(exc)(scope, receive, send)
                     return
-            if (request.method == "POST" and (self.dependencies.settings.security_controls_enabled
+            from server.mcp.catalog import PLAN_WRITE_SCOPE, PLAN_WRITE_SCOPED
+            plan_scope_missing = (self.dependencies.settings.mcp_oauth_enabled
+                and self.dependencies.settings.mcp_training_plan_write_enabled and PLAN_WRITE_SCOPE not in identity.scopes)
+            if (request.method == "POST" and (self.dependencies.settings.security_controls_enabled or plan_scope_missing
                 or (self.dependencies.settings.mcp_oauth_enabled and "mcp:recovery:read" not in identity.scopes))):
                 # Inspect only a bounded in-memory RPC envelope. Replay it for
                 # the SDK unchanged; never trust Mcp-Name headers or log a body.
@@ -168,7 +171,11 @@ class McpHttpSecurityMiddleware:
                     and isinstance(payload, dict) and payload.get("method") == "tools/call"
                     and isinstance(params, dict) and params.get("name") == "get_recovery_trend"):
                     root.set_status("FAILED", error_code=McpErrorCode.INSUFFICIENT_PERMISSION.value)
-                    await _recovery_scope_challenge(self.dependencies.settings)(scope, receive, send)
+                    await _scope_challenge(self.dependencies.settings)(scope, receive, send)
+                    return
+                if (plan_scope_missing and isinstance(payload, dict) and payload.get("method") == "tools/call"
+                    and isinstance(params, dict) and isinstance(params.get("name"), str) and params["name"] in PLAN_WRITE_SCOPED):
+                    await _scope_challenge(self.dependencies.settings, PLAN_WRITE_SCOPE)(scope, receive, send)
                     return
                 if (self.dependencies.settings.security_controls_enabled and isinstance(payload, dict)
                     and payload.get('method') == 'tools/call' and isinstance(params, dict)
@@ -250,6 +257,7 @@ def create_mcp_http_app(
         dependencies_factory=resolved.dependencies_factory,
         knowledge_tool_factory=resolved.knowledge_tool_factory,
         knowledge_resource_service=resolved.knowledge_resource_service,
+        enable_plan_write=resolved.settings.mcp_oauth_enabled and resolved.settings.mcp_training_plan_write_enabled,
     )
     sdk_app = server.streamable_http_app(
         streamable_http_path="/mcp",

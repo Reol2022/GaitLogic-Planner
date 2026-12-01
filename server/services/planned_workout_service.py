@@ -110,6 +110,12 @@ def update_planned_workout(
         block = get_training_block(db, next_block_id, user_id)
         if block.cycle_id != next_cycle_id:
             raise BadRequestError("Training block does not belong to the selected cycle.")
+    if workout.structured_workout is not None and any(key in data and data[key] != getattr(workout, key) for key in
+            ("planned_content", "planned_distance_km", "target_pace_text", "main_type_normalized")):
+        # Legacy editors cannot safely rewrite structured steps from prose.
+        data["structured_workout"] = None
+        data["workout_schema_version"] = None
+        data["plan_version"] = max(workout.plan_version + 1, data.get("plan_version") or 0)
     for key, value in data.items():
         setattr(workout, key, value)
     db.commit()

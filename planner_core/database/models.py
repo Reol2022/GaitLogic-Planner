@@ -530,6 +530,8 @@ class PlannedWorkout(IdMixin, TimestampMixin, Base):
     month_text: Mapped[str | None] = mapped_column(String(32))
     phase_name: Mapped[str | None] = mapped_column(String(128))
     planned_content: Mapped[str] = mapped_column(Text, nullable=False)
+    structured_workout: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), nullable=True)
+    workout_schema_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
     focus_note: Mapped[str | None] = mapped_column(Text)
     target_pace_text: Mapped[str | None] = mapped_column(String(255))
     planned_distance_km: Mapped[Decimal | None] = mapped_column(Numeric(7, 2))
@@ -563,6 +565,24 @@ class PlannedWorkout(IdMixin, TimestampMixin, Base):
         uselist=False,
     )
     adjustment_items: Mapped[list[PlanAdjustmentItem]] = relationship(back_populates="planned_workout")
+
+
+class TrainingPlanWriteProposal(TimestampMixin, Base):
+    """Separate approval state from Weekly Review and import drafts."""
+    __tablename__ = "training_plan_write_proposals"
+    __table_args__ = (UniqueConstraint("user_id", "request_hash", name="uq_plan_write_request"), MYSQL_TABLE_ARGS)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    user_id: Mapped[int] = mapped_column(ForeignKey("user_account.id", ondelete="CASCADE"), index=True)
+    request_hash: Mapped[str] = mapped_column(String(64))
+    content_hash: Mapped[str] = mapped_column(String(64))
+    payload: Mapped[dict] = mapped_column(JSON)
+    approved_hash: Mapped[str | None] = mapped_column(String(64))
+    state: Mapped[str] = mapped_column(String(20), default="PENDING")
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime)
+    applied_at: Mapped[datetime | None] = mapped_column(DateTime)
+    result: Mapped[dict | None] = mapped_column(JSON)
 
 
 class WorkoutLog(IdMixin, TimestampMixin, Base):

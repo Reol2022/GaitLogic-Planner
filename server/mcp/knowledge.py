@@ -9,7 +9,7 @@ from server.knowledge_retrieval.corpus_service import KnowledgeCorpusService
 from server.knowledge_retrieval.errors import KnowledgeCorpusError, KnowledgeNotFoundError
 from server.knowledge_retrieval.schemas import ID_PATTERN
 from server.observability.tracing import active_trace_handle, active_tracer
-from server.mcp.catalog import PRODUCT_VERSION, MCP_SERVER_VERSION, TOOL_ARGUMENTS
+from server.mcp.catalog import PRODUCT_VERSION, MCP_SERVER_VERSION, PLAN_WRITE_ARGUMENTS, PLAN_WRITE_SCOPE, PLAN_WRITE_SCOPED, TOOL_ARGUMENTS
 
 
 CorpusFactory = Callable[[], KnowledgeCorpusService]
@@ -80,26 +80,28 @@ class McpKnowledgeResourceService:
 
         return self._read("knowledge_document", operation)
 
-    def capabilities(self) -> dict[str, object]:
+    def capabilities(self, *, plan_write: bool = False) -> dict[str, object]:
+        tool_names = tuple(TOOL_ARGUMENTS) + (tuple(PLAN_WRITE_ARGUMENTS) if plan_write else ())
         return self._read(
             "capabilities",
             lambda: {
                 "status": "SUCCEEDED",
                 "data": {
-                    "exposed_tools": list(TOOL_ARGUMENTS),
+                    "exposed_tools": list(tool_names),
                     "supported_resources": [
                         "gaitlogic://knowledge/catalog",
                         "gaitlogic://knowledge/docs/{document_key}",
                         "gaitlogic://capabilities",
                     ],
                     "read_only": False,
-                    'business_plan_read_only': True,
+                    'business_plan_read_only': not plan_write,
                     'external_cache_updates_possible': True,
                     'contract_revision': 'facts-v3.4-quality',
                     "protocol": "MCP SDK 2.0 Streamable HTTP and stdio",
                     "product_version": PRODUCT_VERSION,
                     "mcp_server_version": MCP_SERVER_VERSION,
-                    "tool_scopes": {name: 'mcp:recovery:read' if name == 'get_recovery_trend' else 'mcp:read' for name in TOOL_ARGUMENTS},
+                    "tool_scopes": {name: PLAN_WRITE_SCOPE if name in PLAN_WRITE_SCOPED else
+                                    'mcp:recovery:read' if name == 'get_recovery_trend' else 'mcp:read' for name in tool_names},
                     "pagination": {'tool': 'get_recent_training', 'first_cursor': 'first', 'max_page_size': 20,
                                    'summary_scope': 'FULL_QUERY_WINDOW', 'max_days': 90},
                     "client_refresh_required": 'Refresh or reconnect to rediscover tools and input/output schemas. Schema refresh does not grant recovery scope; new recovery scope requires separate consent.',
@@ -123,7 +125,7 @@ class McpKnowledgeResourceService:
         return str(result["data"]["text"])
 
 
-def register_knowledge_primitives(mcp, resources: McpKnowledgeResourceService) -> None:
+def register_knowledge_primitives(mcp, resources: McpKnowledgeResourceService, *, plan_write: bool = False) -> None:
     """Register resources and prompt templates without adding a second RAG system."""
 
     @mcp.resource(
@@ -147,11 +149,12 @@ def register_knowledge_primitives(mcp, resources: McpKnowledgeResourceService) -
     @mcp.resource(
         "gaitlogic://capabilities",
         name="gaitlogic_capabilities",
-        description="Current public, read-only MCP capabilities.",
+        description="Read current public MCP capability metadata.",
         mime_type="application/json",
     )
     def gaitlogic_capabilities() -> str:
-        return json.dumps(resources.capabilities(), ensure_ascii=False, separators=(",", ":"))
+        capabilities = resources.capabilities(plan_write=True) if plan_write else resources.capabilities()
+        return json.dumps(capabilities, ensure_ascii=False, separators=(",", ":"))
 
     @mcp.prompt(
         name="training_knowledge_explain",

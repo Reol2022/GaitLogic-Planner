@@ -26,6 +26,7 @@ from planner_core.database.models import (
 from planner_core.database.session import SessionLocal
 from server.services.auth_service import create_mcp_access_token, verify_password
 from server.api.deps import get_current_user
+from server.mcp.catalog import PLAN_WRITE_SCOPE
 
 
 router = APIRouter(tags=["mcp oauth"])
@@ -33,9 +34,13 @@ _SCOPE = "mcp:read"
 _RECOVERY_SCOPE = "mcp:recovery:read"
 
 
+def _supported_scopes():
+    return [_SCOPE, _RECOVERY_SCOPE] + ([PLAN_WRITE_SCOPE] if get_settings().mcp_training_plan_write_enabled else [])
+
+
 def _requested_scopes(params: dict[str, str]) -> list[str] | None:
     scopes = params.get("scope", _SCOPE).split()
-    if _SCOPE not in scopes or not set(scopes) <= {_SCOPE, _RECOVERY_SCOPE}:
+    if _SCOPE not in scopes or not set(scopes) <= set(_supported_scopes()):
         return None
     return sorted(set(scopes))
 
@@ -46,6 +51,8 @@ def _consented_scopes(params: dict[str, str]) -> list[str] | None:
     if scopes is None or params.get('approve') != 'yes':
         return None
     if _RECOVERY_SCOPE in scopes and params.get('approve_recovery') != 'yes':
+        return None
+    if PLAN_WRITE_SCOPE in scopes and params.get('approve_training_plan_write') != 'yes':
         return None
     if params.get('approve_recovery') == 'yes':
         scopes = sorted({*scopes, _RECOVERY_SCOPE})
@@ -109,6 +116,11 @@ def _login_page(params: dict[str, str], message: str | None = None) -> HTMLRespo
     )
     warning = f'<div class="notice" role="alert">{html.escape(message)}</div>' if message else ""
     recovery_required = _RECOVERY_SCOPE in (_requested_scopes(params) or [])
+    plan_write_consent = (
+        '<label class="consent"><input type="checkbox" name="approve_training_plan_write" value="yes" required>'
+        '<span>允许发起本地课表提案，并执行我在训练日历中单独确认的提案。不写入运动设备。</span></label>'
+        if PLAN_WRITE_SCOPE in (_requested_scopes(params) or []) else ""
+    )
     recovery_consent = (
         '<label class="consent"><input type="checkbox" name="approve_recovery" value="yes"'
         + (' required' if recovery_required else '')
@@ -143,7 +155,7 @@ def _login_page(params: dict[str, str], message: str | None = None) -> HTMLRespo
     <label class="field">用户名<input name="username" autocomplete="username" required></label>
     <label class="field">密码<input type="password" name="password" autocomplete="current-password" required></label>
     <label class="consent"><input type="checkbox" name="approve" value="yes" required><span>我已了解并同意授予上述只读访问权限。</span></label>
-    {recovery_consent}<button type="submit">登录并授权</button></form>
+    {recovery_consent}{plan_write_consent}<button type="submit">登录并授权</button></form>
     <p class="foot">请输入 GaitLogic 账号，并确认当前页面地址可信。</p>
     </section></main></body></html>"""
     return HTMLResponse(body)
@@ -164,7 +176,7 @@ def oauth_metadata():
         "grant_types_supported": ["authorization_code", "refresh_token"],
         "token_endpoint_auth_methods_supported": ["none"],
         "code_challenge_methods_supported": ["S256"],
-        "scopes_supported": [_SCOPE, _RECOVERY_SCOPE],
+        "scopes_supported": _supported_scopes(),
     }
 
 
@@ -175,7 +187,7 @@ def protected_resource_metadata():
     return {
         "resource": _resource(),
         "authorization_servers": [f"{_base_url()}/oauth"],
-        "scopes_supported": [_SCOPE, _RECOVERY_SCOPE],
+        "scopes_supported": _supported_scopes(),
         "bearer_methods_supported": ["header"],
     }
 
@@ -236,6 +248,8 @@ async def authorize_submit(request: Request):
         return _login_page(params, "必须确认授权。")
     if _RECOVERY_SCOPE in (_requested_scopes(params) or []) and params.get("approve_recovery") != "yes":
         return _login_page(params, "请单独确认恢复数据授权，或移除该权限后重新发起授权。")
+    if _consented_scopes(params) is None:
+        return _login_page(params, "请单独确认本地课表写入权限。")
     with SessionLocal.begin() as db:
         client = db.scalar(select(McpOAuthClient).where(McpOAuthClient.client_id == params.get("client_id")))
         user = db.scalar(select(UserAccount).where(UserAccount.username == params.get("username")))
@@ -300,7 +314,7 @@ async def token(request: Request):
         if grant is None or grant.revoked_at is not None or grant.user_id != user.id or grant.client_id != client_id or grant.resource_uri != params["resource"]:
             return _oauth_error("invalid_grant")
         requested = _requested_scopes(params) if 'scope' in params else scopes
-        if not scopes or _SCOPE not in scopes or not set(scopes) <= {_SCOPE, _RECOVERY_SCOPE} or requested is None or not set(requested) <= set(scopes):
+        if not scopes or _SCOPE not in scopes or not set(scopes) <= set(_supported_scopes()) or requested is None or not set(requested) <= set(scopes):
             db.rollback()
             return _oauth_error("invalid_scope")
         scopes = requested

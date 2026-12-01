@@ -729,6 +729,7 @@ export interface PaceProfileCreatePayload extends PaceCalculationPayload {
 export type RunnerSex = "male" | "female" | "unknown";
 
 export interface TrainingCalendarDay {
+  sessions?: { planned_workout_id: number; session_index: number; planned_content: string; planned_distance_km: number | string | null; target_pace_text: string | null }[];
   date: string;
   weekday: string;
   planned_workout_id?: number | null;

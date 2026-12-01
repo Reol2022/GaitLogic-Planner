@@ -8,13 +8,14 @@ from mcp.types import ToolAnnotations
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
-from pydantic import Field
+from pydantic import Field, ValidationError
 
 from server.knowledge_retrieval.enums import KnowledgeCategory
 from server.agent.tools.knowledge_tools import RetrieveTrainingKnowledgeInput
 from server.mcp.adapters import DependenciesFactory, KnowledgeToolFactory, McpToolAdapter
 from server.mcp.context import McpExecutionContext
-from server.mcp.catalog import MCP_SERVER_VERSION, TOOL_ARGUMENTS
+from server.mcp.catalog import MCP_SERVER_VERSION, PLAN_WRITE_ARGUMENTS, TOOL_ARGUMENTS
+from server.mcp.training_plan import register_plan_tools
 from server.mcp.knowledge import McpKnowledgeResourceService, register_knowledge_primitives
 from server.mcp.schemas import (
     McpKnowledgeRetrievalResult,
@@ -23,6 +24,7 @@ from server.mcp.schemas import (
     McpTodayPlanResult,
 )
 from server.mcp.facts_v2 import McpRecoveryTrendResult, McpTrainingDetailResult
+from server.schemas.training_plan_write import SingleWorkoutProposalInput
 
 
 class GaitLogicMcpServer(MCPServer):
@@ -34,13 +36,23 @@ class GaitLogicMcpServer(MCPServer):
     a tool call.
     """
 
-    _ARGUMENT_NAMES = TOOL_ARGUMENTS
+    _ARGUMENT_NAMES = {**TOOL_ARGUMENTS, **PLAN_WRITE_ARGUMENTS}
 
     async def call_tool(self, name, arguments, context=None):
         allowed = self._ARGUMENT_NAMES.get(name)
         if allowed is not None:
             if set(arguments) - allowed:
                 raise ToolError("INVALID_ARGUMENT")
+            if name == "propose_training_plan":
+                ops = arguments.get("operations")
+                if isinstance(ops, list) and (len(ops) != 1 or (
+                    isinstance(ops[0], dict) and ops[0].get("operation") not in ("CREATE", "UPDATE")
+                )):
+                    raise ToolError("UNSUPPORTED_OPERATION")
+                try:
+                    SingleWorkoutProposalInput.model_validate(arguments)
+                except ValidationError:
+                    raise ToolError("INVALID_ARGUMENT") from None
             if name == "get_recent_training":
                 for key, lower, upper in (("days", 1, 90), ("limit", 1, 20)):
                     value = arguments.get(key)
@@ -76,6 +88,7 @@ def create_mcp_server(
     dependencies_factory: DependenciesFactory | None = None,
     knowledge_tool_factory: KnowledgeToolFactory | None = None,
     knowledge_resource_service: McpKnowledgeResourceService | None = None,
+    enable_plan_write: bool = False,
 ) -> MCPServer:
     """Create a server with six read-only tools plus safe knowledge primitives.
 
@@ -97,7 +110,8 @@ def create_mcp_server(
     mcp = GaitLogicMcpServer(
         name="gaitlogic-readonly",
         title="GaitLogic Planner",
-        description="Read-only training facts from GaitLogic Planner.",
+        description=("Training facts and user-approved local plan proposals from GaitLogic Planner."
+                     if enable_plan_write else "Read-only training facts from GaitLogic Planner."),
         version=MCP_SERVER_VERSION,
     )
 
@@ -166,7 +180,9 @@ def create_mcp_server(
     def get_recovery_trend(days: Annotated[int, Field(ge=1, le=28)] = 7, start_date: date | None = None, end_date: date | None = None) -> McpRecoveryTrendResult:
         return adapter.get_recovery_trend(days=days,start_date=start_date,end_date=end_date)
 
-    register_knowledge_primitives(mcp, knowledge_resource_service or McpKnowledgeResourceService())
+    if enable_plan_write:
+        register_plan_tools(mcp, context)
+    register_knowledge_primitives(mcp, knowledge_resource_service or McpKnowledgeResourceService(), plan_write=enable_plan_write)
 
     return mcp
 
