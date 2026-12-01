@@ -40,6 +40,7 @@ from server.agent.training_context_builder import merge_agent_tool_results
 from server.agent.validator import AgentResponseValidator
 from server.agent.prompts import build_coach_agent_system_prompt
 from server.agent.professional_training_analysis import render_available_workouts, render_distance_fact
+from server.agent.turn_io import TurnCancelled, check_turn_cancelled
 from server.agent.memory_response import clean_memory_output
 from server.domain.evidence import EvidenceAssessmentStatus, EvidenceJudgeResult, ReflectSummary
 from server.observability.tracing import NOOP_TRACER, SafeTracer, active_trace_handle
@@ -530,6 +531,7 @@ class GaitLogicCoachAgent:
         final_retry: bool = False,
         execution_state: AgentExecutionState | None = None,
     ) -> AgentModelOutput:
+        check_turn_cancelled()
         self._report_progress("GENERATING")
         started = perf_counter()
         trace.add_event(AgentTraceEventType.MODEL_CALL, AgentTraceStatus.STARTED)
@@ -611,6 +613,8 @@ class GaitLogicCoachAgent:
                 execution_state=execution_state,
                 final_retry=True,
             )
+        except TurnCancelled:
+            raise
         except AgentProviderError as exc:
             return self._finish(
                 request=request,
@@ -842,6 +846,8 @@ class GaitLogicCoachAgent:
 
         try:
             context = self.context_builder.build(request, context_seed, trace=trace)
+        except TurnCancelled:
+            raise
         except Exception:
             trace.add_event(
                 AgentTraceEventType.CONTEXT_BUILT,
@@ -895,6 +901,8 @@ class GaitLogicCoachAgent:
                     trace=trace,
                     execution_state=execution_state,
                 )
+            except TurnCancelled:
+                raise
             except AgentProviderError as exc:
                 return self._finish(
                     request=request,
@@ -925,6 +933,7 @@ class GaitLogicCoachAgent:
                     update={"limitations": [self._notice(AgentErrorCode.AGENT_TOOL_EXECUTION_FAILED)]}
                 )
 
+            check_turn_cancelled()
             self._report_progress("VALIDATING")
             context, invalidated = self._recheck_response_memory(context)
             if invalidated:
@@ -999,6 +1008,7 @@ class GaitLogicCoachAgent:
             normalized_calls = [call for call in output.tool_calls if call.tool_name in normalized_names]
             round_results: list[AgentToolResult] = []
             for call in normalized_calls:
+                check_turn_cancelled()
                 started = perf_counter()
                 trace.add_event(AgentTraceEventType.TOOL_CALL, AgentTraceStatus.STARTED, tool_name=call.tool_name)
                 trace.add_event(AgentTraceEventType.MODEL_TOOL_STARTED, AgentTraceStatus.STARTED, tool_name=call.tool_name)

@@ -1,5 +1,6 @@
 from fastapi import APIRouter, BackgroundTasks, Depends, Query, Response, status
 from sqlalchemy.orm import Session
+from starlette.responses import StreamingResponse
 
 from planner_core.database.models import UserAccount
 from server.api.deps import get_current_user, get_db
@@ -20,6 +21,7 @@ from server.schemas.coach_conversation import (
 from server.observability.factory import get_configured_tracer
 from server.services.coach_agent_query_service import CoachAgentQueryService
 from server.services.coach_conversation_service import CoachConversationService
+from server.services.coach_sse import stream_coach_turn
 
 router = APIRouter(prefix="/coach", tags=["coach agent"])
 
@@ -126,6 +128,13 @@ def around_message(conversation_id: str, message_id: str, db: Session = Depends(
     return _conversation_service(db).around_message(user_id=int(current_user.id), conversation_id=conversation_id, message_id=message_id)
 
 
+@router.delete("/conversations/{conversation_id}/messages/{message_id}", response_model=MessageResponse)
+def erase_conversation_message(conversation_id: str, message_id: str, db: Session = Depends(get_db),
+                               current_user: UserAccount = Depends(get_current_user)) -> MessageResponse:
+    _conversation_service(db).erase_message(user_id=int(current_user.id), conversation_id=conversation_id, message_id=message_id)
+    return MessageResponse(message="Coach message erased.")
+
+
 @router.post(
     "/conversations/{conversation_id}/messages",
     response_model=CoachConversationMessageResult,
@@ -140,6 +149,29 @@ def submit_conversation_message(
     return _conversation_service(db).send_message(
         user_id=int(current_user.id), conversation_id=conversation_id, payload=payload,
         schedule_summary=background_tasks.add_task,
+    )
+
+
+@router.post("/conversations/{conversation_id}/stream")
+def submit_conversation_stream(
+    conversation_id: str, payload: CoachConversationMessageCreate, background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db), current_user: UserAccount = Depends(get_current_user),
+) -> StreamingResponse:
+    user_id = int(current_user.id)
+    _conversation_service(db)._get_conversation(user_id=user_id, public_id=conversation_id)
+    bind = db.get_bind()
+    db.rollback()
+
+    def worker(emit, disconnected):
+        with Session(bind=bind) as turn_db:
+            return _conversation_service(turn_db).send_message(
+                user_id=user_id, conversation_id=conversation_id, payload=payload,
+                schedule_summary=background_tasks.add_task, emit=emit, disconnected=disconnected,
+            )
+
+    return StreamingResponse(
+        stream_coach_turn(worker), media_type="text/event-stream", background=background_tasks,
+        headers={"Cache-Control": "no-cache, no-store", "X-Accel-Buffering": "no"},
     )
 
 

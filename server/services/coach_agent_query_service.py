@@ -283,6 +283,7 @@ class CoachAgentQueryService:
             conversation_context=payload.conversation_context,
             conversation_summary=payload.conversation_summary,
             stored_history=isinstance(payload, StoredCoachQueryRequest),
+            historical_recall=getattr(payload, "historical_recall", None),
         )
         if intent not in _PUBLIC_INTENTS:
             return self._rejected(request, intent)

@@ -80,6 +80,7 @@ class CoachMessageRead(AgentContractModel):
     today_recommendation: dict | None = None
     training_fact_context: CoachTrainingFactContextRead | None = None
     progress: CoachTurnProgressRead | None = None
+    lifecycle: Literal["pending", "running", "cancelling", "cancelled", "completed", "failed"] | None = None
 
 
 class CoachConversationPage(AgentContractModel):
@@ -99,6 +100,7 @@ class CoachMessagePage(AgentContractModel):
 class CoachMessageCursorPage(AgentContractModel):
     items: list[CoachMessageRead]
     next_before: int | None = Field(default=None, ge=1)
+    active_turn_id: str | None = None
 
 
 class CoachHistorySearch(AgentContractModel):
@@ -126,6 +128,7 @@ class CoachConversationMessageResult(AgentContractModel):
     status: MessageStatus
     content: str | None = None
     response: CoachQueryResponse | None = None
+    lifecycle: Literal["pending", "running", "cancelling", "cancelled", "completed", "failed"] | None = None
 
 
 class CoachConversationTurnStatusRead(AgentContractModel):
@@ -134,3 +137,5 @@ class CoachConversationTurnStatusRead(AgentContractModel):
     message_status: MessageStatus
     client_turn_id: str
     progress: CoachTurnProgressRead
+    lifecycle: Literal["pending", "running", "cancelling", "cancelled", "completed", "failed"] | None = None
+    remote_stopped: bool | None = None

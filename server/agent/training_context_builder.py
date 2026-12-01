@@ -13,6 +13,7 @@ from server.domain.runner_memory import extract_candidate
 from server.agent.context import AgentContextBuilder
 from server.agent.coach_analysis_task import FOCUSED_ANALYSIS_KINDS, resolve_analysis_task
 from server.agent.professional_training_analysis import analyze_workout, compare_recorded_sessions
+from server.agent.turn_io import check_turn_cancelled
 from server.agent.enums import (
     AgentToolStatus,
     AgentTraceEventType,
@@ -115,6 +116,9 @@ class AgentTrainingContextBuilder(AgentContextBuilder):
         available_tools = {
             definition.name for definition in self.registry.list_tools(request.intent)
         }
+        if request.historical_recall and "get_current_training_cycle" in available_tools:
+            if not any(name == "get_current_training_cycle" for name, _ in preloads):
+                preloads.insert(0, ("get_current_training_cycle", {}))
         if (
             policy.requires_knowledge_retrieval
             and KNOWLEDGE_TOOL_NAME in available_tools
@@ -232,6 +236,7 @@ class AgentTrainingContextBuilder(AgentContextBuilder):
         return bounded
 
     def _invoke(self, name, arguments, context, trace):
+        check_turn_cancelled()
         started = perf_counter()
         if trace is not None:
             trace.add_event(AgentTraceEventType.CONTEXT_TOOL_STARTED, AgentTraceStatus.STARTED, tool_name=name)
@@ -280,12 +285,16 @@ class AgentTrainingContextBuilder(AgentContextBuilder):
             state["evidence"] = state.get("evidence", [])[: self.limits.max_evidence_items]
         raw_history = values.pop("conversation_context")
         raw_summary = values.pop("conversation_summary")
+        recall = values.pop("historical_recall")
         values = self._trim_strings(values, 500)
         values["conversation_context"] = raw_history
         values["conversation_summary"] = raw_summary
+        values["historical_recall"] = recall
 
         def size() -> int:
-            return len(json.dumps(values, ensure_ascii=False, sort_keys=True, default=str))
+            bounded = ({key: value for key, value in values.items() if key != "conversation_context"}
+                       if context.stored_history else values)
+            return len(json.dumps(bounded, ensure_ascii=False, sort_keys=True, default=str))
 
         if size() > self.limits.max_context_chars:
             trimmed = True

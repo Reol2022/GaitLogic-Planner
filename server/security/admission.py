@@ -150,7 +150,7 @@ def user_admission(request, user_id):
     path = request.url.path.rstrip('/')
     subject = f'user:{user_id}'
     entries, ai = [], False
-    if path == '/api/coach/query' or (path.startswith('/api/coach/conversations/') and path.endswith('/messages')):
+    if path == '/api/coach/query' or re.fullmatch(r'/api/coach/conversations/[^/]+/(messages|stream)', path):
         entries, ai = [('coach_minute', subject), ('coach_day', subject)], True
     elif path == '/api/ai-plan/generate':
         entries, ai = [('plan_hour', subject), ('plan_day', subject)], True

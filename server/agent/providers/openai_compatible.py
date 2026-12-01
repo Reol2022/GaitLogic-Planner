@@ -26,6 +26,8 @@ from server.agent.providers.schemas import (
     ProviderTodayModelOutput,
 )
 from server.agent.providers.security import validate_provider_base_url
+from server.agent.providers.native_stream import fold_chat_stream
+from server.agent.turn_io import TurnCancelled, active_turn_io, check_turn_cancelled
 from server.agent.schemas import (
     AgentContext,
     AgentModelOutput,
@@ -97,12 +99,14 @@ def provider_context_payload(context: AgentContext) -> dict[str, Any]:
     """Create the only Context representation allowed to leave Agent Core."""
     payload = context.model_dump(
         mode="json",
-        exclude={"user_id", "request_id", "tool_results"},
+        exclude={"user_id", "request_id", "tool_results", "stored_history"},
     )
     # Do not add placeholders to legacy messages.
     for message in payload.get("conversation_context", []):
         if message.get("occurred_at") is None:
             message.pop("occurred_at", None)
+    if not payload.get("historical_recall"):
+        payload.pop("historical_recall", None)
     if context.runner_memory:
         payload["runner_memory_policy"] = (
             "These are confirmed preferences or goal discussion candidates, not plans, workout history, or physiological evidence. "
@@ -301,7 +305,30 @@ class OpenAICompatibleAgentGateway(AgentLLMGateway):
             response_format = None
         wire_tokens = estimated_payload_tokens({"messages": messages, "tools": tools, "response_format": response_format})
         self.last_budget = {"model_context_window": capabilities.context_window,
-                            "model_input_budget": budget.input_limit, "estimated_wire_tokens": wire_tokens}
+                            "model_input_budget": budget.input_limit, "estimated_wire_tokens": wire_tokens,
+                            "estimated_system_tokens": estimated_payload_tokens([row.get("content") for row in messages if row.get("role") == "system"]),
+                            "estimated_tool_schema_tokens": estimated_payload_tokens(tools),
+                            "estimated_response_schema_tokens": estimated_payload_tokens(response_format)}
+        for row in messages[:3]:
+            if row.get("role") != "user" or not isinstance(row.get("content"), str):
+                continue
+            try:
+                envelope = json.loads(row["content"])
+                scoped = envelope.get("context") or {}
+                if not isinstance(scoped, dict):
+                    continue
+                parts = {
+                    "history": scoped.get("conversation_context"), "summary": scoped.get("conversation_summary"),
+                    "prompt": envelope.get("request"), "recall": scoped.get("historical_recall"),
+                    "facts": [scoped.get(k) for k in ("recent_training", "workout_detail", "today_workout")],
+                    "runner_state": scoped.get("runner_state"), "analysis": scoped.get("training_analysis"),
+                    "memory": scoped.get("runner_memory"), "rag": scoped.get("available_knowledge_references"),
+                }
+                self.last_budget.update({f"estimated_{name}_tokens": estimated_payload_tokens(value)
+                                         for name, value in parts.items() if value})
+            except (AttributeError, TypeError, ValueError):
+                pass
+            break
         if wire_tokens > budget.input_limit:
             raise AgentProviderError(AgentErrorCode.AGENT_CONTEXT_BUDGET_EXCEEDED,
                                      category=ProviderFailureCategory.PROVIDER_BAD_REQUEST)
@@ -325,6 +352,12 @@ class OpenAICompatibleAgentGateway(AgentLLMGateway):
         if tools:
             request["tools"] = tools
             request["tool_choice"] = "auto"
+        check_turn_cancelled()
+        io = active_turn_io()
+        if io and io.native_stream and self.settings.coach_native_streaming_enabled and capabilities.supports_streaming is True:
+            started = perf_counter()
+            stream = self.client.chat.completions.create(**request, stream=True, stream_options={"include_usage": True})
+            return fold_chat_stream(stream, io, output_limit=budget.output_reserve, started=started)
         return self.client.chat.completions.create(**request)
 
     def close(self) -> None:
@@ -604,7 +637,7 @@ class OpenAICompatibleAgentGateway(AgentLLMGateway):
             )
         self._sync_tool_results(state, context)
         messages = state.messages
-        safe_tools = [provider_tool_schema(tool) for tool in tools if tool.read_only]
+        safe_tools = [provider_tool_schema(tool) for tool in sorted(tools, key=lambda tool: tool.name) if tool.read_only]
         started = perf_counter()
         profile = coach_intent_model_profile(self.settings, context.intent)
         trace.add_event(
@@ -618,6 +651,7 @@ class OpenAICompatibleAgentGateway(AgentLLMGateway):
         format_repair_attempted = False
         request_messages = messages
         for attempt in range(policy.max_attempts):
+            check_turn_cancelled()
             try:
                 response = self._request(
                     messages=request_messages,
@@ -686,6 +720,8 @@ class OpenAICompatibleAgentGateway(AgentLLMGateway):
                     final_status="SUCCEEDED",
                 )
                 return output
+            except TurnCancelled:
+                raise
             except AgentProviderError as exc:
                 self.last_response_metadata = {
                     "task_type": profile.task_type.value,

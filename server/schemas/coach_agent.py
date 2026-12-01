@@ -46,6 +46,7 @@ class CoachQueryRequest(AgentContractModel):
 class StoredCoachQueryRequest(CoachQueryRequest):
     """Server-built from owner-checked storage; not accepted by /coach/query."""
     conversation_context: list[AgentConversationMessage] = Field(default_factory=list, max_length=MAX_STORED_HISTORY_ITEMS)
+    historical_recall: str | None = Field(default=None, max_length=1600)
 
     @model_validator(mode="after")
     def validate_conversation_size(self) -> "StoredCoachQueryRequest":
