@@ -2,7 +2,7 @@
 
 范围：单日、单操作 CREATE／UPDATE；不存在生产数据、模型生成或设备写入。功能开关默认关闭。
 
-生产跟踪：已部署 `3ad7522`，增量迁移与只读兼容检查通过；写入与 Runner Memory 继续关闭。下方门禁为本地候选验证记录，生产写入验收仍未完成。
+生产跟踪：已部署 `3ad7522`，增量迁移与只读兼容检查通过。2026-12-02 开启生产单日课表功能：服务端配置下工具注册为 10 个，公开 OAuth 元数据公布 `mcp:training_plan:write`，旧连接只读查询通过。当前 ChatGPT 连接尚未发现新工具，真实写入未验收；Runner Memory 仍关闭。
 
 | 门禁 | 本地结论 | 证据 |
 | --- | --- | --- |
@@ -16,7 +16,7 @@
 | END_TO_END | GO（本地） | 真实 MCP HTTP → Web 认证确认 API → MySQL → MCP 状态和实际日历／今日 REST API；未使用生产账号。 |
 | WEB_DISPLAY | GO（组件及 API） | 确认对话框、取消不发送、成功状态和课表预览通过 Vitest；全量 239 通过、typecheck/build 通过。 |
 | MOBILE_DISPLAY | GO（单课组件） | 独立 Mobile 源码 80 项逻辑和 52 项组件检查通过；另用移动日历组件渲染验收法特莱克投影，验证标题、4 组、组休配速。未做真机及在线联调，不包含 Mobile 审批或同日多课交互。 |
-| PRODUCTION_RELEASE | 只读部署 GO；写入启用 NO-GO | 已核验线上版本、迁移和只读兼容。真实客户端新增 scope 授权与正式写入尚未验收；全量仍有历史 MCP 分页失败。 |
+| PRODUCTION_RELEASE | 服务端发布 GO；真实客户端写入待验收 | 已核验线上版本、迁移、只读兼容、新工具注册与 OAuth 元数据。真实客户端新增 scope 授权与正式写入尚未验收；全量仍有历史 MCP 分页失败。 |
 
 Windows／Python 3.11 后端全量：**1,472 通过、212 跳过、1 失败**。失败为旧 [MCP 分页断言](evaluation/MCP_LEGACY_PAGINATION_TRIAGE.md)：`test_legacy_page_one_gets_real_cursor_and_full_window_summary`，未修改或跳过该断言。隔离 MySQL 和 SQLite 定向验收（含结构化测试）：**9 通过、1 跳过**；跳过是 SQLite 参数上的 MySQL 专属迁移用例。
 
