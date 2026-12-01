@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from planner_core.config import Settings, get_settings
 from server.agent.coach_task_classifier import CoachTaskClassifier
+from server.agent.coach_analysis_task import is_non_owner_training_subject
 from server.agent.enums import AgentIntent, AgentRiskLevel, AgentRunStatus, AgentToolStatus
 from server.agent.errors import AgentErrorCode
 from server.agent.fallback import DeterministicCoachFallback
@@ -28,6 +29,7 @@ from server.agent.trace import AgentTrace
 from server.schemas.coach_agent import (
     CoachKnowledgeReferenceRead,
     CoachQueryRequest,
+    StoredCoachQueryRequest,
     CoachQueryResponse,
     CoachToolCallRead,
     CoachTrainingFactContextRead,
@@ -222,6 +224,14 @@ class CoachAgentQueryService:
             metadata={"intent": intent.value},
             root=existing_handle is None,
         ) as span:
+            if is_non_owner_training_subject(payload.message):
+                from uuid import uuid4
+                return CoachQueryResponse(
+                    request_id=uuid4(), trace_id=uuid4(), status="SUCCEEDED",
+                    intent=AgentIntent.CASUAL_CONVERSATION, risk_level=AgentRiskLevel.UNKNOWN,
+                    answer="这是其他跑者或假设案例，我不会套用你的训练数据。请先提供可分享、不含身份信息的训练背景。",
+                    provider_status="NOT_CALLED", generated_at=self.clock(),
+                )
             response = self._query(
                 user_id=user_id,
                 payload=payload,
@@ -272,12 +282,21 @@ class CoachAgentQueryService:
             intent=intent,
             conversation_context=payload.conversation_context,
             conversation_summary=payload.conversation_summary,
+            stored_history=isinstance(payload, StoredCoachQueryRequest),
         )
         if intent not in _PUBLIC_INTENTS:
             return self._rejected(request, intent)
 
         self.rate_limiter.check_and_consume(user_id)
         limits = self._limits()
+        if isinstance(payload, StoredCoachQueryRequest):
+            # Public direct queries retain their compatibility envelope. Only
+            # server-loaded, owner-checked history gets a larger local budget.
+            limits = limits.model_copy(update={
+                "max_context_chars": max(limits.max_context_chars, min(384000, 50000 + sum(
+                    len(message.content) + 100 for message in payload.conversation_context
+                ))),
+            })
         dependencies = CoachAgentToolDependencies.from_session(self.db)
         gateway, initial_provider_status = self._gateway()
         registry = build_coach_agent_tool_registry(

@@ -278,7 +278,11 @@ class AgentTrainingContextBuilder(AgentContextBuilder):
         if values.get("runner_state"):
             state = values["runner_state"]
             state["evidence"] = state.get("evidence", [])[: self.limits.max_evidence_items]
+        raw_history = values.pop("conversation_context")
+        raw_summary = values.pop("conversation_summary")
         values = self._trim_strings(values, 500)
+        values["conversation_context"] = raw_history
+        values["conversation_summary"] = raw_summary
 
         def size() -> int:
             return len(json.dumps(values, ensure_ascii=False, sort_keys=True, default=str))

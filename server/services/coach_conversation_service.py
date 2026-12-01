@@ -3,10 +3,13 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 from math import ceil
 from time import perf_counter
+import re
 from typing import Any
 from uuid import uuid4
 
 from sqlalchemy import func, select
+from sqlalchemy import or_
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from planner_core.database.models import (
@@ -20,7 +23,7 @@ from planner_core.database.models import (
 from planner_core.config import get_settings
 from server.common.exceptions import BadRequestError, ConflictError, NotFoundError
 from server.observability.tracing import NOOP_TRACER, SafeTracer, active_trace_handle
-from server.schemas.coach_agent import CoachQueryRequest, CoachQueryResponse
+from server.schemas.coach_agent import StoredCoachQueryRequest, CoachQueryResponse
 from server.schemas.coach_conversation import (
     CoachConversationCreate,
     CoachConversationMessageCreate,
@@ -30,6 +33,8 @@ from server.schemas.coach_conversation import (
     CoachConversationTurnStatusRead,
     CoachConversationUpdate,
     CoachMessagePage,
+    CoachMessageCursorPage,
+    CoachHistorySearch,
     CoachMessageRead,
     CoachProgressItem,
     CoachTurnProgressRead,
@@ -38,9 +43,16 @@ from server.services.coach_agent_query_service import CoachAgentQueryService
 from server.services.conversation_context_builder import ConversationContextBuilder
 from server.services.conversation_summary import ConversationSummarizer, ConversationSummary
 from server.services.coach_turn_progress import CoachTurnStage, safe_facts_summary, stage_is_terminal
+from server.agent.model_contract import context_budget, model_capabilities
+from server.agent.enums import AgentIntent, AgentRiskLevel
+from server.agent.coach_task_classifier import CoachTaskClassifier
+from server.agent.coach_analysis_task import is_non_owner_training_subject
+from server.agent.schemas import MAX_STORED_HISTORY_ITEMS
+from server.model_tasks import coach_intent_model_profile
 
 
 MAX_TITLE_CHARS = 36
+_RECALL = re.compile(r"^(?:请)?(?:回查对话|搜索历史对话)[：:]\s*(.{2,80})$", re.S)
 
 
 class CoachConversationService:
@@ -59,10 +71,13 @@ class CoachConversationService:
         self.db = db
         self.coach_service_factory = coach_service_factory
         settings = get_settings()
+        self.settings = settings
+        self.adaptive_context = context_builder is None
         self.context_builder = context_builder or ConversationContextBuilder(
-            max_messages=settings.coach_conversation_history_messages,
+            max_messages=MAX_STORED_HISTORY_ITEMS,
             token_budget=settings.coach_conversation_history_token_budget,
             summary_token_budget=settings.coach_conversation_summary_token_budget,
+            raw_first=True,
         )
         self.summarizer = summarizer or ConversationSummarizer()
         self.processing_timeout = timedelta(
@@ -78,6 +93,23 @@ class CoachConversationService:
         self.db.commit()
         self.db.refresh(conversation)
         return self._conversation_read(conversation, message_count=0)
+
+    def get_or_create_default(self, *, user_id: int) -> CoachConversationRead:
+        lookup = select(CoachConversation).where(
+            CoachConversation.user_id == user_id, CoachConversation.default_owner_id == user_id,
+        )
+        conversation = self.db.scalar(lookup)
+        if conversation is None:
+            conversation = CoachConversation(user_id=user_id, default_owner_id=user_id, title="持续教练对话")
+            self.db.add(conversation)
+            try:
+                self.db.commit()
+            except IntegrityError:
+                self.db.rollback()
+                conversation = self.db.scalar(lookup)
+                if conversation is None:
+                    raise
+        return self.get(user_id=user_id, conversation_id=conversation.public_id)
 
     def list(
         self, *, user_id: int, page: int, page_size: int, status: str | None = None
@@ -124,6 +156,8 @@ class CoachConversationService:
         if payload.title is not None:
             conversation.title = payload.title.strip()
         if payload.status is not None:
+            if conversation.default_owner_id is not None and payload.status != "active":
+                raise BadRequestError("The default Coach conversation cannot be archived.")
             conversation.status = payload.status
         self.db.commit()
         self.db.refresh(conversation)
@@ -134,6 +168,13 @@ class CoachConversationService:
         conversation = self._get_conversation(user_id=user_id, public_id=conversation_id, lock=True)
         self.db.delete(conversation)
         self.db.commit()
+
+    def cancel_turn(self, *, user_id: int, conversation_id: str, client_turn_id: str) -> CoachConversationTurnStatusRead:
+        conversation = self._get_conversation(user_id=user_id, public_id=conversation_id, lock=True)
+        if conversation.processing_turn_id == client_turn_id:
+            self._expire_stale_turn(conversation=conversation, now=self.now(), error_code="COACH_TURN_CANCELLED")
+            self.db.commit()
+        return self.get_turn_status(user_id=user_id, conversation_id=conversation_id, client_turn_id=client_turn_id)
 
     def list_messages(
         self, *, user_id: int, conversation_id: str, page: int, page_size: int
@@ -161,6 +202,56 @@ class CoachConversationService:
             page_size=page_size,
             total=total,
         )
+
+    def cursor_messages(self, *, user_id: int, conversation_id: str, limit: int, before: int | None) -> CoachMessageCursorPage:
+        conversation = self._get_conversation(user_id=user_id, public_id=conversation_id)
+        query = select(CoachMessage).where(CoachMessage.conversation_id == conversation.id)
+        return self._cursor_page(query, before=before, limit=limit, chronological=True)
+
+    def search_history(self, *, user_id: int, conversation_id: str, payload: CoachHistorySearch) -> CoachMessageCursorPage:
+        conversation = self._get_conversation(user_id=user_id, public_id=conversation_id)
+        keyword = payload.keyword.strip()
+        if len(keyword) < 2:
+            raise BadRequestError("A history search needs at least two characters.")
+        def utc(value):
+            return value.astimezone(timezone.utc).replace(tzinfo=None) if value.tzinfo else value
+        start = utc(payload.since) if payload.since else None
+        end = utc(payload.until) if payload.until else None
+        if start is not None and end is not None and start >= end:
+            raise BadRequestError("The history search range is invalid.")
+        query = select(CoachMessage).where(
+            CoachMessage.conversation_id == conversation.id,
+            CoachMessage.status == "completed",
+            or_(CoachMessage.response_kind.is_(None), CoachMessage.response_kind != "HISTORICAL_QUOTE"),
+            CoachMessage.content.contains(keyword, autoescape=True),
+        )
+        if start is not None:
+            query = query.where(CoachMessage.completed_at >= start)
+        if end is not None:
+            query = query.where(CoachMessage.completed_at < end)
+        return self._cursor_page(query, before=payload.before, limit=payload.limit, chronological=False)
+
+    def around_message(self, *, user_id: int, conversation_id: str, message_id: str) -> CoachMessageCursorPage:
+        conversation = self._get_conversation(user_id=user_id, public_id=conversation_id)
+        base = select(CoachMessage).where(CoachMessage.conversation_id == conversation.id)
+        anchor = self.db.scalar(base.where(CoachMessage.public_id == message_id))
+        if anchor is None:
+            raise NotFoundError("Coach conversation message not found.")
+        nearby = list(self.db.scalars(
+            base.where(CoachMessage.sequence_no > anchor.sequence_no).order_by(CoachMessage.sequence_no).limit(5)
+        ))
+        page = self._cursor_page(base, before=anchor.sequence_no + 1, limit=6, chronological=True)
+        return page.model_copy(update={"items": [*page.items, *(self._message_read(row) for row in nearby)]})
+
+    def _cursor_page(self, query, *, before, limit, chronological):
+        if before is not None:
+            query = query.where(CoachMessage.sequence_no < before)
+        rows = list(self.db.scalars(query.order_by(CoachMessage.sequence_no.desc()).limit(limit + 1)))
+        next_before = rows[limit - 1].sequence_no if len(rows) > limit else None
+        page = rows[:limit]
+        if chronological:
+            page.reverse()
+        return CoachMessageCursorPage(items=[self._message_read(item) for item in page], next_before=next_before)
 
     def get_turn_status(
         self, *, user_id: int, conversation_id: str, client_turn_id: str
@@ -197,6 +288,7 @@ class CoachConversationService:
         user_id: int,
         conversation_id: str,
         payload: CoachConversationMessageCreate,
+        schedule_summary=None,
     ) -> CoachConversationMessageResult:
         self._verify_context_ref(user_id=user_id, context_ref=payload.context_ref)
         handle = active_trace_handle() or self.tracer.start_trace()
@@ -223,18 +315,27 @@ class CoachConversationService:
                 if conversation is None:
                     raise NotFoundError("Conversation was deleted before context could be built.")
                 existing_summary = ConversationSummary.from_json(conversation.context_summary_json)
-                history = list(
-                    self.db.scalars(
-                        select(CoachMessage)
-                        .where(
-                            CoachMessage.conversation_id == user_message.conversation_id,
-                            CoachMessage.sequence_no < user_message.sequence_no,
-                            CoachMessage.sequence_no > existing_summary.through_sequence,
-                            CoachMessage.status == "completed",
-                        )
-                        .order_by(CoachMessage.sequence_no)
-                    )
+                query = select(CoachMessage).where(
+                    CoachMessage.conversation_id == user_message.conversation_id,
+                    CoachMessage.sequence_no < user_message.sequence_no,
+                    CoachMessage.status == "completed",
+                    or_(CoachMessage.response_kind.is_(None), CoachMessage.response_kind != "HISTORICAL_QUOTE"),
                 )
+                if self.adaptive_context:
+                    rows = list(self.db.scalars(query.order_by(CoachMessage.sequence_no.desc()).limit(MAX_STORED_HISTORY_ITEMS + 1)))
+                    history = list(reversed(rows))
+                    intent = CoachTaskClassifier.classify(user_message.content or "")
+                    profile = coach_intent_model_profile(self.settings, intent)
+                    capabilities = model_capabilities(self.settings, profile.model)
+                    budget = context_budget(self.settings, capabilities, profile.max_output_tokens, tools=True)
+                    explicit_continuity = bool(re.search(r"结合此前|此前讨论|过去几个月|长期回顾|prior discussion", user_message.content or "", re.I))
+                    target = budget.input_limit if explicit_continuity else budget.soft_limit
+                    history_budget = min(self.context_builder.token_budget, max(0, target - 14000))
+                else:
+                    history = list(self.db.scalars(query.where(
+                        CoachMessage.sequence_no > existing_summary.through_sequence
+                    ).order_by(CoachMessage.sequence_no)))
+                    history_budget = None
                 with self.tracer.span(
                     handle,
                     component="conversation",
@@ -244,10 +345,16 @@ class CoachConversationService:
                     context = self.context_builder.build(
                         history,
                         summary_content=existing_summary.render() if existing_summary.version else None,
+                        summary_through=existing_summary.through_sequence,
+                        token_budget=history_budget,
                     )
                     summary_generated = False
                     summary_failed = False
-                    if context.omitted_messages:
+                    if context.omitted_messages and self.adaptive_context:
+                        through = max(row.sequence_no for row in context.omitted_messages)
+                        if schedule_summary and through > existing_summary.through_sequence:
+                            schedule_summary(refresh_conversation_summary, self.db.get_bind(), user_message.conversation_id, through)
+                    elif context.omitted_messages:
                         refreshed_summary, summary_generated, summary_failed = self._refresh_context_summary(
                             conversation_id=user_message.conversation_id,
                             messages=context.omitted_messages,
@@ -268,7 +375,7 @@ class CoachConversationService:
                         conversation_summary_failed=summary_failed,
                     )
                 with self.tracer.span(handle, component="conversation", operation="coach.execute"):
-                    coach_payload = CoachQueryRequest(
+                    coach_payload = StoredCoachQueryRequest(
                         message=user_message.content or "",
                         conversation_context=context.messages,
                         conversation_summary=context.summary_content,
@@ -284,11 +391,14 @@ class CoachConversationService:
                     )
                     coach_service = self.coach_service_factory(self.db, tracer=self.tracer)
                     try:
-                        response = coach_service.query(
-                            user_id=user_id,
-                            payload=coach_payload,
-                            progress_callback=progress_callback,
-                        )
+                        local_response = self._local_history_response(user_id, conversation_id, coach_payload.message)
+                        response = local_response
+                        if local_response is None:
+                            response = coach_service.query(
+                                user_id=user_id,
+                                payload=coach_payload,
+                                progress_callback=progress_callback,
+                            )
                     except TypeError as exc:
                         # Keep third-party/offline test adapters written before
                         # v1.2.5 compatible; the production service always
@@ -302,6 +412,7 @@ class CoachConversationService:
                         client_turn_id=payload.client_turn_id,
                         lease_id=lease_id,
                         response=response,
+                        response_kind="HISTORICAL_QUOTE" if local_response is not None else None,
                     )
                 else:
                     finalized = self._fail_turn(
@@ -328,11 +439,36 @@ class CoachConversationService:
                 span.set_status("FAILED", error_code="CONVERSATION_EXECUTION_FAILED")
                 raise
 
+    def _local_history_response(self, user_id: int, conversation_id: str, message: str) -> CoachQueryResponse | None:
+        match = _RECALL.fullmatch(message.strip())
+        if match and len(match[1].strip()) >= 2:
+            # Exclude the current request itself; it contains the search term.
+            conversation = self._get_conversation(user_id=user_id, public_id=conversation_id)
+            pending_sequence = self.db.scalar(select(func.max(CoachMessage.sequence_no)).where(
+                CoachMessage.conversation_id == conversation.id, CoachMessage.role == "user",
+            ))
+            page = self.search_history(user_id=user_id, conversation_id=conversation_id,
+                                       payload=CoachHistorySearch(keyword=match[1], before=pending_sequence, limit=3))
+            lines = [
+                f"· {row.completed_at:%Y-%m-%d} UTC 原话：{(row.content or '')[:300]}"
+                if row.completed_at else f"· 日期时区未核实，原话：{(row.content or '')[:300]}"
+                for row in page.items
+            ]
+            answer = "以下是本话题保存的历史原话，不是当前训练事实：\n" + "\n".join(lines) if lines else "本话题里没找到匹配的历史原话。"
+        elif is_non_owner_training_subject(message):
+            answer = "这是其他跑者或假设案例，我不会套用你的训练数据。请先提供可分享、不含身份信息的训练背景，再讨论。"
+        else:
+            return None
+        return CoachQueryResponse(request_id=uuid4(), trace_id=uuid4(), status="SUCCEEDED",
+                                  intent=AgentIntent.CASUAL_CONVERSATION, risk_level=AgentRiskLevel.UNKNOWN,
+                                  answer=answer, provider_status="NOT_CALLED", generated_at=self.now())
+
     def _refresh_context_summary(
         self,
         *,
         conversation_id: int,
-        messages: list[CoachMessage],
+        messages: list[CoachMessage] | None = None,
+        through: int | None = None,
     ) -> tuple[ConversationSummary, bool, bool]:
         """Incrementally summarize only completed messages leaving the window.
 
@@ -340,9 +476,9 @@ class CoachConversationService:
         overwrite a newer one nor recreate a conversation deleted in between.
         Summary errors deliberately fall back to the existing recent window.
         """
-        if not messages:
+        if not messages and through is None:
             return ConversationSummary(), False, False
-        target_sequence = max(item.sequence_no for item in messages)
+        target_sequence = through if through is not None else max(item.sequence_no for item in messages or [])
         conversation = self.db.scalar(
             select(CoachConversation)
             .where(CoachConversation.id == conversation_id)
@@ -366,10 +502,12 @@ class CoachConversationService:
                 .where(
                     CoachMessage.conversation_id == conversation.id,
                     CoachMessage.status == "completed",
+                    or_(CoachMessage.response_kind.is_(None), CoachMessage.response_kind != "HISTORICAL_QUOTE"),
                     CoachMessage.sequence_no > previous.through_sequence,
                     CoachMessage.sequence_no <= target_sequence,
                 )
                 .order_by(CoachMessage.sequence_no)
+                .limit(128)
             )
         )
         if not source_messages:
@@ -556,18 +694,18 @@ class CoachConversationService:
         if stage_is_terminal(stage):
             return False
         self.db.expire_all()
-        message = self.db.scalar(
-            select(CoachMessage).where(CoachMessage.id == assistant_message_id).with_for_update()
-        )
-        if message is None:
+        conversation_id = self.db.scalar(select(CoachMessage.conversation_id).where(CoachMessage.id == assistant_message_id))
+        if conversation_id is None:
             return False
         conversation = self.db.scalar(
             select(CoachConversation)
-            .where(CoachConversation.id == message.conversation_id)
+            .where(CoachConversation.id == conversation_id)
             .with_for_update()
         )
+        message = self.db.scalar(select(CoachMessage).where(CoachMessage.id == assistant_message_id).with_for_update())
         if (
             conversation is None
+            or message is None
             or message.status != "pending"
             or conversation.processing_turn_id != client_turn_id
             or conversation.processing_lease_id != lease_id
@@ -589,6 +727,7 @@ class CoachConversationService:
         client_turn_id: str,
         lease_id: str | None,
         response: CoachQueryResponse,
+        response_kind: str | None = None,
     ) -> bool:
         return self._finalize_turn(
             assistant_message_id=assistant_message_id,
@@ -596,6 +735,7 @@ class CoachConversationService:
             lease_id=lease_id,
             response=response,
             succeeded=True,
+            response_kind=response_kind,
         )
 
     def _fail_turn(
@@ -622,25 +762,26 @@ class CoachConversationService:
         lease_id: str | None,
         response: CoachQueryResponse | None,
         succeeded: bool,
+        response_kind: str | None = None,
     ) -> bool:
         # Re-read under database locks.  This makes the lease check effective
         # across multiple Gunicorn/Uvicorn workers, not just within one Python
         # process.  A delayed provider response is never allowed to clear a
         # newer turn's processing lock or overwrite its assistant message.
         self.db.expire_all()
-        message = self.db.scalar(
-            select(CoachMessage)
-            .where(CoachMessage.id == assistant_message_id)
-            .with_for_update()
-        )
-        if message is None:
+        conversation_id = self.db.scalar(select(CoachMessage.conversation_id).where(CoachMessage.id == assistant_message_id))
+        if conversation_id is None:
             return False
         conversation = self.db.scalar(
             select(CoachConversation)
-            .where(CoachConversation.id == message.conversation_id)
+            .where(CoachConversation.id == conversation_id)
             .with_for_update()
         )
         if conversation is None:
+            return False
+        message = self.db.scalar(select(CoachMessage).where(CoachMessage.id == assistant_message_id).with_for_update())
+        if message is None:
+            self.db.rollback()
             return False
         if (
             message.status != "pending"
@@ -652,7 +793,7 @@ class CoachConversationService:
         if succeeded and response is not None:
             message.content = response.answer
             message.status = "completed"
-            message.response_kind = response.status
+            message.response_kind = response_kind or response.status
             message.trace_id = str(response.trace_id)
             message.evidence_refs_json = [item.model_dump(mode="json") for item in response.knowledge_references]
             message.response_metadata_json = response.model_dump(
@@ -681,7 +822,7 @@ class CoachConversationService:
         self.db.commit()
         return True
 
-    def _expire_stale_turn(self, *, conversation: CoachConversation, now: datetime) -> None:
+    def _expire_stale_turn(self, *, conversation: CoachConversation, now: datetime, error_code: str = "COACH_TURN_LEASE_EXPIRED") -> None:
         """Release an expired lease without silently leaving a pending reply."""
         stale_turn_id = conversation.processing_turn_id
         if stale_turn_id:
@@ -701,7 +842,7 @@ class CoachConversationService:
                 if assistant_message is not None and assistant_message.status == "pending":
                     assistant_message.status = "failed"
                     assistant_message.response_kind = "INTERRUPTED"
-                    assistant_message.response_metadata_json = {"error_code": "COACH_TURN_LEASE_EXPIRED"}
+                    assistant_message.response_metadata_json = {"error_code": error_code}
                     assistant_message.completed_at = now
                     assistant_message.progress_stage = CoachTurnStage.FAILED.value
                     assistant_message.progress_sequence = int(assistant_message.progress_sequence or 0) + 1
@@ -771,6 +912,7 @@ class CoachConversationService:
             updated_at=item.updated_at,
             last_message_at=item.last_message_at,
             message_count=message_count,
+            is_default=item.default_owner_id is not None,
         )
 
     @staticmethod
@@ -833,3 +975,10 @@ class CoachConversationService:
             content=message.content,
             response=CoachQueryResponse.model_validate(payload),
         )
+
+
+def refresh_conversation_summary(bind, conversation_id: int, through: int) -> None:
+    # Store no message objects in the background task. Reload stored rows
+    # under the existing lease, so deleted sessions stay deleted.
+    with Session(bind=bind) as db:
+        CoachConversationService(db)._refresh_context_summary(conversation_id=conversation_id, through=through)

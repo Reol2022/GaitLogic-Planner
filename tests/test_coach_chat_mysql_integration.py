@@ -9,7 +9,7 @@ from __future__ import annotations
 import os
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
-from threading import Event
+from threading import Barrier, Event
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -136,6 +136,33 @@ def _add_user(session: Session) -> int:
     session.add(row)
     session.commit()
     return int(row.id)
+
+
+def test_context_v3_upgrade_preserves_old_topics_and_serializes_default_creation(mysql_engine):
+    from scripts.upgrade_gilo_context_v3 import upgrade as upgrade_v3
+
+    with Session(mysql_engine) as session:
+        owner = _add_user(session)
+        old = CoachConversationService(session).create(user_id=owner, payload=CoachConversationCreate(title="Old topic"))
+    with mysql_engine.begin() as connection:
+        connection.exec_driver_sql("ALTER TABLE coach_conversations DROP CHECK ck_coach_conversations_default_owner")
+        connection.exec_driver_sql("ALTER TABLE coach_conversations DROP INDEX uq_coach_conversations_default_owner")
+        connection.exec_driver_sql("ALTER TABLE coach_conversations DROP COLUMN default_owner_id")
+        upgrade_v3(connection)
+        upgrade_v3(connection)
+    barrier = Barrier(4)
+
+    def open_primary(_):
+        with Session(mysql_engine) as session:
+            barrier.wait(timeout=8)
+            return CoachConversationService(session).get_or_create_default(user_id=owner).id
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        ids = list(pool.map(open_primary, range(4)))
+    assert len(set(ids)) == 1 and ids[0] != old.id
+    with Session(mysql_engine) as session:
+        service = CoachConversationService(session)
+        assert service.get(user_id=owner, conversation_id=old.id).title == "Old topic"
 
 
 def _service(session: Session, provider=_ImmediateCoach) -> CoachConversationService:

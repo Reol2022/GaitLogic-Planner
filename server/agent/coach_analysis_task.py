@@ -12,6 +12,22 @@ _DISTANCE = re.compile(r"^(?:请|帮我|告诉我|查一下|我想知道|我| )*
 _ADVICE = re.compile(r"(?:明天|下次|下一次|tomorrow).{0,12}(?:怎么|如何|该|建议|安排|how|should)", re.I)
 _PERSONAL_SCOPE = re.compile(r"我|今天|今日|昨天|昨日|本周|这周|上周|本月|上月|这个月|上个月|最近|过去|\bmy\b|today|yesterday|this week|last week|20\d{2}-", re.I)
 _LINKED_ACTIVITY_LIST = re.compile(r"列出|列一下|逐条|分别|list|enumerate", re.I)
+_THIRD_PERSON_SUBJECT = re.compile(
+    r"^(?:(?:请|帮我|分析|看看|假如|假设|如果|一下)[：:，,\s]*)*(?:我朋友|我的朋友|我队友|我的队友|另一位跑者|某位跑者|朋友的训练|my friend|my teammate)",
+    re.I,
+)
+
+
+def is_non_owner_training_subject(message: str) -> bool:
+    return bool(_THIRD_PERSON_SUBJECT.search(message.strip()))
+
+
+def is_history_control_message(message: str) -> bool:
+    """User-visible control requests are not regular reusable conversation."""
+    return message.lstrip().lower().startswith((
+        "回查对话", "搜索历史对话", "请回查对话", "请搜索历史对话",
+        "记住", "请记住", "忘掉", "请忘掉", "remember ", "forget ",
+    ))
 FOCUSED_ANALYSIS_KINDS = frozenset({
     "TODAY_WORKOUT_ANALYSIS", "ACTIVITY_ANALYSIS", "PERIOD_ANALYSIS", "RACE_REVIEW",
     "CLARIFY_ACTIVITY", "PLAN_REVIEW", "PLAN_COMPLIANCE", "TRAINING_ADVICE",

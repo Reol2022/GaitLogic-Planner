@@ -8,6 +8,7 @@ from sqlalchemy import (
     BINARY,
     JSON,
     Boolean,
+    BigInteger,
     CheckConstraint,
     Date,
     DateTime,
@@ -290,6 +291,8 @@ class CoachConversation(IdMixin, TimestampMixin, Base):
     __tablename__ = "coach_conversations"
     __table_args__ = (
         UniqueConstraint("public_id", name="uq_coach_conversations_public_id"),
+        UniqueConstraint("default_owner_id", name="uq_coach_conversations_default_owner"),
+        CheckConstraint("default_owner_id IS NULL OR default_owner_id = user_id", name="ck_coach_conversations_default_owner"),
         Index("ix_coach_conversations_user_updated", "user_id", "updated_at"),
         Index("ix_coach_conversations_user_status_updated", "user_id", "status", "updated_at"),
         CheckConstraint("status IN ('active', 'archived')", name="ck_coach_conversations_status"),
@@ -304,6 +307,7 @@ class CoachConversation(IdMixin, TimestampMixin, Base):
     user_id: Mapped[int] = mapped_column(
         ForeignKey("user_account.id", ondelete="CASCADE"), nullable=False, index=True
     )
+    default_owner_id: Mapped[int | None] = mapped_column(BigInteger)
     title: Mapped[str] = mapped_column(String(160), nullable=False, default="新对话", server_default="新对话")
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="active", server_default="active")
     last_message_at: Mapped[datetime | None] = mapped_column(DateTime)

@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, Query, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, Response, status
 from sqlalchemy.orm import Session
 
 from planner_core.database.models import UserAccount
@@ -14,6 +14,8 @@ from server.schemas.coach_conversation import (
     CoachConversationTurnStatusRead,
     CoachConversationUpdate,
     CoachMessagePage,
+    CoachMessageCursorPage,
+    CoachHistorySearch,
 )
 from server.observability.factory import get_configured_tracer
 from server.services.coach_agent_query_service import CoachAgentQueryService
@@ -77,6 +79,11 @@ def list_conversations(
     )
 
 
+@router.post("/conversations/default", response_model=CoachConversationRead)
+def default_conversation(db: Session = Depends(get_db), current_user: UserAccount = Depends(get_current_user)):
+    return _conversation_service(db).get_or_create_default(user_id=int(current_user.id))
+
+
 @router.get("/conversations/{conversation_id}", response_model=CoachConversationRead)
 def get_conversation(
     conversation_id: str,
@@ -99,6 +106,26 @@ def list_conversation_messages(
     )
 
 
+@router.get("/conversations/{conversation_id}/timeline", response_model=CoachMessageCursorPage)
+def timeline(conversation_id: str, before: int | None = Query(default=None, ge=1),
+             limit: int = Query(default=40, ge=1, le=100), db: Session = Depends(get_db),
+             current_user: UserAccount = Depends(get_current_user)):
+    return _conversation_service(db).cursor_messages(user_id=int(current_user.id), conversation_id=conversation_id,
+                                                       limit=limit, before=before)
+
+
+@router.post("/conversations/{conversation_id}/history-search", response_model=CoachMessageCursorPage)
+def history_search(conversation_id: str, payload: CoachHistorySearch, db: Session = Depends(get_db),
+                   current_user: UserAccount = Depends(get_current_user)):
+    return _conversation_service(db).search_history(user_id=int(current_user.id), conversation_id=conversation_id, payload=payload)
+
+
+@router.get("/conversations/{conversation_id}/messages/{message_id}/around", response_model=CoachMessageCursorPage)
+def around_message(conversation_id: str, message_id: str, db: Session = Depends(get_db),
+                   current_user: UserAccount = Depends(get_current_user)):
+    return _conversation_service(db).around_message(user_id=int(current_user.id), conversation_id=conversation_id, message_id=message_id)
+
+
 @router.post(
     "/conversations/{conversation_id}/messages",
     response_model=CoachConversationMessageResult,
@@ -106,11 +133,13 @@ def list_conversation_messages(
 def submit_conversation_message(
     conversation_id: str,
     payload: CoachConversationMessageCreate,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     current_user: UserAccount = Depends(get_current_user),
 ) -> CoachConversationMessageResult:
     return _conversation_service(db).send_message(
-        user_id=int(current_user.id), conversation_id=conversation_id, payload=payload
+        user_id=int(current_user.id), conversation_id=conversation_id, payload=payload,
+        schedule_summary=background_tasks.add_task,
     )
 
 
@@ -142,6 +171,12 @@ def update_conversation(
     return _conversation_service(db).update(
         user_id=int(current_user.id), conversation_id=conversation_id, payload=payload
     )
+
+
+@router.post("/conversations/{conversation_id}/turns/{client_turn_id}/cancel", response_model=CoachConversationTurnStatusRead)
+def cancel_turn(conversation_id: str, client_turn_id: str, db: Session = Depends(get_db),
+                current_user: UserAccount = Depends(get_current_user)):
+    return _conversation_service(db).cancel_turn(user_id=int(current_user.id), conversation_id=conversation_id, client_turn_id=client_turn_id)
 
 
 @router.delete("/conversations/{conversation_id}", response_model=MessageResponse)

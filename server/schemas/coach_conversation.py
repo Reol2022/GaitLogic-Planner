@@ -45,6 +45,7 @@ class CoachConversationRead(AgentContractModel):
     updated_at: datetime
     last_message_at: datetime | None = None
     message_count: int = Field(ge=0)
+    is_default: bool = False
 
 
 class CoachProgressItem(AgentContractModel):
@@ -93,6 +94,19 @@ class CoachMessagePage(AgentContractModel):
     page: int = Field(ge=1)
     page_size: int = Field(ge=1, le=100)
     total: int = Field(ge=0)
+
+
+class CoachMessageCursorPage(AgentContractModel):
+    items: list[CoachMessageRead]
+    next_before: int | None = Field(default=None, ge=1)
+
+
+class CoachHistorySearch(AgentContractModel):
+    keyword: str = Field(min_length=2, max_length=80)
+    since: datetime | None = None
+    until: datetime | None = None
+    before: int | None = Field(default=None, ge=1)
+    limit: int = Field(default=20, ge=1, le=50)
 
 
 class CoachContextRef(AgentContractModel):

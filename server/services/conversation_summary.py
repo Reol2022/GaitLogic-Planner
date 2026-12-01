@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from typing import Iterable
 
 from planner_core.database.models import CoachMessage
+from server.agent.coach_analysis_task import is_history_control_message, is_non_owner_training_subject
 from server.services.conversation_context_builder import ApproximateTokenEstimator
 
 
@@ -23,6 +24,7 @@ def _append_unique(items: list[str], value: str, *, limit: int) -> list[str]:
 class ConversationSummary:
     version: int = 0
     through_sequence: int = 0
+    from_sequence: int = 0
     current_goal: str | None = None
     user_constraints: list[str] = field(default_factory=list)
     user_decisions: list[str] = field(default_factory=list)
@@ -33,20 +35,32 @@ class ConversationSummary:
     def from_json(cls, value: dict | None) -> "ConversationSummary":
         if not isinstance(value, dict):
             return cls()
-        return cls(
-            version=max(0, int(value.get("version") or 0)),
-            through_sequence=max(0, int(value.get("through_sequence") or 0)),
-            current_goal=_clean(value.get("current_goal")) or None,
-            user_constraints=[_clean(item) for item in value.get("user_constraints", []) if _clean(item)],
-            user_decisions=[_clean(item) for item in value.get("user_decisions", []) if _clean(item)],
-            coach_proposals=[_clean(item) for item in value.get("coach_proposals", []) if _clean(item)],
-            unresolved_items=[_clean(item) for item in value.get("unresolved_items", []) if _clean(item)],
-        )
+        def safe_lines(key):
+            items = value.get(key)
+            return [_clean(item) for item in items if isinstance(item, str) and _clean(item)][-4:] if isinstance(items, list) else []
+        try:
+            through = max(0, int(value.get("through_sequence") or 0))
+            first = max(0, int(value.get("from_sequence") or 0))
+            if first > through:
+                return cls()
+            return cls(
+                version=max(0, int(value.get("version") or 0)),
+                through_sequence=through, from_sequence=first,
+                current_goal=_clean(value.get("current_goal")) or None if isinstance(value.get("current_goal"), str) else None,
+                user_constraints=safe_lines("user_constraints"),
+                user_decisions=safe_lines("user_decisions"),
+                coach_proposals=safe_lines("coach_proposals"),
+                unresolved_items=safe_lines("unresolved_items"),
+            )
+        except (ValueError, TypeError):
+            return cls()
 
     def to_json(self) -> dict:
         return {
             "version": self.version,
             "through_sequence": self.through_sequence,
+            "from_sequence": self.from_sequence,
+            "method": "deterministic-v3",
             "current_goal": self.current_goal,
             "user_constraints": self.user_constraints,
             "user_decisions": self.user_decisions,
@@ -63,7 +77,8 @@ class ConversationSummary:
         for item in self.user_constraints:
             lines.append(f"- User-stated preference or constraint: {item}")
         for item in self.user_decisions:
-            lines.append(f"- User-confirmed or rejected discussion point: {item}")
+            if item != self.current_goal and item not in self.user_constraints:
+                lines.append(f"- User-confirmed or rejected discussion point: {item}")
         for item in self.coach_proposals:
             lines.append(f"- Coach proposal only; not confirmed or executed: {item}")
         for item in self.unresolved_items:
@@ -91,12 +106,20 @@ class ConversationSummarizer:
         proposals = list(previous.coach_proposals)
         unresolved = list(previous.unresolved_items)
         through = previous.through_sequence
+        first = previous.from_sequence
         for message in sorted(messages, key=lambda item: item.sequence_no):
             text = _clean(message.content)
             if not text:
                 continue
             through = max(through, int(message.sequence_no))
+            if not first:
+                first = int(message.sequence_no)
+            if message.role == "user" and (is_non_owner_training_subject(text) or is_history_control_message(text)):
+                continue
             lowered = text.lower()
+            completed = getattr(message, "completed_at", None)
+            if completed:
+                text = f"[{completed:%Y-%m-%d %H:%M} UTC] {text}"
             if message.role == "user":
                 if any(marker in lowered for marker in self.GOAL_MARKERS) or any(
                     marker in lowered for marker in ("改成", "改为")
@@ -113,6 +136,7 @@ class ConversationSummarizer:
         result = ConversationSummary(
             version=previous.version + 1,
             through_sequence=through,
+            from_sequence=first,
             current_goal=goal,
             user_constraints=constraints,
             user_decisions=decisions,
@@ -128,14 +152,22 @@ class ConversationSummarizer:
             # A proposal must remain explicitly labelled as unconfirmed where
             # possible. It is safer to drop lower-priority open questions
             # before losing that distinction.
-            if len(value.unresolved_items) > 1:
+            if value.unresolved_items:
                 value = ConversationSummary(**{**value.__dict__, "unresolved_items": value.unresolved_items[1:]})
             elif len(value.user_constraints) > 1:
                 value = ConversationSummary(**{**value.__dict__, "user_constraints": value.user_constraints[1:]})
-            elif len(value.user_decisions) > 1:
-                value = ConversationSummary(**{**value.__dict__, "user_decisions": value.user_decisions[1:]})
-            elif value.coach_proposals:
+            elif len(value.coach_proposals) > 1:
                 value = ConversationSummary(**{**value.__dict__, "coach_proposals": value.coach_proposals[1:]})
+            elif len(value.user_decisions) > 1:
+                priorities = sorted(range(len(value.user_decisions)), key=lambda i: (
+                    "不同意" in value.user_decisions[i] or "拒绝" in value.user_decisions[i], i,
+                ))
+                drop = priorities[0]
+                value = ConversationSummary(**{**value.__dict__, "user_decisions": [
+                    text for i, text in enumerate(value.user_decisions) if i != drop
+                ]})
+            elif value.coach_proposals:
+                value = ConversationSummary(**{**value.__dict__, "coach_proposals": []})
             else:
                 return ConversationSummary(
                     **{**value.__dict__, "current_goal": _clean(value.current_goal, limit=max(60, budget * 2)) or None}

@@ -19,6 +19,8 @@ from server.agent.schemas import (
     MAX_CONVERSATION_CHARS,
     MAX_CONVERSATION_SUMMARY_CHARS,
     MAX_MESSAGE_LENGTH,
+    MAX_STORED_HISTORY_CHARS,
+    MAX_STORED_HISTORY_ITEMS,
 )
 
 
@@ -38,6 +40,17 @@ class CoachQueryRequest(AgentContractModel):
                 "conversation_context_too_large",
                 "conversation context is too large",
             )
+        return self
+
+
+class StoredCoachQueryRequest(CoachQueryRequest):
+    """Server-built from owner-checked storage; not accepted by /coach/query."""
+    conversation_context: list[AgentConversationMessage] = Field(default_factory=list, max_length=MAX_STORED_HISTORY_ITEMS)
+
+    @model_validator(mode="after")
+    def validate_conversation_size(self) -> "StoredCoachQueryRequest":
+        if sum(len(item.content) for item in self.conversation_context) > MAX_STORED_HISTORY_CHARS:
+            raise ValueError("stored conversation context is too large")
         return self
 
 

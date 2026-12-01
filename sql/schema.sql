@@ -1717,6 +1717,7 @@ CREATE TABLE IF NOT EXISTS `coach_conversations` (
   `id` BIGINT NOT NULL AUTO_INCREMENT,
   `public_id` VARCHAR(36) NOT NULL,
   `user_id` BIGINT NOT NULL,
+  `default_owner_id` BIGINT NULL,
   `title` VARCHAR(160) NOT NULL DEFAULT '新对话',
   `status` VARCHAR(16) NOT NULL DEFAULT 'active',
   `last_message_at` DATETIME NULL,
@@ -1734,9 +1735,11 @@ CREATE TABLE IF NOT EXISTS `coach_conversations` (
   `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_coach_conversations_public_id` (`public_id`),
+  UNIQUE KEY `uq_coach_conversations_default_owner` (`default_owner_id`),
   KEY `ix_coach_conversations_user_updated` (`user_id`, `updated_at`),
   KEY `ix_coach_conversations_user_status_updated` (`user_id`, `status`, `updated_at`),
   CONSTRAINT `ck_coach_conversations_status` CHECK (`status` IN ('active', 'archived')),
+  CONSTRAINT `ck_coach_conversations_default_owner` CHECK (`default_owner_id` IS NULL OR `default_owner_id` = `user_id`),
   CONSTRAINT `ck_coach_conversations_context_summary_status` CHECK (`context_summary_status` IN ('IDLE', 'GENERATING', 'FAILED')),
   CONSTRAINT `fk_coach_conversations_user` FOREIGN KEY (`user_id`) REFERENCES `user_account` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

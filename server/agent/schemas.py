@@ -16,6 +16,8 @@ MAX_MESSAGE_LENGTH = 4000
 MAX_CONVERSATION_ITEMS = 50
 MAX_CONVERSATION_ITEM_LENGTH = 2000
 MAX_CONVERSATION_CHARS = 12000
+MAX_STORED_HISTORY_ITEMS = 512
+MAX_STORED_HISTORY_CHARS = 280000
 MAX_CONVERSATION_SUMMARY_CHARS = 4800
 MAX_CONTEXT_ITEMS = 50
 MAX_CONTEXT_JSON_CHARS = 50000
@@ -30,6 +32,7 @@ class AgentContractModel(BaseModel):
 class AgentConversationMessage(AgentContractModel):
     role: Literal["user", "assistant"]
     content: str = Field(min_length=1, max_length=MAX_CONVERSATION_ITEM_LENGTH)
+    occurred_at: datetime | None = None
 
 
 class AgentRequest(AgentContractModel):
@@ -40,15 +43,17 @@ class AgentRequest(AgentContractModel):
     intent: AgentIntent
     conversation_context: list[AgentConversationMessage] = Field(
         default_factory=list,
-        max_length=MAX_CONVERSATION_ITEMS,
+        max_length=MAX_STORED_HISTORY_ITEMS,
     )
     conversation_summary: str | None = Field(default=None, max_length=MAX_CONVERSATION_SUMMARY_CHARS)
+    stored_history: bool = False
     request_id: UUID = Field(default_factory=uuid4)
 
     @model_validator(mode="after")
     def validate_conversation_size(self) -> "AgentRequest":
         total = sum(len(item.content) for item in self.conversation_context)
-        if total > MAX_CONVERSATION_CHARS:
+        cap = MAX_STORED_HISTORY_CHARS if self.stored_history else MAX_CONVERSATION_CHARS
+        if total > cap or (not self.stored_history and len(self.conversation_context) > MAX_CONVERSATION_ITEMS):
             raise ValueError("conversation context is too large")
         return self
 
@@ -61,6 +66,7 @@ class AgentRequest(AgentContractModel):
         intent: AgentIntent,
         conversation_context: list[AgentConversationMessage] | None = None,
         conversation_summary: str | None = None,
+        stored_history: bool = False,
     ) -> "AgentRequest":
         return cls(
             user_id=user_id,
@@ -68,6 +74,7 @@ class AgentRequest(AgentContractModel):
             intent=intent,
             conversation_context=conversation_context or [],
             conversation_summary=conversation_summary,
+            stored_history=stored_history,
             request_id=uuid4(),
         )
 
@@ -141,7 +148,7 @@ class AgentContext(AgentContractModel):
     timezone: str = Field(min_length=1, max_length=64)
     conversation_context: list[AgentConversationMessage] = Field(
         default_factory=list,
-        max_length=MAX_CONVERSATION_ITEMS,
+        max_length=MAX_STORED_HISTORY_ITEMS,
     )
     conversation_summary: str | None = Field(default=None, max_length=MAX_CONVERSATION_SUMMARY_CHARS)
     runner_state: dict[str, JsonValue] | None = None
@@ -282,7 +289,7 @@ class AgentLimits(AgentContractModel):
     max_context_chars: int = Field(
         default=MAX_CONTEXT_JSON_CHARS,
         ge=5000,
-        le=MAX_CONTEXT_JSON_CHARS,
+        le=384000,
     )
     max_recent_training_items: int = Field(default=20, ge=1, le=50)
     max_history_items: int = Field(default=7, ge=1, le=14)
