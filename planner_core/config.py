@@ -384,6 +384,9 @@ class Settings(BaseSettings):
     coach_context_hard_tokens: int = Field(default=64000, ge=8000, le=384000, validation_alias="COACH_CONTEXT_HARD_TOKENS")
     coach_model_unverified_window: int = Field(default=32000, ge=8000, le=1000000, validation_alias="COACH_MODEL_UNVERIFIED_WINDOW")
     coach_context_tool_tokens: int = Field(default=4096, ge=512, le=32000, validation_alias="COACH_CONTEXT_TOOL_TOKENS")
+    coach_history_tiers: list[int] = Field(default_factory=lambda: [32768, 65536, 131072, 262144], validation_alias="COACH_HISTORY_TIERS")
+    coach_history_compaction_fraction: float = Field(default=0.8, ge=0.5, le=1, validation_alias="COACH_HISTORY_COMPACTION_FRACTION")
+    coach_native_streaming_enabled: bool = Field(default=True, validation_alias="COACH_NATIVE_STREAMING_ENABLED")
     coach_provider_dialect: Literal["legacy_deepseek_compatible", "openai_generic"] = Field(
         default="legacy_deepseek_compatible", validation_alias="COACH_PROVIDER_DIALECT",
     )

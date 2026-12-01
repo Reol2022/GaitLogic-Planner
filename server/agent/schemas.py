@@ -47,6 +47,7 @@ class AgentRequest(AgentContractModel):
     )
     conversation_summary: str | None = Field(default=None, max_length=MAX_CONVERSATION_SUMMARY_CHARS)
     stored_history: bool = False
+    historical_recall: str | None = Field(default=None, max_length=1600)
     request_id: UUID = Field(default_factory=uuid4)
 
     @model_validator(mode="after")
@@ -67,6 +68,7 @@ class AgentRequest(AgentContractModel):
         conversation_context: list[AgentConversationMessage] | None = None,
         conversation_summary: str | None = None,
         stored_history: bool = False,
+        historical_recall: str | None = None,
     ) -> "AgentRequest":
         return cls(
             user_id=user_id,
@@ -75,6 +77,7 @@ class AgentRequest(AgentContractModel):
             conversation_context=conversation_context or [],
             conversation_summary=conversation_summary,
             stored_history=stored_history,
+            historical_recall=historical_recall,
             request_id=uuid4(),
         )
 
@@ -134,6 +137,8 @@ class AgentContextSeed(AgentContractModel):
 
 
 class AgentContext(AgentContractModel):
+    stored_history: bool = False
+    historical_recall: str | None = Field(default=None, max_length=1600)
     runner_memory: list[dict[str, JsonValue]] = Field(default_factory=list, max_length=4)
     workout_detail: dict[str, JsonValue] | None = None
     analysis_task: str | None = None
@@ -172,7 +177,12 @@ class AgentContext(AgentContractModel):
 
     @model_validator(mode="after")
     def validate_context_size(self) -> "AgentContext":
-        raw = json.dumps(self.model_dump(mode="json"), ensure_ascii=False, sort_keys=True)
+        values = self.model_dump(mode="json")
+        if self.stored_history:
+            values.pop("conversation_context")
+            if sum(len(item.content) for item in self.conversation_context) > MAX_STORED_HISTORY_CHARS:
+                raise ValueError("stored conversation context is too large")
+        raw = json.dumps(values, ensure_ascii=False, sort_keys=True)
         if len(raw) > MAX_CONTEXT_JSON_CHARS:
             raise ValueError("agent context is too large")
         if self.current_time.tzinfo is None or self.current_time.utcoffset() is None:
