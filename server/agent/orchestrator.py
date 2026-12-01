@@ -70,6 +70,7 @@ _ERROR_MESSAGES = {
     AgentErrorCode.AGENT_PROVIDER_UNCONFIGURED: "模型解释服务尚未完成配置。",
     AgentErrorCode.AGENT_PROVIDER_UNAVAILABLE: "模型解释服务暂时不可用。",
     AgentErrorCode.AGENT_PROVIDER_RATE_LIMITED: "模型解释请求过于频繁，请稍后再试。",
+    AgentErrorCode.AGENT_CONTEXT_BUDGET_EXCEEDED: "本轮上下文超过模型预算，已停止模型请求。",
     AgentErrorCode.AGENT_MEMORY_CONTEXT_CHANGED: "生成期间长期记忆已变更，本次仅保留可独立核验的训练事实。",
     AgentErrorCode.AGENT_VALIDATION_FAILED: "模型回答未通过安全校验。",
     AgentErrorCode.AGENT_CALL_LIMIT_EXCEEDED: "本次教练请求已达到调用次数上限。",
@@ -495,6 +496,7 @@ class GaitLogicCoachAgent:
                         }
                     )
                 metadata.update(getattr(self.gateway, "last_response_metadata", {}))
+                metadata.update(getattr(self.gateway, "last_budget", {}))
                 span.add_metadata(**metadata)
                 span.mark_error(AgentErrorCode.AGENT_MODEL_FAILED.value)
                 raise
@@ -510,6 +512,12 @@ class GaitLogicCoachAgent:
                     }
                 )
             metadata.update(getattr(self.gateway, "last_response_metadata", {}))
+            metadata.update(getattr(self.gateway, "last_budget", {}))
+            usage = getattr(self.gateway, "last_usage", None)
+            if usage is not None:
+                metadata.update({key: getattr(usage, key) for key in (
+                    "prompt_tokens", "completion_tokens", "cache_hit_tokens", "cache_miss_tokens", "reasoning_tokens"
+                ) if getattr(usage, key, None) is not None})
             span.add_metadata(**metadata)
             return output
 

@@ -10,6 +10,10 @@ from planner_core.config import Settings
 
 
 class ModelTaskType(str, Enum):
+    COACH_INTENT = "COACH_INTENT"
+    COACH_SUMMARY = "COACH_SUMMARY"
+    COACH_MEMORY_EXTRACTION = "COACH_MEMORY_EXTRACTION"
+    COACH_DEEP_ANALYSIS = "COACH_DEEP_ANALYSIS"
     COACH_CHAT_FAST = "COACH_CHAT_FAST"
     COACH_FACT_QUERY = "COACH_FACT_QUERY"
     COACH_ANALYSIS = "COACH_ANALYSIS"
@@ -42,6 +46,16 @@ def task_model_profile(settings: Settings, task_type: ModelTaskType) -> TaskMode
         "max_retries": settings.provider_task_max_retries,
         "retry_token_multiplier": settings.provider_task_retry_token_multiplier,
     }
+    optional_roles = {
+        ModelTaskType.COACH_INTENT: settings.coach_intent_model,
+        ModelTaskType.COACH_SUMMARY: settings.coach_summary_model,
+        ModelTaskType.COACH_MEMORY_EXTRACTION: settings.coach_memory_extraction_model,
+        ModelTaskType.COACH_DEEP_ANALYSIS: settings.coach_deep_analysis_model,
+    }
+    if task_type in optional_roles:
+        from dataclasses import replace
+        base = task_model_profile(settings, ModelTaskType.COACH_ANALYSIS if task_type == ModelTaskType.COACH_DEEP_ANALYSIS else ModelTaskType.COACH_CHAT_FAST)
+        return replace(base, task_type=task_type, model=optional_roles[task_type] or base.model)
     if task_type == ModelTaskType.COACH_CHAT_FAST:
         return TaskModelProfile(
             profile_name="chat_fast",

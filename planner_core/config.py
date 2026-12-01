@@ -380,10 +380,24 @@ class Settings(BaseSettings):
         le=40,
         validation_alias="COACH_CONVERSATION_HISTORY_MESSAGES",
     )
+    coach_context_soft_tokens: int = Field(default=32000, ge=4000, le=256000, validation_alias="COACH_CONTEXT_SOFT_TOKENS")
+    coach_context_hard_tokens: int = Field(default=64000, ge=8000, le=384000, validation_alias="COACH_CONTEXT_HARD_TOKENS")
+    coach_model_unverified_window: int = Field(default=32000, ge=8000, le=1000000, validation_alias="COACH_MODEL_UNVERIFIED_WINDOW")
+    coach_context_tool_tokens: int = Field(default=4096, ge=512, le=32000, validation_alias="COACH_CONTEXT_TOOL_TOKENS")
+    coach_provider_dialect: Literal["legacy_deepseek_compatible", "openai_generic"] = Field(
+        default="legacy_deepseek_compatible", validation_alias="COACH_PROVIDER_DIALECT",
+    )
+    coach_model_window_overrides: dict[str, int] = Field(default_factory=dict, validation_alias="COACH_MODEL_WINDOW_OVERRIDES")
+    coach_model_disabled_tools: list[str] = Field(default_factory=list, validation_alias="COACH_MODEL_DISABLED_TOOLS")
+    coach_model_text_json_only: list[str] = Field(default_factory=list, validation_alias="COACH_MODEL_TEXT_JSON_ONLY")
+    coach_summary_model: str = Field(default="", max_length=150, validation_alias="COACH_SUMMARY_MODEL")
+    coach_intent_model: str = Field(default="", max_length=150, validation_alias="COACH_INTENT_MODEL")
+    coach_memory_extraction_model: str = Field(default="", max_length=150, validation_alias="COACH_MEMORY_EXTRACTION_MODEL")
+    coach_deep_analysis_model: str = Field(default="", max_length=150, validation_alias="COACH_DEEP_ANALYSIS_MODEL")
     coach_conversation_history_token_budget: int = Field(
         default=4000,
         ge=256,
-        le=8000,
+        le=220000,
         validation_alias="COACH_CONVERSATION_HISTORY_TOKEN_BUDGET",
     )
     coach_conversation_summary_token_budget: int = Field(

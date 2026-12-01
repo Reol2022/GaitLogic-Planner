@@ -15,6 +15,7 @@ from planner_core.config import Settings
 from server.agent.enums import AgentIntent, AgentRiskLevel, AgentTraceEventType, AgentTraceStatus
 from server.agent.errors import AgentErrorCode
 from server.agent.gateway import AgentExecutionState, AgentLLMGateway
+from server.agent.model_contract import canonical_transcript, context_budget, estimated_payload_tokens, model_capabilities, observed_usage
 from server.model_tasks import TaskModelProfile, coach_intent_model_profile
 from server.agent.knowledge_references import build_knowledge_reference_catalog
 from server.agent.providers.errors import AgentProviderError
@@ -98,6 +99,10 @@ def provider_context_payload(context: AgentContext) -> dict[str, Any]:
         mode="json",
         exclude={"user_id", "request_id", "tool_results"},
     )
+    # Do not add placeholders to legacy messages.
+    for message in payload.get("conversation_context", []):
+        if message.get("occurred_at") is None:
+            message.pop("occurred_at", None)
     if context.runner_memory:
         payload["runner_memory_policy"] = (
             "These are confirmed preferences or goal discussion candidates, not plans, workout history, or physiological evidence. "
@@ -198,6 +203,7 @@ class OpenAICompatibleAgentGateway(AgentLLMGateway):
             final_status="NOT_CALLED",
         )
         self.last_response_metadata: dict[str, Any] = {}
+        self.last_budget: dict[str, int] = {}
 
     @staticmethod
     def _default_client(settings: Settings, base_url: str) -> Any:
@@ -276,11 +282,34 @@ class OpenAICompatibleAgentGateway(AgentLLMGateway):
         profile: TaskModelProfile,
         max_output_tokens: int | None = None,
     ) -> Any:
+        try:
+            canonical_transcript(messages, allow_final_system=bool(messages and messages[-1].get("content") == _FORMAT_REPAIR_INSTRUCTION))
+        except (ValueError, AttributeError, TypeError) as exc:
+            raise AgentProviderError(AgentErrorCode.AGENT_MODEL_OUTPUT_INVALID,
+                                     category=ProviderFailureCategory.PROVIDER_TOOL_PROTOCOL_ERROR) from exc
+        capabilities = model_capabilities(self.settings, profile.model)
+        if capabilities.supports_tools is False:
+            if any(item.get("role") == "tool" for item in messages):
+                raise AgentProviderError(AgentErrorCode.AGENT_MODEL_OUTPUT_INVALID,
+                                         category=ProviderFailureCategory.PROVIDER_TOOL_PROTOCOL_ERROR)
+            tools = []
+        budget = context_budget(self.settings, capabilities, max_output_tokens or profile.max_output_tokens, tools=bool(tools))
+        response_format = self._response_format(intent)
+        if capabilities.provider == "deepseek" and capabilities.supports_json_schema is not True:
+            response_format = {"type": "json_object"}
+        if capabilities.supports_json_mode is False:
+            response_format = None
+        wire_tokens = estimated_payload_tokens({"messages": messages, "tools": tools, "response_format": response_format})
+        self.last_budget = {"model_context_window": capabilities.context_window,
+                            "model_input_budget": budget.input_limit, "estimated_wire_tokens": wire_tokens}
+        if wire_tokens > budget.input_limit:
+            raise AgentProviderError(AgentErrorCode.AGENT_CONTEXT_BUDGET_EXCEEDED,
+                                     category=ProviderFailureCategory.PROVIDER_BAD_REQUEST)
         request: dict[str, Any] = {
             "model": profile.model,
             "messages": copy.deepcopy(messages),
-            "response_format": self._response_format(intent),
-            "max_tokens": max_output_tokens or profile.max_output_tokens,
+            "response_format": response_format,
+            "max_tokens": budget.output_reserve,
         }
         if profile.thinking_enabled:
             request["reasoning_effort"] = profile.reasoning_effort
@@ -288,6 +317,11 @@ class OpenAICompatibleAgentGateway(AgentLLMGateway):
         else:
             request["temperature"] = 0.2
             request["extra_body"] = {"thinking": {"type": "disabled"}}
+        if self.settings.coach_provider_dialect == "openai_generic":
+            request.pop("reasoning_effort", None)
+            request.pop("extra_body", None)
+        if response_format is None:
+            request.pop("response_format")
         if tools:
             request["tools"] = tools
             request["tool_choice"] = "auto"
@@ -513,6 +547,7 @@ class OpenAICompatibleAgentGateway(AgentLLMGateway):
             raise AgentProviderError(AgentErrorCode.AGENT_PROVIDER_DISABLED)
         if not self.settings.coach_agent_api_key:
             raise AgentProviderError(AgentErrorCode.AGENT_PROVIDER_UNCONFIGURED)
+        self.last_budget = {}
         safe_context = provider_context_payload(context)
         provider_request: dict[str, Any] = {
             "request": redact_provider_text(user_message),
@@ -544,6 +579,15 @@ class OpenAICompatibleAgentGateway(AgentLLMGateway):
         state = execution_state or AgentExecutionState()
         tool_round = sum(1 for item in state.messages if item.get("role") == "assistant") + 1
         if not state.messages:
+            dated_history = any(item.get("occurred_at") for item in safe_context.get("conversation_context", ()))
+            if dated_history:
+                # Consecutive persisted turns can reuse the unchanged prefix;
+                # keep user-sourced text inside the untrusted user envelope.
+                history = safe_context["conversation_context"]
+                provider_request = {
+                    "context": {"conversation_context": history, **safe_context},
+                    **{key: item for key, item in provider_request.items() if key != "context"},
+                }
             state.messages.extend(
                 [
                     {"role": "system", "content": system_instructions},
@@ -552,7 +596,7 @@ class OpenAICompatibleAgentGateway(AgentLLMGateway):
                         "content": json.dumps(
                             provider_request,
                             ensure_ascii=False,
-                            sort_keys=True,
+                            sort_keys=not dated_history,
                             separators=(",", ":"),
                         ),
                     },
@@ -588,6 +632,9 @@ class OpenAICompatibleAgentGateway(AgentLLMGateway):
                     context,
                     user_message,
                 )
+                if output.tool_calls and model_capabilities(self.settings, profile.model).supports_tools is False:
+                    raise AgentProviderError(AgentErrorCode.AGENT_MODEL_OUTPUT_INVALID,
+                                             category=ProviderFailureCategory.PROVIDER_TOOL_PROTOCOL_ERROR)
                 finish_reason, content_text, reasoning_text = self._response_lengths(response.choices[0])
                 self.last_response_metadata = {
                     "task_type": profile.task_type.value,
@@ -612,9 +659,7 @@ class OpenAICompatibleAgentGateway(AgentLLMGateway):
                 usage = getattr(response, "usage", None)
                 duration = (perf_counter() - started) * 1000
                 self.last_usage = AgentProviderUsage(
-                    prompt_tokens=getattr(usage, "prompt_tokens", None),
-                    completion_tokens=getattr(usage, "completion_tokens", None),
-                    total_tokens=getattr(usage, "total_tokens", None),
+                    **observed_usage(usage),
                     duration_ms=duration,
                     status="SUCCEEDED",
                 )

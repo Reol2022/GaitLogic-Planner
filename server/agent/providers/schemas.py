@@ -116,3 +116,6 @@ class AgentProviderUsage:
     duration_ms: float | None = None
     status: str = "NOT_CALLED"
     safe_error_code: str | None = None
+    cache_hit_tokens: int | None = None
+    cache_miss_tokens: int | None = None
+    reasoning_tokens: int | None = None
