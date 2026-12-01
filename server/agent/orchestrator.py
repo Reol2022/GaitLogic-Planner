@@ -70,6 +70,7 @@ _ERROR_MESSAGES = {
     AgentErrorCode.AGENT_PROVIDER_UNCONFIGURED: "模型解释服务尚未完成配置。",
     AgentErrorCode.AGENT_PROVIDER_UNAVAILABLE: "模型解释服务暂时不可用。",
     AgentErrorCode.AGENT_PROVIDER_RATE_LIMITED: "模型解释请求过于频繁，请稍后再试。",
+    AgentErrorCode.AGENT_MEMORY_CONTEXT_CHANGED: "生成期间长期记忆已变更，本次仅保留可独立核验的训练事实。",
     AgentErrorCode.AGENT_VALIDATION_FAILED: "模型回答未通过安全校验。",
     AgentErrorCode.AGENT_CALL_LIMIT_EXCEEDED: "本次教练请求已达到调用次数上限。",
     AgentErrorCode.AGENT_INTERNAL_ERROR: "教练服务未能安全完成本次请求。",
@@ -627,9 +628,9 @@ class GaitLogicCoachAgent:
                 errors=[AgentErrorCode.AGENT_MODEL_FAILED],
             )
 
-        recheck = getattr(self.context_builder, "recheck_memory", None)
-        if recheck is not None:
-            context = recheck(context)
+        context, invalidated = self._recheck_response_memory(context)
+        if invalidated:
+            return self._memory_changed_response(request, trace, context)
         output = clean_memory_output(output, context)
         result = self._validate_output(output, context=context, final=True)
         if not result.valid:
@@ -647,6 +648,27 @@ class GaitLogicCoachAgent:
             status=AgentRunStatus.SUCCEEDED,
             context=context,
             output=output,
+        )
+
+    def _recheck_response_memory(self, context: AgentContext) -> tuple[AgentContext, bool]:
+        recheck = getattr(self.context_builder, "recheck_memory", None)
+        if recheck is None or not context.runner_memory:
+            return context, False
+        original = context.runner_memory
+        current = recheck(context)
+        if current.runner_memory == original:
+            return current, False
+        # A model can paraphrase a revoked value without the required marker.
+        # Drop the whole turn, including tool arguments, instead of redacting prose.
+        return current.model_copy(update={"runner_memory": []}), True
+
+    def _memory_changed_response(
+        self, request: AgentRequest, trace: AgentTrace, context: AgentContext,
+    ) -> AgentResponse:
+        return self._finish(
+            request=request, trace=trace, context=context,
+            status=AgentRunStatus.VALIDATION_FAILED,
+            errors=[AgentErrorCode.AGENT_MEMORY_CONTEXT_CHANGED],
         )
 
     def _validate_request(self, request: AgentRequest) -> AgentValidationResult:
@@ -887,10 +909,10 @@ class GaitLogicCoachAgent:
                 )
 
             self._report_progress("VALIDATING")
+            context, invalidated = self._recheck_response_memory(context)
+            if invalidated:
+                return self._memory_changed_response(request, trace, context)
             if not output.tool_calls:
-                recheck = getattr(self.context_builder, "recheck_memory", None)
-                if recheck is not None:
-                    context = recheck(context)
                 output = clean_memory_output(output, context)
             validation = self._validate_output(
                 output, context=context, final=not output.tool_calls

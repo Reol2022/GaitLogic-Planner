@@ -3,11 +3,14 @@
 import os
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
+from multiprocessing import get_context
+from pathlib import Path
+import subprocess
 from threading import Barrier
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import create_engine, delete, inspect, select
+from sqlalchemy import create_engine, delete, inspect, select, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 
@@ -138,3 +141,96 @@ def test_mysql_concurrent_confirmation_and_privacy_control(mysql, action):
         assert not context_memory(db, owner, DAY, ("ANSWER_DETAIL",))
         if action == "erase":
             assert db.get(RunnerMemory, pending) is None
+
+
+def _memory_worker(raw_url, owner, pending, operation, barrier, results):
+    engine = create_engine(raw_url)
+    try:
+        with Session(engine) as db:
+            barrier.wait(timeout=15)
+            if operation == "confirm":
+                try:
+                    decide(db, owner, pending, True, DAY)
+                except LookupError:
+                    db.rollback()  # The erasing process won the lock.
+            else:
+                erase(db, owner)
+        results.put((os.getpid(), operation))
+    finally:
+        engine.dispose()
+
+
+def test_mysql_independent_workers_confirm_and_erase(mysql):
+    engine, owner, _ = mysql
+    with Session(engine) as db:
+        pending = propose(db, owner, MemoryInput(kind="ANSWER_DETAIL", value="BRIEF"), DAY,
+                          source="user_structured").id
+    ctx = get_context("spawn")
+    barrier, results = ctx.Barrier(2), ctx.Queue()
+    workers = [
+        ctx.Process(target=_memory_worker, args=(engine.url, owner, pending, operation, barrier, results))
+        for operation in ("confirm", "erase")
+    ]
+    try:
+        for worker in workers:
+            worker.start()
+        observed = [results.get(timeout=25) for _ in workers]
+        assert len({os.getpid(), *(pid for pid, _ in observed)}) == 3
+        assert {operation for _, operation in observed} == {"confirm", "erase"}
+        for worker in workers:
+            worker.join(timeout=10)
+            assert worker.exitcode == 0
+    finally:
+        for worker in workers:
+            if worker.is_alive():
+                worker.terminate()
+                worker.join(timeout=5)
+        results.close()
+    engine.dispose()
+    with Session(engine) as db:
+        assert db.get(RunnerMemory, pending) is None
+        assert not context_memory(db, owner, DAY, ("ANSWER_DETAIL",))
+
+
+def test_mysql_synthetic_backup_restore(mysql):
+    engine, owner, other = mysql
+    binary_dir = os.getenv("GAITLOGIC_RUNNER_MEMORY_TEST_MYSQL_BIN")
+    if not binary_dir:
+        pytest.skip("explicit disposable MySQL client directory is absent")
+    assert engine.url.port == 33307 and engine.url.database == "gaitlogic_test_memory_v211"
+    assert engine.url.username == "root" and engine.url.password in {None, ""}
+    with Session(engine) as db:
+        pending = propose(db, owner, MemoryInput(kind="REST_DAY", value="FRI"), DAY,
+                          source="user_structured").id
+        decide(db, owner, pending, True, DAY)
+        expected = context_memory(db, owner, DAY, ("REST_DAY",))
+        assert expected
+        set_enabled(db, other, False)
+    bin_path = Path(binary_dir)
+    recorded = subprocess.run(
+        [str(bin_path / "mysqldump.exe"), "--no-defaults", "--host=127.0.0.1", "--port=33307",
+         "--protocol=tcp", "--user=root", "--single-transaction", "--no-tablespaces",
+         engine.url.database, "user_account", "runner_memory_preference", "runner_memory"],
+        check=True, capture_output=True, timeout=30,
+    )
+    assert recorded.stdout
+    restore_name = "gaitlogic_test_memory_restore_" + uuid4().hex[:12]
+    with engine.begin() as connection:
+        connection.execute(text(f"CREATE DATABASE `{restore_name}`"))
+    restored = create_engine(engine.url.set(database=restore_name))
+    try:
+        subprocess.run(
+            [str(bin_path / "mysql.exe"), "--no-defaults", "--host=127.0.0.1", "--port=33307",
+             "--protocol=tcp", "--user=root", restore_name],
+            input=recorded.stdout, check=True, capture_output=True, timeout=30,
+        )
+        with restored.begin() as connection:
+            upgrade(connection)
+        with Session(restored) as db:
+            assert context_memory(db, owner, DAY, ("REST_DAY",)) == expected
+            assert not context_memory(db, other, DAY, ("REST_DAY",))
+        assert inspect(restored).get_foreign_keys("runner_memory")
+    finally:
+        restored.dispose()
+        with engine.begin() as connection:
+            connection.execute(text(f"DROP DATABASE `{restore_name}`"))

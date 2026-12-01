@@ -1,5 +1,7 @@
 # Gilo v2 开发验收
 
+最新四组真实模型对照与集成状态见 [Gilo v2.1.2 质量门禁](GILO_V212_QUALITY_GATE.md)。
+
 2026-11-27 · 本地基线 `master 96f32d4`；独立功能分支 `feat/gilo-v2.0-professional-analysis`。没有复用或合并 COROS、Mobile UI 的未上线改动。
 
 ## 结果概览

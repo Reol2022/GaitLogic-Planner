@@ -139,14 +139,20 @@ def test_main_agent_path_drops_memory_deleted_during_generation():
     builder = AgentTrainingContextBuilder(
         registry=registry, clock=lambda: NOW, limits=limits, runner_memory_reader=lambda *_: next(reads),
     )
-    output = AgentModelOutput(intent=intent, answer="现有记录可供分析。\n[memory:ANSWER_DETAIL]按之前偏好，用简短版。")
+    output = AgentModelOutput(
+        intent=intent, answer="你一向只想看三行，所以我没有展开。\n[memory:ANSWER_DETAIL]按之前偏好，用简短版。",
+        summary="按你过去的三行限制撰写。",
+    )
     gateway = MockAgentLLMGateway(output)
     request = AgentRequest(user_id=91, message=message, intent=intent,
                            conversation_summary="- User-stated preference or constraint: detailed answers\n- Unresolved discussion item: split analysis",
                            conversation_context=[{"role": "user", "content": "记住以后回答简短一点"}])
     agent = GaitLogicCoachAgent(gateway=gateway, registry=registry, context_builder=builder)
     reply = agent.run(request)
-    assert reply.answer == "现有记录可供分析。"
+    assert reply.answer is None
+    assert reply.summary is None
+    assert [item.code for item in reply.limitations] == ["AGENT_MEMORY_CONTEXT_CHANGED"]
+    assert not agent.last_context.runner_memory
     assert gateway.call_count == 1
     assert "detailed answers" not in (agent.last_context.conversation_summary or "")
     assert "split analysis" in agent.last_context.conversation_summary
