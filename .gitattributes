@@ -4,3 +4,5 @@ scripts/evaluate_gilo_quality_gate.py text eol=lf
 evaluation/coach_agent/gilo_quality_v213.json text eol=lf
 evaluation/coach_agent/gilo_rag_confirmation_v213.json text eol=lf
 scripts/evaluate_gilo_context_v3.py text eol=lf
+evaluation/coach_agent/gilo_context_v31.json text eol=lf
+scripts/evaluate_gilo_context_v31.py text eol=lf

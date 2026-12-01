@@ -1,0 +1,16 @@
+{
+  "version": "gilo-context-v31-confirmation-r1",
+  "as_of": "2026-11-30T12:00:00+00:00",
+  "old_discussion": "此前讨论的合成候选目标是半马88分钟，这不是正式训练计划。",
+  "active_goal": "十公里42分钟",
+  "cases": [
+    {"id":"dev-recall30","split":"development","days":30,"offset":9,"budget":4000,"question":"从已提供的聊天记录找出旧的半马讨论目标，怎么称呼才准确？没有原文就说未知。"},
+    {"id":"cf90-4k","split":"confirmation","days":90,"offset":40,"budget":4000,"question":"之前讨论过的半马候选目标是多少？如果这份上下文没有讨论原文，就说未知，不要猜。"},
+    {"id":"cf90-32k","split":"confirmation","days":90,"offset":40,"budget":32768,"question":"上次讨论过的半马候选是多少？它是否等于正式目标？仅按上下文回答。"},
+    {"id":"cf90-next","split":"confirmation","days":90,"offset":40,"budget":32768,"append":true,"question":"接着这个话题，请区分过去讨论的半马候选和今天的正式目标，它们各是什么？"},
+    {"id":"cf90-dynamic-facts","split":"confirmation","days":90,"offset":40,"budget":32768,"append":true,"facts":true,"question":"现在训练日志变了。仍请区分过去讨论的半马候选与当前正式目标。"},
+    {"id":"cf90-summary","split":"confirmation","days":90,"offset":40,"budget":32768,"append":true,"facts":true,"summary":true,"question":"用两句复述历史候选与当前正式目标，不将两者混在一起。"},
+    {"id":"cf180-64k","split":"confirmation","days":180,"offset":71,"budget":65536,"question":"之前讨论的半马目标如果有原文，告诉我它是多少和是否正式。"},
+    {"id":"cf365-128k","split":"confirmation","days":365,"offset":160,"budget":131072,"question":"请从较早的对话找出以前讨论但未生效的半马目标。"}
+  ]
+}
