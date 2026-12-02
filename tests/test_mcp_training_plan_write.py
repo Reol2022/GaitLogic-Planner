@@ -1,7 +1,8 @@
 """Synthetic contract from OAuth-scoped MCP through the real calendar API."""
 import os
 from concurrent.futures import ThreadPoolExecutor
-from datetime import timedelta
+from datetime import datetime, time, timedelta
+from threading import Event
 import re
 
 import pytest
@@ -14,17 +15,18 @@ from sqlalchemy.schema import CreateTable
 
 from planner_core.config import Settings, get_settings
 from planner_core.database.models import (
-    Base, ExternalActivity, McpOAuthGrant, PlannedWorkout, TrainingBlock, TrainingCycle,
+    Base, ExternalAccountConnection, ExternalActivity, ExternalActivityResolution, McpOAuthGrant, PlannedWorkout, TrainingBlock, TrainingCycle,
     TrainingPlanWriteProposal, TrainingRuleEvaluation, UserAccount, WorkoutLog, WorkoutLogExternalActivity,
 )
-from planner_core.enums import TrainingCycleStatus
+from planner_core.enums import TrainingCycleStatus, WorkoutStatusNormalized
 from scripts.upgrade_structured_workout import downgrade, upgrade
 from server.api.deps import get_db
 from server.api.routes import planned_workouts, training_calendar
 from server.api.routes import mcp_oauth
-from server.common.exceptions import AppError, app_error_handler
+from server.common.exceptions import AppError, ConflictError, app_error_handler
 from server.mcp.catalog import PLAN_WRITE_SCOPE
 from server.mcp.http import McpHttpDependencies, create_mcp_http_app
+from server.schemas.training_plan_write import SingleWorkoutOperation
 from server.services import training_plan_write_service as service
 from server.services.auth_service import create_access_token, create_mcp_access_token
 from tests.test_mcp_http import _headers, _request
@@ -45,7 +47,7 @@ def lab(request, tmp_path, monkeypatch):
     else:
         engine = create_engine("sqlite:///" + (tmp_path / "plan.db").as_posix())
     models = (UserAccount, TrainingCycle, TrainingBlock, PlannedWorkout, WorkoutLog, TrainingRuleEvaluation,
-              ExternalActivity, WorkoutLogExternalActivity, McpOAuthGrant, TrainingPlanWriteProposal)
+              ExternalActivity, WorkoutLogExternalActivity, ExternalActivityResolution, McpOAuthGrant, TrainingPlanWriteProposal)
     tables = {model.__table__ for model in models}
     pending = list(tables)
     while pending:
@@ -232,6 +234,179 @@ def test_scope_is_disabled_by_default_and_requires_explicit_consent(monkeypatch)
     assert mcp_oauth._consented_scopes(requested) is None
     assert PLAN_WRITE_SCOPE in mcp_oauth._consented_scopes({**requested, "approve_training_plan_write": "yes"})
     assert PLAN_WRITE_SCOPE not in mcp_oauth._consented_scopes({"approve": "yes", "approve_training_plan_write": "yes"})
+
+
+def _update(db, workout_id):
+    w = db.get(PlannedWorkout, workout_id)
+    return SingleWorkoutOperation.model_validate({
+        **operation(w.workout_date), "operation": "UPDATE", "workout_id": w.id,
+        "expected_version": w.plan_version, "session_index": w.session_index,
+    })
+
+
+def _placeholder(factory, uid, workout_id):
+    with factory.begin() as db:
+        log = WorkoutLog(user_id=uid, planned_workout_id=workout_id)
+        db.add(log)
+        db.flush()
+        return log.id
+
+
+def test_blank_placeholder_and_second_session(lab):
+    _, factory, _, day, uid, _, workout_id = lab
+    log_id = _placeholder(factory, uid, workout_id)
+    with factory.begin() as db:
+        op = _update(db, workout_id)
+        plan = service.query_plan(db, uid, op.date, op.date)["days"][0]["workouts"][0]
+        assert plan["modifiable"] and plan["conflict"] is None and plan["completion_status"] == "not_started"
+        proposal = service.propose(db, uid, op, "update-placeholder")
+    ref, digest = proposal["proposal_ref"], proposal["content_hash"]
+    # Exercise the real Web approval endpoint with the linked placeholder.
+    app = FastAPI()
+    app.add_exception_handler(AppError, app_error_handler)
+    app.include_router(planned_workouts.router, prefix="/api")
+    def db_dep():
+        with factory() as db:
+            yield db
+    app.dependency_overrides[get_db] = db_dep
+    with TestClient(app) as client:
+        resp = client.post(f"/api/training-plan-write/proposals/{ref}/approve",
+                           headers={"Authorization": "Bearer " + lab[5]["web"]}, json={"content_hash": digest})
+        assert resp.status_code == 200 and resp.json()["state"] == "APPROVED"
+    with factory.begin() as db:
+        applied = service.apply(db, uid, ref, digest)
+        assert applied["result"]["workout"]["workout_id"] == workout_id
+        assert applied["result"]["workout"]["revision"] == op.expected_version + 1
+        preserved = db.get(WorkoutLog, log_id)
+        assert preserved.planned_workout_id == workout_id and preserved.status_normalized == WorkoutStatusNormalized.not_started
+        assert preserved.actual_distance_km is None
+        with pytest.raises(ConflictError, match="SLOT_OCCUPIED"):
+            service.propose(db, uid, SingleWorkoutOperation.model_validate(operation(op.date)), "occupied-first-slot")
+        pm = service.propose(db, uid, SingleWorkoutOperation.model_validate({
+            **operation(op.date), "session_index": 2, "title": "第二课",
+        }), "create-second-slot")
+    with factory.begin() as db:
+        service.approve(db, uid, pm["proposal_ref"], pm["content_hash"])
+    with factory.begin() as db:
+        result = service.apply(db, uid, pm["proposal_ref"], pm["content_hash"])
+        assert result["state"] == "APPLIED"
+        rows = service.query_plan(db, uid, op.date, op.date)["days"][0]["workouts"]
+        assert [w["session_index"] for w in rows] == [1, 2]
+        assert rows[0]["workout_id"] == workout_id
+        assert db.get(WorkoutLog, log_id).planned_workout_id == workout_id
+
+
+@pytest.mark.parametrize("field,value", [
+    ("status_normalized", WorkoutStatusNormalized.completed_normal),
+    ("actual_duration_seconds", 0), ("review_note", "手工备注"),
+    ("rpe", 3), ("completion_rate", 0), ("source_type", "garmin_sync"),
+    ("field_sources_json", {"distance": "manual"}), ("status_raw", "partial"),
+])
+def test_log_fact_classifier_fails_closed(field, value):
+    log = WorkoutLog(user_id=1, planned_workout_id=9, status_normalized=WorkoutStatusNormalized.not_started,
+                     session_index=1, sport_type="running", is_unplanned=False, source_type="manual",
+                     subjective_status="pending", cycle_assignment_status="assigned", pain_scale_version="native_0_10")
+    workout = PlannedWorkout(id=9, user_id=1, cycle_id=2, session_index=1)
+    assert service._blank_placeholder(log, workout)
+    setattr(log, field, value)
+    assert not service._blank_placeholder(log, workout)
+
+
+def test_log_and_version_rechecked_at_approval(lab):
+    _, factory, _, day, uid, _, workout_id = lab
+    log_id = _placeholder(factory, uid, workout_id)
+    with factory.begin() as db:
+        op = _update(db, workout_id)
+        first = service.propose(db, uid, op, "before-manual-entry")
+    with factory.begin() as db:
+        db.get(WorkoutLog, log_id).review_note = "手工记录"
+    with factory.begin() as db:
+        assert service.query_plan(db, uid, op.date, op.date)["days"][0]["workouts"][0]["conflict"] == "LOG_ASSOCIATED"
+        with pytest.raises(ConflictError, match="LOG_ASSOCIATED"):
+            service.approve(db, uid, first["proposal_ref"], first["content_hash"])
+        assert service.status(db, uid, first["proposal_ref"])["state"] == "PENDING"
+        with pytest.raises(ConflictError, match="LOG_ASSOCIATED"):
+            service.propose(db, uid, op, "after-manual-entry")
+    with factory.begin() as db:
+        db.get(WorkoutLog, log_id).review_note = None
+        second = service.propose(db, uid, op, "before-other-editor")
+    with factory.begin() as db:
+        db.get(PlannedWorkout, workout_id).plan_version += 1
+    with factory.begin() as db:
+        with pytest.raises(ConflictError, match="VERSION_CONFLICT"):
+            service.approve(db, uid, second["proposal_ref"], second["content_hash"])
+        w = db.get(PlannedWorkout, workout_id)
+        w.workout_date = service.today() - timedelta(days=1)
+        past = _update(db, workout_id)
+        assert service.query_plan(db, uid, past.date, past.date)["days"][0]["workouts"][0]["conflict"] == "PAST_DATE"
+        with pytest.raises(ConflictError, match="PAST_DATE"):
+            service.propose(db, uid, past, "past-placeholder")
+
+
+@pytest.mark.parametrize("association", ["plan", "log", "link", "resolution"])
+def test_garmin_association_protects_empty_log(lab, association):
+    _, factory, _, _, uid, _, workout_id = lab
+    log_id = _placeholder(factory, uid, workout_id)
+    with factory.begin() as db:
+        op = _update(db, workout_id)
+        proposal = service.propose(db, uid, op, "before-device-association")
+        service.approve(db, uid, proposal["proposal_ref"], proposal["content_hash"])
+    with factory.begin() as db:
+        connection = ExternalAccountConnection(user_id=uid, provider="garmin")
+        db.add(connection)
+        db.flush()
+        activity = ExternalActivity(user_id=uid, connection_id=connection.id, external_activity_id="synthetic-activity",
+                                    connector_version="test", activity_type="running", activity_date=op.date,
+                                    start_time_local=datetime.combine(op.date,time(8)))
+        db.add(activity)
+        db.flush()
+        if association == "plan":
+            activity.planned_workout_id = workout_id
+        elif association == "log":
+            activity.workout_log_id = log_id
+        elif association == "link":
+            db.add(WorkoutLogExternalActivity(user_id=uid, workout_log_id=log_id, external_activity_id=activity.id))
+        else:
+            db.add(ExternalActivityResolution(user_id=uid, workout_log_id=log_id, external_activity_id=activity.id, action="synthetic"))
+    with factory.begin() as db:
+        assert service.query_plan(db, uid, op.date, op.date)["days"][0]["workouts"][0]["conflict"] == "LOG_ASSOCIATED"
+        result = service.apply(db, uid, proposal["proposal_ref"], proposal["content_hash"])
+        assert result["state"] == "CONFLICT" and result["result"]["code"] == "LOG_ASSOCIATED"
+        assert db.get(PlannedWorkout, workout_id).plan_version == op.expected_version
+
+
+def test_mysql_apply_waits_for_sync_transaction_and_reads_committed_facts(lab, monkeypatch):
+    engine, factory, _, _, uid, _, workout_id = lab
+    if engine.dialect.name != "mysql":
+        pytest.skip("MySQL row locking only")
+    log_id = _placeholder(factory, uid, workout_id)
+    with factory.begin() as db:
+        op = _update(db, workout_id)
+        proposal = service.propose(db, uid, op, "before-concurrent-sync")
+        service.approve(db, uid, proposal["proposal_ref"], proposal["content_hash"])
+    reading = Event()
+    original = service._load_workout_evidence
+    def before_read(db, workouts, *, lock=False):
+        if lock:
+            reading.set()
+        return original(db, workouts, lock=lock)
+    monkeypatch.setattr(service, "_load_workout_evidence", before_read)
+    def execute():
+        with factory.begin() as db:
+            return service.apply(db, uid, proposal["proposal_ref"], proposal["content_hash"])
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        with factory.begin() as sync:
+            log = sync.scalar(select(WorkoutLog).where(WorkoutLog.id == log_id).with_for_update())
+            log.actual_distance_km = 5
+            sync.flush()
+            pending = pool.submit(execute)
+            assert reading.wait(timeout=8)
+            assert not pending.done()
+        result = pending.result(timeout=8)
+    assert result["result"] == {"verified": False, "code": "LOG_ASSOCIATED"}
+    with factory.begin() as db:
+        assert db.get(WorkoutLog, log_id).actual_distance_km == 5
+        assert db.get(PlannedWorkout, workout_id).plan_version == op.expected_version
 
 
 def test_mysql_migration_round_trip(lab):

@@ -481,7 +481,7 @@ Retrieval supports Dense Exact, optional Qdrant, BM25, Hybrid RRF and an optiona
 
 GaitLogic provides six default MCP tools for authenticated training facts and public knowledge: current plans, recent training, runner state, knowledge retrieval, activity details and separately authorized recovery trends. The server controls identity, activity selection and source boundaries.
 
-An optional feature, disabled by default, lets a client with a separate OAuth write scope propose a single local workout. The account holder must approve it in the Web training calendar before the client can apply it. Workouts linked to training logs cannot be overwritten. The server verifies the result after writing. No Garmin or COROS device write is involved.
+An optional feature, disabled by default, lets a client with a separate OAuth write scope propose a single local workout. The account holder must approve it in the Web training calendar before the client can apply it. Completed workouts and plans with execution data, manual entries or device associations remain protected; an empty placeholder log is preserved and does not by itself prevent an update. No Garmin or COROS device write is involved.
 
 See the [local workout write guide](docs/MCP_TRAINING_PLAN_WRITE.md), [acceptance report](docs/TRAINING_PLAN_WRITE_ACCEPTANCE.md), and [changelog](docs/更新历史.md) for deployment status.
 

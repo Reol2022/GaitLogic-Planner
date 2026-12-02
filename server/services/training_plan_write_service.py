@@ -9,9 +9,10 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
 from planner_core.database.models import (
-    PlannedWorkout, TrainingBlock, TrainingCycle, TrainingPlanWriteProposal, UserAccount, WorkoutLog,
+    ExternalActivity, ExternalActivityResolution, PlannedWorkout, TrainingBlock, TrainingCycle,
+    TrainingPlanWriteProposal, UserAccount, WorkoutLog, WorkoutLogExternalActivity,
 )
-from planner_core.enums import PlannedWorkoutLifecycleStatus, TrainingCycleStatus, WorkoutMainTypeNormalized
+from planner_core.enums import PainScaleVersion, PlannedWorkoutLifecycleStatus, TrainingCycleStatus, WorkoutMainTypeNormalized, WorkoutStatusNormalized
 from server.common.exceptions import BadRequestError, ConflictError, NotFoundError
 from server.domain.structured_workout import DistanceEnd, HeartRateTarget, PaceTarget, Repeat, TimeEnd, preview
 from server.schemas.training_plan_write import SingleWorkoutOperation
@@ -48,11 +49,76 @@ def inside(cycle, day):
                 and (cycle.actual_start_date or cycle.start_date) <= day <= (cycle.actual_end_date or cycle.end_date))
 
 
-def has_log(db, workout_id, *, lock=False):
-    # Even placeholders are protected until the existing workflow can reliably
-    # distinguish them from logs concurrently acquiring device/manual facts.
-    query = select(WorkoutLog.id).where(WorkoutLog.planned_workout_id == workout_id)
-    return db.scalar(query.with_for_update() if lock else query) is not None
+# These fields describe the placeholder itself, not execution. Any populated
+# column outside this explicit metadata set (including a future schema field)
+# is treated as evidence; zero and empty user-entered strings are not SQL NULL.
+_LOG_METADATA = frozenset({
+    "id", "created_at", "updated_at", "user_id", "planned_workout_id", "cycle_id",
+    "status_normalized", "session_index", "sport_type", "is_unplanned", "source_type",
+    "subjective_status", "cycle_assignment_status", "pain_scale_version", "field_sources_json",
+})
+
+
+def _blank_placeholder(log, workout):
+    return (
+        log.user_id == workout.user_id
+        and log.cycle_id in (None, workout.cycle_id)
+        and log.status_normalized == WorkoutStatusNormalized.not_started
+        and log.session_index in (1, workout.session_index)
+        and log.sport_type == "running"
+        and not log.is_unplanned
+        and log.source_type == "manual"
+        and log.subjective_status == "pending"
+        and log.cycle_assignment_status == "assigned"
+        and log.pain_scale_version in (PainScaleVersion.native_0_10, PainScaleVersion.normalized_0_10)
+        and log.field_sources_json in (None, {})
+        and all(getattr(log, col.key) is None for col in WorkoutLog.__table__.columns if col.key not in _LOG_METADATA)
+    )
+
+
+def _load_workout_evidence(db, workouts, *, lock=False):
+    """Return logs and protected workout IDs with bounded batched reads.
+
+    The write caller already holds the PlannedWorkout row lock. Locking the
+    log row serializes edits to it and FK inserts referencing it; locking
+    reads of related rows see facts committed by a concurrent sync.
+    """
+    if not workouts:
+        return {}, set()
+    ids = {workout.id for workout in workouts}
+
+    def rows(stmt):
+        return db.execute(stmt.with_for_update().execution_options(populate_existing=True) if lock else stmt)
+
+    logs = {log.planned_workout_id: log for log in rows(select(WorkoutLog).where(
+        WorkoutLog.planned_workout_id.in_(ids))).scalars()}
+    log_to_workout = {log.id: workout_id for workout_id, log in logs.items()}
+    blocked = {w.id for w in workouts if w.id in logs and not _blank_placeholder(logs[w.id], w)}
+    # A pending device association may point directly at the plan before the
+    # log is filled, and older imports may point directly at the log.
+    blocked.update(rows(select(ExternalActivity.planned_workout_id).where(
+        ExternalActivity.planned_workout_id.in_(ids)
+    )).scalars())
+    if log_to_workout:
+        for model in (ExternalActivity, WorkoutLogExternalActivity, ExternalActivityResolution):
+            blocked.update(log_to_workout[log_id] for log_id in rows(
+                select(model.workout_log_id).where(model.workout_log_id.in_(log_to_workout))
+            ).scalars())
+    return logs, blocked
+
+
+def _update_conflict(workout, *, cycle, protected, block_ids, as_of):
+    if workout.workout_date < as_of:
+        return "PAST_DATE"
+    if not inside(cycle, workout.workout_date):
+        return "NO_ACTIVE_PLAN"
+    if workout.is_locked or workout.lifecycle_status != PlannedWorkoutLifecycleStatus.planned:
+        return "WORKOUT_LOCKED"
+    if workout.id in protected:
+        return "LOG_ASSOCIATED"
+    if workout.block_id not in block_ids:
+        return "NO_WRITABLE_BLOCK"
+    return None
 
 
 def snapshot(w):
@@ -79,15 +145,18 @@ def query_plan(db, uid, start, end):
     ).order_by(PlannedWorkout.workout_date, PlannedWorkout.session_index, PlannedWorkout.id).limit(621)))
     if len(rows) > 620:
         raise BadRequestError("PLAN_RANGE_TOO_LARGE", error_code="PLAN_RANGE_TOO_LARGE")
-    logs = dict(db.execute(select(WorkoutLog.planned_workout_id, WorkoutLog.status_normalized).where(
-        WorkoutLog.user_id == uid, WorkoutLog.planned_workout_id.in_([w.id for w in rows])
-    )).all()) if rows else {}
+    logs, protected = _load_workout_evidence(db, rows)
+    block_ids = set(db.scalars(select(TrainingBlock.id).where(
+        TrainingBlock.user_id == uid, TrainingBlock.cycle_id == cycle.id,
+        TrainingBlock.id.in_({w.block_id for w in rows}),
+    ))) if rows else set()
+    as_of = today()
     days = {start + timedelta(days=n): [] for n in range((end-start).days + 1)}
     for w in rows:
-        reason = ("LOG_ASSOCIATED" if w.id in logs else "LOCKED" if w.is_locked else
-                  "PAST_DATE" if w.workout_date < today() else "NO_ACTIVE_PLAN" if not inside(cycle, w.workout_date) else None)
+        reason = _update_conflict(w, cycle=cycle, protected=protected, block_ids=block_ids, as_of=as_of)
+        log = logs.get(w.id)
         days[w.workout_date].append({**snapshot(w), "modifiable": reason is None, "conflict": reason,
-                                    "completion_status": logs[w.id].value if w.id in logs else None})
+                                    "completion_status": log.status_normalized.value if log and log.user_id == uid else None})
     return {"cycle_id": cycle.id if cycle else None, "days": [
         {"date": d.isoformat(), "status": "NO_ACTIVE_PLAN" if not inside(cycle, d) else
          "UNSCHEDULED" if not items else "REST" if all(w["training_type"] == "rest" for w in items) else "SCHEDULED",
@@ -108,16 +177,15 @@ def _target(db, uid, op):
     if op.operation == "UPDATE":
         if w is None or w.id != op.workout_id:
             raise NotFoundError("WORKOUT_NOT_FOUND", error_code="WORKOUT_NOT_FOUND")
-        if w.is_locked or w.lifecycle_status != PlannedWorkoutLifecycleStatus.planned:
-            raise conflict("WORKOUT_LOCKED")
-        if has_log(db, w.id, lock=True):
-            raise conflict("LOG_ASSOCIATED")
-        if w.plan_version != op.expected_version:
-            raise conflict("VERSION_CONFLICT")
+        _, protected = _load_workout_evidence(db, [w], lock=True)
         block = db.scalar(select(TrainingBlock).where(TrainingBlock.id == w.block_id,
             TrainingBlock.user_id == uid, TrainingBlock.cycle_id == cycle.id).with_for_update())
-        if block is None:
-            raise conflict("NO_WRITABLE_BLOCK")
+        reason = _update_conflict(w, cycle=cycle, protected=protected,
+                                  block_ids={block.id} if block else set(), as_of=today())
+        if reason:
+            raise conflict(reason)
+        if w.plan_version != op.expected_version:
+            raise conflict("VERSION_CONFLICT")
     else:
         if w is not None:
             raise conflict("SLOT_OCCUPIED")
@@ -233,13 +301,25 @@ def _check_hash(p, content_hash):
         raise conflict("PROPOSAL_CHANGED")
 
 
+def _recheck_target(db, uid, payload):
+    op = SingleWorkoutOperation.model_validate(payload["operation"])
+    cycle, block, workout = _target(db, uid, op)
+    if (cycle.id, block.id, snapshot(workout) if workout else None) != (
+        payload["cycle_id"], payload["block_id"], payload["before"]
+    ):
+        raise conflict("PLAN_CHANGED")
+    return op, cycle, block, workout
+
+
 def approve(db, uid, ref, content_hash):
+    _lock_user(db, uid)
     p = _proposal(db, uid, ref, lock=True)
     _check_hash(p, content_hash)
     if p.expires_at <= now():
         raise conflict("PROPOSAL_EXPIRED")
     if p.state not in {"PENDING", "APPROVED"}:
         raise conflict("PROPOSAL_NOT_APPROVABLE")
+    _recheck_target(db, uid, p.payload)
     p.state, p.approved_hash, p.approved_at = "APPROVED", content_hash, now()
     return proposal_view(p)
 
@@ -256,12 +336,7 @@ def apply(db, uid, ref, content_hash):
         raise conflict("USER_APPROVAL_REQUIRED")
     try:
         with db.begin_nested():
-            op = SingleWorkoutOperation.model_validate(p.payload["operation"])
-            cycle, block, w = _target(db, uid, op)
-            if (cycle.id, block.id, snapshot(w) if w else None) != (
-                p.payload["cycle_id"], p.payload["block_id"], p.payload["before"]
-            ):
-                raise conflict("PLAN_CHANGED")
+            op, cycle, block, w = _recheck_target(db, uid, p.payload)
             expected = values(op, p.payload["before"])
             presented = {**expected, "planned_distance_km": str(expected["planned_distance_km"]) if expected["planned_distance_km"] is not None else None}
             if presented != p.payload["after"]:
