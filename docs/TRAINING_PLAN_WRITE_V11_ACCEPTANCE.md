@@ -1,8 +1,10 @@
 # MCP 本地课表写入 V1.1 验收
 
-开发从 `ce7e96e` 分出 `feat/mcp-training-plan-write-v1.1`。小程序位于独立移动工作树，从 `931f8fe` 分出 `feat/mobile-mcp-plan-write-v1.1`（`f2be146`、`27c5541`）。审批模式已从 `818161c` 切换到 `49ec251`（应用 `0.16.8`）；直接写入未启用，小程序未发布。未在生产写入课表。
+开发从 `ce7e96e` 分出 `feat/mcp-training-plan-write-v1.1`。小程序位于独立移动工作树，从 `931f8fe` 分出 `feat/mobile-mcp-plan-write-v1.1`（`f2be146`、`27c5541`）。生产运行 `649f101`（应用 `0.16.8`），审批可用且服务级直接写入现已开放；用户账户授权独立控制。小程序未发布，未用真实账号验收直接写入。
 
 ## 根因与变更
+
+生产直接写入开关：在明确授权后启用全局开关并重启 API，保留原审批入口、版本、账号策略和 Token。线上两个域名健康，Smart Sync 正常。部署运行目录的 SDK 注册结果为 12 个工具（含 `get_training_plan_write_capabilities`、`write_training_plan`）；公开 OAuth 两份元数据均含 `mcp:training_plan:direct_write`，不带 Token 的公网 `tools/list` 返回 401。使用原审批权限集合的服务端只读能力探针返回 `REQUIRE_APPROVAL` 和 `direct_write_allowed=false`。这不是已重新授权的 ChatGPT 客户端验收。
 
 双课热修：生产只读核对证实，旧 AI 课表按周块写入了连续七个实际计划日期，但周块本身的 `start_date/end_date/week_index/date_range_text` 均为空。V1.1 原策略即使找到当天唯一周块，也仍要求 SQL 起止日期匹配，`NULL` 比较使真实记录被排除。生产形状合成用例在修复前实际触发 `SAME_DAY_BLOCK_INVALID`，修复后走提案、确认、事务写入与按堂次回读。仅处理有完整 AI 草稿日期证据的双课追加；不回填生产周块，也不改历史指导。生产残留指导对应 V1.0 已执行回执，旧 payload 未包含 `focus_note`。
 
