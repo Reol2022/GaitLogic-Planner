@@ -626,16 +626,24 @@ def _apply_draft_transaction(db: Session, draft_id: int, user_id: int, *, activa
 
     blocks: dict[str, TrainingBlock] = {}
     session_indices: dict[date, int] = {}
+    dates_by_block: dict[str, set[date]] = {}
+    for workout in draft.workouts:
+        dates_by_block.setdefault(workout.block_name or "AI 训练块", set()).add(workout.workout_date)
     for workout in draft.workouts:
         session_indices[workout.workout_date] = session_indices.get(workout.workout_date, 0) + 1
         block_key = workout.block_name or "AI 训练块"
         if block_key not in blocks:
+            block_days = dates_by_block[block_key]
+            first_day, last_day = min(block_days), max(block_days)
+            contiguous_week = len(block_days) <= 7 and (last_day - first_day).days + 1 == len(block_days)
             block = TrainingBlock(
                 user_id=user_id,
                 cycle_id=cycle.id,
                 block_name=block_key,
                 block_type=BlockType.week,
                 sort_order=len(blocks) + 1,
+                start_date=first_day if contiguous_week else None,
+                end_date=last_day if contiguous_week else None,
                 phase_name=workout.phase_name,
                 focus=workout.focus_note,
             )

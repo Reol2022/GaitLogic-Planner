@@ -29,6 +29,7 @@ from server.domain.structured_workout import WorkoutSpecification
 from server.mcp.catalog import PLAN_DIRECT_SCOPE, PLAN_WRITE_SCOPE
 from server.mcp.http import McpHttpDependencies, create_mcp_http_app
 from server.schemas.training_plan_write import SingleWorkoutOperation
+from server.services import planned_workout_service
 from server.services import training_plan_write_service as service
 from server.services.auth_service import create_access_token, create_mcp_access_token
 from tests.test_mcp_http import _headers, _request
@@ -137,6 +138,83 @@ def _repeat_op(day, session, count, meters, fastest, slowest, rest_seconds):
             "title": f"Synthetic {count} x {meters}", "training_type": "interval_speed",
             "structured_workout": {"name": "Synthetic", "steps": [
                 {"kind": "REPEAT", "iterations": count - 1, "steps": [run, recovery]}, run]}}
+
+
+def _legacy_ai_week(factory, uid, legacy_id, monkeypatch, shape="complete"):
+    """Copy production's schema shape and Thursday boundary, not its content."""
+    from datetime import date
+
+    first = date(2026, 12, 3)
+    monkeypatch.setattr(service, "today", lambda: first - timedelta(days=1))
+    with factory.begin() as db:
+        anchor = db.get(PlannedWorkout, legacy_id)
+        cycle = db.get(TrainingCycle, anchor.cycle_id)
+        cycle.start_date = cycle.actual_start_date = first - timedelta(days=21)
+        cycle.end_date = first + timedelta(days=24)
+        block = db.get(TrainingBlock, anchor.block_id)
+        block.start_date = block.end_date = None
+        block.sort_order = 4
+        if shape == "explicit_conflict":
+            block.start_date, block.end_date = first + timedelta(days=1), first + timedelta(days=6)
+        if shape == "one_null":
+            block.end_date = first + timedelta(days=6)
+        anchor.workout_date = first
+        anchor.source_sheet = "AI_PLAN_DRAFT"
+        anchor.plan_version = 2
+        anchor.sort_order = 22  # old AI draft ordinals are plan-wide, unlike newly created slots
+        anchor.focus_note = "Synthetic old pace and duration"
+        for offset in range(1, 6 if shape == "incomplete" else 7):
+            db.add(PlannedWorkout(user_id=uid, cycle_id=cycle.id, block_id=block.id,
+                workout_date=first + timedelta(days=offset), planned_content="Synthetic week day",
+                sort_order=offset, source_sheet="MANUAL" if shape == "mixed_source" and offset == 6 else "AI_PLAN_DRAFT"))
+        if shape == "multiple_blocks":
+            other = TrainingBlock(user_id=uid, cycle_id=cycle.id, block_name="second assignment", sort_order=5)
+            db.add(other); db.flush()
+            db.add(PlannedWorkout(user_id=uid, cycle_id=cycle.id, block_id=other.id, workout_date=first,
+                                  session_index=3, planned_content="Synthetic conflicting assignment", sort_order=3))
+    return first
+
+
+def test_legacy_ai_week_proposal_approved_and_applied(lab, monkeypatch):
+    _, factory, settings, _, uid, tokens, legacy_id = lab
+    first = _legacy_ai_week(factory, uid, legacy_id, monkeypatch)
+    args = {"client_request_id": "legacy-ai-week-synthetic", "operations": [
+        {"operation": "CREATE", "date": first.isoformat(), "session_index": 2,
+         "title": "Synthetic afternoon workout", "training_type": "tempo", "distance_km": 11, "pace_text": "3:15-3:20/km"},
+        {"operation": "UPDATE", "date": first.isoformat(), "session_index": 1, "workout_id": legacy_id,
+         "expected_version": 2, "title": "Synthetic morning workout", "training_type": "tempo"},
+    ]}
+    with TestClient(create_mcp_http_app(dependencies=McpHttpDependencies(settings=settings, session_factory=factory))) as client:
+        def data(name, arguments):
+            result = _request(client, _headers(tokens["owner"]), "tools/call", {"name": name, "arguments": arguments})["result"]
+            assert not result.get("isError"), result
+            return result["structuredContent"]
+
+        staged = data("propose_training_plan", args)
+        assert staged["state"] == "PENDING"
+        receipt = {key: staged[key] for key in ("proposal_ref", "content_hash")}
+        with factory.begin() as db:
+            service.approve(db, uid, receipt["proposal_ref"], receipt["content_hash"])
+        applied = data("apply_training_plan", receipt)
+        assert applied["state"] == "APPLIED" and applied["result"]["verified"]
+        window = {"start_date": first.isoformat(), "end_date": first.isoformat()}
+        morning, afternoon = data("get_training_plan", window)["days"][0]["workouts"]
+        assert morning["workout_id"] == legacy_id and morning["revision"] == 3 and morning["focus_note"] is None
+        assert morning["block_id"] == afternoon["block_id"] and afternoon["session_index"] == 2
+        with factory() as db:
+            block = db.get(TrainingBlock, morning["block_id"])
+            assert block.start_date is None and block.end_date is None
+            assert [w.session_index for w in planned_workout_service.get_today_workouts(db, first, uid)] == [1, 2]
+
+
+@pytest.mark.parametrize("shape,code", [("explicit_conflict", "SAME_DAY_BLOCK_INVALID"), ("one_null", "SAME_DAY_BLOCK_INVALID"),
+                         ("incomplete", "SAME_DAY_BLOCK_INVALID"), ("mixed_source", "SAME_DAY_BLOCK_INVALID"),
+                         ("multiple_blocks", "SAME_DAY_BLOCK_CONFLICT")])
+def test_legacy_ai_week_rejects_contradictory_boundaries(lab, monkeypatch, shape, code):
+    _, factory, _, _, uid, _, legacy_id = lab
+    first = _legacy_ai_week(factory, uid, legacy_id, monkeypatch, shape)
+    with factory.begin() as db, pytest.raises(ConflictError, match=code):
+        service.propose(db, uid, SingleWorkoutOperation.model_validate({**operation(first), "session_index": 2}), "synthetic-reject-dates")
 
 
 def test_direct_write_http_scope_policy_and_structured_batch(lab, monkeypatch):

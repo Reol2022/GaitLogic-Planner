@@ -45,7 +45,7 @@ def list_planned_workouts(
         stmt = stmt.where(PlannedWorkout.workout_date <= end_date)
     if main_type_normalized is not None:
         stmt = stmt.where(PlannedWorkout.main_type_normalized == main_type_normalized)
-    stmt = stmt.order_by(PlannedWorkout.workout_date, PlannedWorkout.sort_order, PlannedWorkout.id)
+    stmt = stmt.order_by(PlannedWorkout.workout_date, PlannedWorkout.session_index, PlannedWorkout.sort_order, PlannedWorkout.id)
     return list(db.scalars(stmt))
 
 

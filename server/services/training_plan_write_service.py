@@ -12,7 +12,7 @@ from planner_core.database.models import (
     ExternalActivity, ExternalActivityResolution, PlannedWorkout, TrainingBlock, TrainingCycle,
     TrainingPlanWritePolicy, TrainingPlanWriteProposal, UserAccount, WorkoutLog, WorkoutLogExternalActivity,
 )
-from planner_core.enums import PainScaleVersion, PlannedWorkoutLifecycleStatus, TrainingCycleStatus, WorkoutMainTypeNormalized, WorkoutStatusNormalized
+from planner_core.enums import BlockType, PainScaleVersion, PlannedWorkoutLifecycleStatus, TrainingCycleStatus, WorkoutMainTypeNormalized, WorkoutStatusNormalized
 from server.common.exceptions import BadRequestError, ConflictError, NotFoundError
 from server.domain.structured_workout import DistanceEnd, HeartRateTarget, PaceTarget, Repeat, TimeEnd, WorkoutSpecification, preview
 from server.schemas.training_plan_write import SingleWorkoutOperation
@@ -179,6 +179,25 @@ def query_plan(db, uid, start, end):
     ]}
 
 
+def _dated_ai_week_covers(db, block, cycle, day):
+    # Old AI draft applications wrote daily rows but no block bounds. Use only
+    # a complete, contiguous week of persisted AI-draft dates; never infer an
+    # empty day's ownership, an ISO week, or override even one explicit bound.
+    if (block.block_type != BlockType.week or block.start_date is not None or block.end_date is not None
+            or block.date_range_text is not None):
+        return False
+    rows = db.execute(select(PlannedWorkout.workout_date, PlannedWorkout.source_sheet,
+                             PlannedWorkout.user_id, PlannedWorkout.cycle_id).where(
+        PlannedWorkout.block_id == block.id,
+        PlannedWorkout.lifecycle_status == PlannedWorkoutLifecycleStatus.planned,
+    ).order_by(PlannedWorkout.id).limit(141).with_for_update()).all()
+    if len(rows) > 140 or any(d is None or uid != block.user_id or cid != cycle.id for d, _, uid, cid in rows):
+        return False
+    days = {d for d, source, _, _ in rows if source == "AI_PLAN_DRAFT"}
+    return (len(days) == 7 and day in days and (max(days) - min(days)).days == 6
+            and inside(cycle, min(days)) and inside(cycle, max(days)) and all(d in days for d, _, _, _ in rows))
+
+
 def _target(db, uid, op, *, cycle=None):
     if op.date < today():
         raise conflict("PAST_DATE")
@@ -211,16 +230,20 @@ def _target(db, uid, op, *, cycle=None):
         ).with_for_update()))
         if len(same_day) > 1:
             raise conflict("SAME_DAY_BLOCK_CONFLICT")
-        eligible = select(TrainingBlock).where(
-            TrainingBlock.user_id == uid, TrainingBlock.cycle_id == cycle.id,
-            TrainingBlock.start_date <= op.date, TrainingBlock.end_date >= op.date,
-        )
+        owned = select(TrainingBlock).where(TrainingBlock.user_id == uid, TrainingBlock.cycle_id == cycle.id)
         if same_day:
-            eligible = eligible.where(TrainingBlock.id.in_(same_day))
-        blocks = list(db.scalars(eligible.limit(2).with_for_update()))
-        if len(blocks) != 1:
-            raise conflict("SAME_DAY_BLOCK_INVALID" if same_day else "NO_UNIQUE_WRITABLE_BLOCK")
-        block = blocks[0]
+            block = db.scalar(owned.where(TrainingBlock.id.in_(same_day)).with_for_update())
+            if block is None or not (
+                block.start_date is not None and block.end_date is not None and block.start_date <= op.date <= block.end_date
+                or _dated_ai_week_covers(db, block, cycle, op.date)
+            ):
+                raise conflict("SAME_DAY_BLOCK_INVALID")
+        else:
+            eligible = owned.where(TrainingBlock.start_date <= op.date, TrainingBlock.end_date >= op.date)
+            blocks = list(db.scalars(eligible.limit(2).with_for_update()))
+            if len(blocks) != 1:
+                raise conflict("NO_UNIQUE_WRITABLE_BLOCK")
+            block = blocks[0]
     return cycle, block, w
 
 
