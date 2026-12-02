@@ -26,7 +26,7 @@ from planner_core.database.models import (
 from planner_core.database.session import SessionLocal
 from server.services.auth_service import create_mcp_access_token, verify_password
 from server.api.deps import get_current_user
-from server.mcp.catalog import PLAN_WRITE_SCOPE
+from server.mcp.catalog import PLAN_DIRECT_SCOPE, PLAN_WRITE_SCOPE
 
 
 router = APIRouter(tags=["mcp oauth"])
@@ -35,7 +35,9 @@ _RECOVERY_SCOPE = "mcp:recovery:read"
 
 
 def _supported_scopes():
-    return [_SCOPE, _RECOVERY_SCOPE] + ([PLAN_WRITE_SCOPE] if get_settings().mcp_training_plan_write_enabled else [])
+    settings = get_settings()
+    return [_SCOPE, _RECOVERY_SCOPE] + ([PLAN_WRITE_SCOPE] if settings.mcp_training_plan_write_enabled else []) + (
+        [PLAN_DIRECT_SCOPE] if settings.mcp_training_plan_write_enabled and settings.mcp_training_plan_direct_write_enabled else [])
 
 
 def _requested_scopes(params: dict[str, str]) -> list[str] | None:
@@ -53,6 +55,8 @@ def _consented_scopes(params: dict[str, str]) -> list[str] | None:
     if _RECOVERY_SCOPE in scopes and params.get('approve_recovery') != 'yes':
         return None
     if PLAN_WRITE_SCOPE in scopes and params.get('approve_training_plan_write') != 'yes':
+        return None
+    if PLAN_DIRECT_SCOPE in scopes and params.get('approve_training_plan_direct_write') != 'yes':
         return None
     if params.get('approve_recovery') == 'yes':
         scopes = sorted({*scopes, _RECOVERY_SCOPE})
@@ -115,12 +119,19 @@ def _login_page(params: dict[str, str], message: str | None = None) -> HTMLRespo
         if key in {"client_id", "redirect_uri", "state", "scope", "code_challenge", "code_challenge_method", "resource"}
     )
     warning = f'<div class="notice" role="alert">{html.escape(message)}</div>' if message else ""
-    recovery_required = _RECOVERY_SCOPE in (_requested_scopes(params) or [])
+    requested_scopes = _requested_scopes(params) or []
+    recovery_required = _RECOVERY_SCOPE in requested_scopes
+    authorization_label = "训练计划写入授权" if {PLAN_WRITE_SCOPE, PLAN_DIRECT_SCOPE}.intersection(requested_scopes) else "只读授权"
     plan_write_consent = (
         '<label class="consent"><input type="checkbox" name="approve_training_plan_write" value="yes" required>'
         '<span>允许发起本地课表提案，并执行我在训练日历中单独确认的提案。不写入运动设备。</span></label>'
-        if PLAN_WRITE_SCOPE in (_requested_scopes(params) or []) else ""
+        if PLAN_WRITE_SCOPE in requested_scopes else ""
     )
+    if PLAN_DIRECT_SCOPE in requested_scopes:
+        plan_write_consent += (
+            '<label class="consent"><input type="checkbox" name="approve_training_plan_direct_write" value="yes" required>'
+            '<span>允许此应用直接修改我尚未执行的本地课表。仅在我于 GaitLogic 设置开启直接写入后生效，可随时关闭。</span></label>'
+        )
     recovery_consent = (
         '<label class="consent"><input type="checkbox" name="approve_recovery" value="yes"'
         + (' required' if recovery_required else '')
@@ -148,7 +159,7 @@ def _login_page(params: dict[str, str], message: str | None = None) -> HTMLRespo
     .foot{{margin:18px 0 0;text-align:center;color:#829287;font-size:12px}} @media(max-width:480px){{.page{{padding:16px}} .card{{padding:26px 22px;border-radius:18px}} h1{{font-size:23px}}}}
     </style></head><body><main class="page"><section class="card" aria-labelledby="title">
     <div class="brand"><span class="mark" aria-hidden="true">G</span><span>GAITLOGIC</span></div>
-    <span class="eyebrow">安全连接 · 只读授权</span><h1 id="title">连接 GaitLogic</h1>
+    <span class="eyebrow">安全连接 · {authorization_label}</span><h1 id="title">连接 GaitLogic</h1>
     <p class="intro">登录你的 GaitLogic 账号，授权应用读取训练信息，用于提供更贴合你的分析。</p>
     <div class="permissions"><h2>授权后可读取</h2><ul><li>训练计划与训练记录</li><li>Runner State 与训练知识引用</li></ul></div>
     {warning}<form method="post" action="/oauth/authorize">{fields}

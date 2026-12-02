@@ -567,6 +567,14 @@ class PlannedWorkout(IdMixin, TimestampMixin, Base):
     adjustment_items: Mapped[list[PlanAdjustmentItem]] = relationship(back_populates="planned_workout")
 
 
+class TrainingPlanWritePolicy(TimestampMixin, Base):
+    __tablename__ = "training_plan_write_policies"
+    __table_args__ = MYSQL_TABLE_ARGS
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("user_account.id", ondelete="CASCADE"), primary_key=True)
+    mode: Mapped[str] = mapped_column(String(20), nullable=False)
+
+
 class TrainingPlanWriteProposal(TimestampMixin, Base):
     """Separate approval state from Weekly Review and import drafts."""
     __tablename__ = "training_plan_write_proposals"

@@ -7,17 +7,21 @@
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-else-if="!proposals.length">暂无课表提案。</p>
     <details v-for="item in proposals" :key="item.proposal_ref">
-      <summary>{{ item.preview.operation.date }} · 第 {{ item.preview.operation.session_index }} 堂 · {{ states[item.state] ?? item.state }}</summary>
-      <p>{{ item.preview.operation.operation === "CREATE" ? "新增训练" : "修改已有训练" }}</p>
-      <div v-if="item.preview.before">
-        <strong>修改前</strong><pre>{{ item.preview.before.planned_content }}</pre>
-        <p>距离 {{ item.preview.before.distance_km ?? "未指定" }} km · 配速 {{ item.preview.before.pace_text ?? "未指定" }}</p>
+      <summary>{{ entries(item).length }} 堂课 · {{ states[item.state] ?? item.state }}<span v-if="item.preview.authorization_mode === 'DIRECT_WRITE'"> · 直接写入</span></summary>
+      <div v-for="entry in entries(item)" :key="`${entry.operation.date}:${entry.operation.session_index}`" class="entry">
+        <p>{{ entry.operation.date }} · 第 {{ entry.operation.session_index }} 堂 · {{ entry.operation.operation === "CREATE" ? "新增训练" : "修改已有训练" }}</p>
+        <div v-if="entry.before">
+          <strong>修改前</strong><pre>{{ entry.before.planned_content }}</pre>
+          <p>距离 {{ entry.before.distance_km ?? "未指定" }} km · 配速 {{ entry.before.pace_text ?? "未指定" }}</p>
+        </div>
+        <strong>提案内容</strong><pre>{{ entry.after.planned_content }}</pre>
+        <p>类型 {{ entry.after.main_type_normalized }} · 距离 {{ entry.after.planned_distance_km ?? "未指定" }} km · 配速 {{ entry.after.target_pace_text ?? "未指定" }}</p>
+        <pre v-if="entry.after.focus_note">{{ entry.after.focus_note }}</pre>
       </div>
-      <strong>提案内容</strong><pre>{{ item.preview.after.planned_content }}</pre>
-      <p>类型 {{ item.preview.after.main_type_normalized }} · 距离 {{ item.preview.after.planned_distance_km ?? "未指定" }} km · 配速 {{ item.preview.after.target_pace_text ?? "未指定" }}</p>
-      <p v-if="item.result?.verified">已写入并回读验证，课表 #{{ item.result.workout?.workout_id }}</p>
+      <p v-if="item.result?.verified">{{ item.result.workouts?.length ?? 1 }} 堂课已写入并回读验证<span v-if="item.result.workout">，课表 #{{ item.result.workout.workout_id }}</span></p>
       <p v-else-if="item.result?.code" role="status">{{ conflicts[item.result.code] ?? "计划未写入，请重新生成提案。" }}</p>
       <el-button v-if="item.state === 'PENDING'" type="primary" :disabled="busy" @click="approve(item)">确认此提案</el-button>
+      <el-button v-if="item.state === 'PENDING' || item.state === 'APPROVED'" :disabled="busy" @click="approve(item, true)">拒绝提案</el-button>
     </details>
   </section>
 </template>
@@ -27,19 +31,26 @@ import { onMounted, ref } from "vue";
 import { ElMessageBox } from "element-plus";
 import request from "@/api/request";
 
+type Entry = {
+  operation: { date: string; session_index: number; operation: string };
+  before: { planned_content: string; distance_km: string | null; pace_text: string | null } | null;
+  after: { planned_content: string; main_type_normalized: string; planned_distance_km: string | null; target_pace_text: string | null; focus_note?: string | null };
+};
 type Proposal = {
   proposal_ref: string;
   content_hash: string;
   state: string;
-  preview: {
-    operation: { date: string; session_index: number; operation: string };
-    before: { planned_content: string; distance_km: string | null; pace_text: string | null } | null;
-    after: { planned_content: string; main_type_normalized: string; planned_distance_km: string | null; target_pace_text: string | null };
-  };
-  result?: { verified: boolean; code?: string; workout?: { workout_id: number } } | null;
+  preview: Partial<Entry> & { entries?: Entry[]; authorization_mode?: string };
+  result?: { verified: boolean; code?: string; workout?: { workout_id: number }; workouts?: { workout_id: number }[] } | null;
 };
+function entries(item: Proposal): Entry[] {
+  const preview = item.preview;
+  if (preview.entries) return preview.entries;
+  return preview.operation && preview.after ? [{ operation: preview.operation, before: preview.before ?? null, after: preview.after }] : [];
+}
 const states: Record<string, string> = {
   PENDING: "待确认", APPROVED: "已确认，待 MCP 执行", APPLIED: "已写入", EXPIRED: "已过期", CONFLICT: "冲突，未写入",
+  REJECTED: "已拒绝",
 };
 const conflicts: Record<string, string> = {
   LOG_ASSOCIATED: "课表已有训练日志，不能覆盖。", SLOT_OCCUPIED: "该日期与序号已有课表。",
@@ -63,16 +74,16 @@ async function load(refresh = false) {
   }
 }
 
-async function approve(item: Proposal) {
+async function approve(item: Proposal, reject = false) {
   busy.value = true;
   error.value = "";
   try {
-    await ElMessageBox.confirm("确认后，发起提案的 MCP 客户端可执行这次课表变更。此操作本身不会写入计划。", "确认本地课表提案");
-    const result = await request.post<Proposal>(`${path}/${encodeURIComponent(item.proposal_ref)}/approve`,
+    await ElMessageBox.confirm(reject ? "拒绝后，客户端不能执行这次课表变更。" : "确认后，发起提案的 MCP 客户端可执行这次课表变更。此操作本身不会写入计划。", reject ? "拒绝本地课表提案" : "确认本地课表提案");
+    const result = await request.post<Proposal>(`${path}/${encodeURIComponent(item.proposal_ref)}/${reject ? 'reject' : 'approve'}`,
       { content_hash: item.content_hash }, { skipErrorMessage: true });
     proposals.value = proposals.value.map(p => p.proposal_ref === result.proposal_ref ? result : p);
   } catch (cause) {
-    if (cause !== "cancel" && cause !== "close") error.value = "无法确认提案，可能已过期或发生变更，请刷新。";
+    if (cause !== "cancel" && cause !== "close") error.value = "无法更新提案，可能已过期或发生变更，请刷新。";
   } finally {
     busy.value = false;
   }
@@ -86,4 +97,5 @@ onMounted(() => { void load(); });
 details { margin-top: 10px; }
 summary { cursor: pointer; }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.entry { border-bottom: 1px solid var(--el-border-color); padding: 6px 0; }
 </style>

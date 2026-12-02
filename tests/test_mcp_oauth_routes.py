@@ -13,6 +13,24 @@ def _challenge(verifier: str) -> str:
     return base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
 
 
+def test_direct_plan_scope_requires_global_flag_and_separate_consent(monkeypatch):
+    from planner_core.config import Settings
+    from server.api.routes import mcp_oauth
+    from server.mcp.catalog import PLAN_DIRECT_SCOPE, PLAN_WRITE_SCOPE
+
+    settings = Settings(MCP_TRAINING_PLAN_WRITE_ENABLED=True, MCP_TRAINING_PLAN_DIRECT_WRITE_ENABLED=False)
+    monkeypatch.setattr(mcp_oauth, "get_settings", lambda: settings)
+    params = {"scope": f"mcp:read {PLAN_WRITE_SCOPE} {PLAN_DIRECT_SCOPE}", "approve": "yes",
+              "approve_training_plan_write": "yes"}
+    assert mcp_oauth._requested_scopes(params) is None
+    settings = settings.model_copy(update={"mcp_training_plan_direct_write_enabled": True})
+    assert mcp_oauth._consented_scopes(params) is None
+    assert b'approve_training_plan_direct_write' in mcp_oauth._login_page(params).body
+    assert PLAN_DIRECT_SCOPE in mcp_oauth._consented_scopes({**params, "approve_training_plan_direct_write": "yes"})
+    old = {**params, "scope": f"mcp:read {PLAN_WRITE_SCOPE}"}
+    assert PLAN_DIRECT_SCOPE not in mcp_oauth._consented_scopes({**old, "approve_training_plan_direct_write": "yes"})
+
+
 def test_mcp_oauth_metadata_is_available_when_enabled(monkeypatch):
     from planner_core.config import get_settings
 

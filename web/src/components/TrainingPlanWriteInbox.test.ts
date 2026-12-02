@@ -43,3 +43,24 @@ it("keeps the calendar usable when the feature is disabled", async () => {
   await flushPromises();
   expect(wrapper.text()).not.toContain("MCP 课表提案");
 });
+
+it("shows all sessions in a batch and requires confirmation before sending a rejection", async () => {
+  const batch = { ...draft, preview: { entries: [draft.preview, {
+    ...draft.preview,
+    operation: { ...draft.preview.operation, session_index: 2 },
+    after: { ...draft.preview.after, planned_content: "下午 15×400m" },
+  }] } };
+  get.mockResolvedValueOnce([batch]);
+  const wrapper = mount(TrainingPlanWriteInbox, { global: { stubs } });
+  await flushPromises();
+  expect(wrapper.text()).toContain("2 堂课");
+  expect(wrapper.text()).toContain("下午 15×400m");
+  expect(post).not.toHaveBeenCalled();
+  confirm.mockResolvedValueOnce("confirm");
+  post.mockResolvedValueOnce({ ...batch, state: "REJECTED" });
+  await wrapper.findAll("button").find(button => button.text() === "拒绝提案")!.trigger("click");
+  await flushPromises();
+  expect(post).toHaveBeenCalledWith("/training-plan-write/proposals/synthetic-proposal/reject",
+    { content_hash: draft.content_hash }, { skipErrorMessage: true });
+  expect(wrapper.text()).toContain("已拒绝");
+});

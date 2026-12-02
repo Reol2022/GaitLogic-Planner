@@ -98,12 +98,13 @@
                 <div v-for="session in selectedDay.sessions" :key="session.planned_workout_id">
                   <strong>第 {{ session.session_index }} 堂</strong>
                   <div style="white-space: pre-wrap">{{ session.planned_content }}</div>
+                  <el-button plain size="small" @click="editLog(session.planned_workout_id)">编辑第 {{ session.session_index }} 堂日志</el-button>
                 </div>
               </dd>
               <dd v-else style="white-space: pre-wrap">{{ selectedDay.planned_content || "休息 / 无训练计划" }}</dd>
             </div>
             <div>
-              <dt>实际距离</dt>
+              <dt>{{ detailSessionIndex == null ? "实际距离" : `第 ${detailSessionIndex} 堂实际距离` }}</dt>
               <dd>{{ selectedDay.actual_distance_km ? `${selectedDay.actual_distance_km} km` : "-" }}</dd>
             </div>
             <div>
@@ -124,6 +125,7 @@
             </div>
           </dl>
           <el-button
+            v-if="!selectedDay.sessions || selectedDay.sessions.length < 2"
             type="primary"
             :icon="EditPen"
             :disabled="!selectedDay.planned_workout_id"
@@ -253,8 +255,17 @@ function handleTouchCancel() {
 
 function editSelectedLog() {
   if (!selectedDay.value?.planned_workout_id) return;
-  router.push(`/workouts/${selectedDay.value.planned_workout_id}/log`);
+  editLog(selectedDay.value.planned_workout_id);
 }
+function editLog(workoutId: number) {
+  router.push(`/workouts/${workoutId}/log`);
+}
+const detailSessionIndex = computed(() => {
+  const day = selectedDay.value;
+  return day?.sessions && day.sessions.length > 1
+    ? day.sessions.find(session => session.planned_workout_id === day.planned_workout_id)?.session_index
+    : undefined;
+});
 
 function isPastDay(day: TrainingCalendarDay) {
   return day.date < todayString;

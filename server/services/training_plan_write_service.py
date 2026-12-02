@@ -1,4 +1,4 @@
-"""One local workout per proposal; no device writes and no log mutations."""
+"""User-owned local plan writes; no device writes and no log mutations."""
 import hashlib
 import json
 from datetime import datetime, timedelta, timezone
@@ -10,11 +10,11 @@ from sqlalchemy.exc import IntegrityError
 
 from planner_core.database.models import (
     ExternalActivity, ExternalActivityResolution, PlannedWorkout, TrainingBlock, TrainingCycle,
-    TrainingPlanWriteProposal, UserAccount, WorkoutLog, WorkoutLogExternalActivity,
+    TrainingPlanWritePolicy, TrainingPlanWriteProposal, UserAccount, WorkoutLog, WorkoutLogExternalActivity,
 )
 from planner_core.enums import PainScaleVersion, PlannedWorkoutLifecycleStatus, TrainingCycleStatus, WorkoutMainTypeNormalized, WorkoutStatusNormalized
 from server.common.exceptions import BadRequestError, ConflictError, NotFoundError
-from server.domain.structured_workout import DistanceEnd, HeartRateTarget, PaceTarget, Repeat, TimeEnd, preview
+from server.domain.structured_workout import DistanceEnd, HeartRateTarget, PaceTarget, Repeat, TimeEnd, WorkoutSpecification, preview
 from server.schemas.training_plan_write import SingleWorkoutOperation
 from server.services.training_rule_service import mark_stale_for_context
 
@@ -134,6 +134,21 @@ def snapshot(w):
     }
 
 
+def display_snapshot(w):
+    data = snapshot(w)
+    if w.structured_workout:
+        from pydantic import ValidationError
+        try:
+            workout = WorkoutSpecification.model_validate(w.structured_workout)
+        except ValidationError:
+            return data  # a legacy malformed structure must not break the rest of the calendar
+        totals = preview(workout).model_dump()
+        exact = all(isinstance(step.end, DistanceEnd) for step in workout.expanded_steps())
+        totals["total_distance_kind"] = "EXACT" if exact else "ESTIMATED" if w.planned_distance_km is not None else "UNKNOWN"
+        data["structured_totals"] = totals
+    return data
+
+
 def query_plan(db, uid, start, end):
     if not 0 <= (end - start).days <= 30:
         raise BadRequestError("INVALID_DATE_RANGE", error_code="INVALID_DATE_RANGE")
@@ -155,7 +170,7 @@ def query_plan(db, uid, start, end):
     for w in rows:
         reason = _update_conflict(w, cycle=cycle, protected=protected, block_ids=block_ids, as_of=as_of)
         log = logs.get(w.id)
-        days[w.workout_date].append({**snapshot(w), "modifiable": reason is None, "conflict": reason,
+        days[w.workout_date].append({**display_snapshot(w), "modifiable": reason is None, "conflict": reason,
                                     "completion_status": log.status_normalized.value if log and log.user_id == uid else None})
     return {"cycle_id": cycle.id if cycle else None, "days": [
         {"date": d.isoformat(), "status": "NO_ACTIVE_PLAN" if not inside(cycle, d) else
@@ -164,10 +179,10 @@ def query_plan(db, uid, start, end):
     ]}
 
 
-def _target(db, uid, op):
+def _target(db, uid, op, *, cycle=None):
     if op.date < today():
         raise conflict("PAST_DATE")
-    cycle = cycle_for(db, uid, lock=True)
+    cycle = cycle or cycle_for(db, uid, lock=True)
     if not inside(cycle, op.date):
         raise conflict("NO_ACTIVE_PLAN")
     w = db.scalar(select(PlannedWorkout).where(
@@ -189,12 +204,22 @@ def _target(db, uid, op):
     else:
         if w is not None:
             raise conflict("SLOT_OCCUPIED")
-        blocks = list(db.scalars(select(TrainingBlock).where(
+        same_day = set(db.scalars(select(PlannedWorkout.block_id).where(
+            PlannedWorkout.user_id == uid, PlannedWorkout.cycle_id == cycle.id,
+            PlannedWorkout.workout_date == op.date,
+            PlannedWorkout.lifecycle_status == PlannedWorkoutLifecycleStatus.planned,
+        ).with_for_update()))
+        if len(same_day) > 1:
+            raise conflict("SAME_DAY_BLOCK_CONFLICT")
+        eligible = select(TrainingBlock).where(
             TrainingBlock.user_id == uid, TrainingBlock.cycle_id == cycle.id,
             TrainingBlock.start_date <= op.date, TrainingBlock.end_date >= op.date,
-        ).limit(2).with_for_update()))
+        )
+        if same_day:
+            eligible = eligible.where(TrainingBlock.id.in_(same_day))
+        blocks = list(db.scalars(eligible.limit(2).with_for_update()))
         if len(blocks) != 1:
-            raise conflict("NO_UNIQUE_WRITABLE_BLOCK")
+            raise conflict("SAME_DAY_BLOCK_INVALID" if same_day else "NO_UNIQUE_WRITABLE_BLOCK")
         block = blocks[0]
     return cycle, block, w
 
@@ -218,7 +243,6 @@ def values(op, before=None):
         structure = op.structured_workout.model_copy(update={"name": op.title[:100]})
     elif (op.training_type != WorkoutMainTypeNormalized.rest and "structured_workout" not in op.model_fields_set
           and before and before["structured_workout"]):
-        from server.domain.structured_workout import WorkoutSpecification
         structure = WorkoutSpecification.model_validate(before["structured_workout"]).model_copy(update={"name": op.title[:100]})
     else:
         structure = None
@@ -245,9 +269,68 @@ def values(op, before=None):
             "workout_schema_version": 1 if structure else None}
 
 
+def _versioned_values(op):
+    result = values(op)
+    structure = op.structured_workout
+    if structure:
+        totals = preview(structure)
+        distance = result["planned_distance_km"]
+        measured_steps = Decimal(totals.distance_target_m) / 1000
+        exact_distance = all(isinstance(step.end, DistanceEnd) for step in structure.expanded_steps())
+        if distance is not None and (distance + Decimal(".005") < measured_steps or
+                                     exact_distance and abs(distance - measured_steps) > Decimal(".005")):
+            raise BadRequestError("STRUCTURED_DISTANCE_MISMATCH", error_code="STRUCTURED_DISTANCE_MISMATCH")
+        if (op.planned_duration_minutes and op.planned_duration_minutes * 60 < totals.time_target_s or
+                structure.estimated_duration_s is not None and structure.estimated_duration_s < totals.time_target_s):
+            raise BadRequestError("STRUCTURED_DURATION_MISMATCH", error_code="STRUCTURED_DURATION_MISMATCH")
+        if structure.estimated_distance_m is not None:
+            estimate = Decimal(structure.estimated_distance_m) / 1000
+            if estimate < measured_steps or distance is not None and abs(estimate - distance) > Decimal(".005"):
+                raise BadRequestError("STRUCTURED_DISTANCE_MISMATCH", error_code="STRUCTURED_DISTANCE_MISMATCH")
+            if distance is None:
+                result["planned_distance_km"] = estimate.quantize(Decimal(".01"))
+        if op.pace_text is not None:
+            canonical = values(op.model_copy(update={"pace_text": None}))["target_pace_text"]
+            if canonical and op.pace_text.replace(" ", "").replace("-", "–") != canonical:
+                raise BadRequestError("STRUCTURED_PACE_MISMATCH", error_code="STRUCTURED_PACE_MISMATCH")
+            if canonical:
+                result["target_pace_text"] = canonical
+    guidance = [("训练目的", op.training_purpose), ("执行注意", op.execution_notes), ("降级方案", op.fallback_plan)]
+    if op.planned_duration_minutes is not None:
+        guidance.append(("计划时长", f"{op.planned_duration_minutes} 分钟"))
+    result.update(focus_note="\n".join(f"{label}：{value}" for label, value in guidance if value) or None,
+                  main_type_raw=None)
+    return result
+
+
 def _lock_user(db, uid):
     if db.scalar(select(UserAccount.id).where(UserAccount.id == uid, UserAccount.status == "active").with_for_update()) is None:
         raise NotFoundError("USER_NOT_FOUND", error_code="USER_NOT_FOUND")
+
+
+def policy(db, uid, *, lock=False):
+    stmt = select(TrainingPlanWritePolicy).where(TrainingPlanWritePolicy.user_id == uid)
+    row = db.scalar(stmt.with_for_update().execution_options(populate_existing=True) if lock else stmt)
+    mode = row.mode if row else "REQUIRE_APPROVAL"
+    return mode if mode in {"DISABLED", "REQUIRE_APPROVAL", "DIRECT_WRITE"} else "DISABLED"
+
+
+def set_policy(db, uid, mode):
+    _lock_user(db, uid)
+    row = db.get(TrainingPlanWritePolicy, uid)
+    if row is None:
+        db.add(TrainingPlanWritePolicy(user_id=uid, mode=mode))
+    else:
+        row.mode = mode
+    db.flush()
+    return {"mode": mode}
+
+
+def _read_write_mode(db, uid, *, direct=False):
+    mode = policy(db, uid, lock=True)
+    if mode == "DISABLED" or (direct and mode != "DIRECT_WRITE"):
+        raise conflict("PLAN_WRITE_POLICY_DENIED")
+    return mode
 
 
 def proposal_view(p):
@@ -275,25 +358,73 @@ def recent_proposals(db, uid):
 
 
 def propose(db, uid, op, request_id):
+    return _stage(db, uid, op if isinstance(op, list) else [op], request_id)
+
+
+def _serialized(values):
+    distance = values["planned_distance_km"]
+    return {**values, "planned_distance_km": str(distance) if distance is not None else None}
+
+
+def _plan_batch(db, uid, operations):
+    dates = [op.date for op in operations]
+    if len({(op.date, op.session_index) for op in operations}) != len(operations):
+        raise conflict("DUPLICATE_BATCH_SLOT")
+    if (max(dates) - min(dates)).days > 6:
+        raise BadRequestError("BATCH_DATE_RANGE_EXCEEDED", error_code="BATCH_DATE_RANGE_EXCEEDED")
+    cycle = cycle_for(db, uid, lock=True)
+    targets = {}
+    for op in sorted(operations, key=lambda op: (op.date, op.session_index)):
+        _, block, w = _target(db, uid, op, cycle=cycle)
+        targets[op.date, op.session_index] = (block, w)
+    entries = []
+    for op in operations:
+        block, w = targets[op.date, op.session_index]
+        entries.append({"operation": op.model_dump(mode="json", exclude_unset=True), "cycle_id": cycle.id,
+                        "block_id": block.id, "before": snapshot(w) if w else None,
+                        "after": _serialized(_versioned_values(op))})
+    return entries
+
+
+def _stage(db, uid, operations, request_id, *, direct=False, dry_run=False):
     _lock_user(db, uid)
-    key = digest(request_id)
-    request = op.model_dump(mode="json", exclude_unset=True)
-    prior = db.scalar(select(TrainingPlanWriteProposal).where(
-        TrainingPlanWriteProposal.user_id == uid, TrainingPlanWriteProposal.request_hash == key).with_for_update())
-    if prior:
-        if prior.payload["operation"] != request:
-            raise conflict("REQUEST_ID_REUSED")
-        return proposal_view(prior)
-    cycle, block, w = _target(db, uid, op)
-    before = snapshot(w) if w else None
-    after = values(op, before)
-    payload = {"operation": request, "cycle_id": cycle.id, "block_id": block.id, "before": before,
-               "after": {**after, "planned_distance_km": str(after["planned_distance_km"]) if after["planned_distance_km"] is not None else None}}
+    _read_write_mode(db, uid, direct=direct)
+    key = digest(["direct", request_id] if direct else request_id)
+    request = [op.model_dump(mode="json", exclude_unset=True) for op in operations]
+    if not dry_run:
+        prior = db.scalar(select(TrainingPlanWriteProposal).where(
+            TrainingPlanWriteProposal.user_id == uid, TrainingPlanWriteProposal.request_hash == key).with_for_update())
+        if prior:
+            if [entry["operation"] for entry in _entries(prior.payload)] != request:
+                raise conflict("REQUEST_ID_REUSED")
+            return proposal_view(prior)
+    entries = _plan_batch(db, uid, operations)
+    payload = {"version": 2, "authorization_mode": "DIRECT_WRITE" if direct else "USER_APPROVAL", "entries": entries}
+    if len(entries) == 1:
+        payload.update(entries[0])  # compatibility for existing single-workout UIs
+    if dry_run:
+        return {"state": "PREVIEW", "preview": payload}
     p = TrainingPlanWriteProposal(user_id=uid, request_hash=key, content_hash=digest(payload),
-                                  payload=payload, expires_at=now()+timedelta(hours=24))
+                                  payload=payload, expires_at=now().replace(microsecond=0)+timedelta(hours=24))
     db.add(p)
     db.flush()
+    if direct:
+        return _execute(db, uid, p, direct=True)
     return proposal_view(p)
+
+
+def direct_write(db, uid, operations, request_id, *, dry_run=False):
+    return _stage(db, uid, operations, request_id, direct=True, dry_run=dry_run)
+
+
+def _entries(payload):
+    return payload["entries"] if payload.get("version") == 2 else [payload]
+
+
+def _require_current_update_preview(payload):
+    if payload.get("version") != 2 and payload["operation"]["operation"] == "UPDATE":
+        # Changing stale metadata was not covered by the historical approval hash.
+        raise conflict("UPDATE_REQUIRES_NEW_PREVIEW")
 
 
 def _check_hash(p, content_hash):
@@ -313,55 +444,92 @@ def _recheck_target(db, uid, payload):
 
 def approve(db, uid, ref, content_hash):
     _lock_user(db, uid)
+    _read_write_mode(db, uid)
     p = _proposal(db, uid, ref, lock=True)
     _check_hash(p, content_hash)
     if p.expires_at <= now():
         raise conflict("PROPOSAL_EXPIRED")
     if p.state not in {"PENDING", "APPROVED"}:
         raise conflict("PROPOSAL_NOT_APPROVABLE")
-    _recheck_target(db, uid, p.payload)
+    if p.payload.get("authorization_mode") == "DIRECT_WRITE":
+        raise conflict("PROPOSAL_NOT_APPROVABLE")
+    _require_current_update_preview(p.payload)
+    for entry in _entries(p.payload):
+        _recheck_target(db, uid, entry)
     p.state, p.approved_hash, p.approved_at = "APPROVED", content_hash, now()
+    return proposal_view(p)
+
+
+def reject(db, uid, ref, content_hash):
+    _lock_user(db, uid)
+    p = _proposal(db, uid, ref, lock=True)
+    _check_hash(p, content_hash)
+    if p.state == "REJECTED":
+        return proposal_view(p)
+    if p.expires_at <= now() or p.state not in {"PENDING", "APPROVED"}:
+        raise conflict("PROPOSAL_NOT_REJECTABLE")
+    p.state, p.approved_hash, p.approved_at = "REJECTED", None, None
     return proposal_view(p)
 
 
 def apply(db, uid, ref, content_hash):
     _lock_user(db, uid)
+    _read_write_mode(db, uid)
     p = _proposal(db, uid, ref, lock=True)
     _check_hash(p, content_hash)
+    if p.payload.get("authorization_mode") == "DIRECT_WRITE":
+        raise conflict("USER_APPROVAL_REQUIRED")
     if p.state == "APPLIED":
         return proposal_view(p)
     if p.expires_at <= now():
         raise conflict("PROPOSAL_EXPIRED")
     if p.state != "APPROVED" or p.approved_hash != content_hash:
         raise conflict("USER_APPROVAL_REQUIRED")
+    _require_current_update_preview(p.payload)
+    return _execute(db, uid, p)
+
+
+def _execute(db, uid, p, *, direct=False):
+    mode = "DIRECT_WRITE" if direct else "USER_APPROVAL"
+    index = None
     try:
         with db.begin_nested():
-            op, cycle, block, w = _recheck_target(db, uid, p.payload)
-            expected = values(op, p.payload["before"])
-            presented = {**expected, "planned_distance_km": str(expected["planned_distance_km"]) if expected["planned_distance_km"] is not None else None}
-            if presented != p.payload["after"]:
-                raise conflict("PREVIEW_CHANGED")
-            if w is None:
-                w = PlannedWorkout(user_id=uid, cycle_id=cycle.id, block_id=block.id, workout_date=op.date,
-                                   session_index=op.session_index, sort_order=op.session_index, plan_version=1, **expected)
-                db.add(w)
-            else:
-                for key, value in expected.items():
-                    setattr(w, key, value)
-                w.plan_version += 1
-            revision = w.plan_version
-            db.flush()
-            db.refresh(w)
-            if any(getattr(w, key) != val for key, val in expected.items()) or (
-                w.user_id, w.cycle_id, w.workout_date, w.session_index, w.plan_version
-            ) != (uid, cycle.id, op.date, op.session_index, revision):
-                raise conflict("READBACK_MISMATCH")
+            pending = []
+            for index, entry in enumerate(_entries(p.payload)):
+                op, cycle, block, w = _recheck_target(db, uid, entry)
+                expected = _versioned_values(op) if p.payload.get("version") == 2 else values(op, entry["before"])
+                if _serialized(expected) != entry["after"]:
+                    raise conflict("PREVIEW_CHANGED")
+                pending.append((op, cycle, block, w, expected))
+            written = []
+            for index, (op, cycle, block, w, expected) in enumerate(pending):
+                before_revision = w.plan_version if w is not None else None
+                if w is None:
+                    w = PlannedWorkout(user_id=uid, cycle_id=cycle.id, block_id=block.id, workout_date=op.date,
+                                       session_index=op.session_index, sort_order=op.session_index, plan_version=1, **expected)
+                    db.add(w)
+                else:
+                    for key, value in expected.items():
+                        setattr(w, key, value)
+                    w.plan_version += 1
+                revision = w.plan_version
+                db.flush()
+                db.refresh(w)
+                if any(getattr(w, key) != val for key, val in expected.items()) or (
+                    w.user_id, w.cycle_id, w.workout_date, w.session_index, w.plan_version
+                ) != (uid, cycle.id, op.date, op.session_index, revision):
+                    raise conflict("READBACK_MISMATCH")
+                written.append({"before_revision": before_revision, **display_snapshot(w)})
             mark_stale_for_context(db, user_id=uid, context_type="plan_validation", context_id=f"cycle:{cycle.id}",
                                    stale_reason="mcp_plan_workout_written")
-            result = {"verified": True, "workout": snapshot(w)}
-    except (ConflictError, NotFoundError, IntegrityError) as exc:
-        code = exc.error_code if isinstance(exc, (ConflictError, NotFoundError)) else "WRITE_CONFLICT"
-        p.state, p.result = "CONFLICT", {"verified": False, "code": code}
+            result = {"verified": True, "authorization_mode": mode, "batch_id": p.id, "request_id": p.request_hash,
+                      "workouts": written}
+            if len(written) == 1:
+                result["workout"] = snapshot(w)
+    except (BadRequestError, ConflictError, NotFoundError, IntegrityError) as exc:
+        code = exc.error_code if not isinstance(exc, IntegrityError) else "WRITE_CONFLICT"
+        p.state, p.result = "CONFLICT", {"verified": False, "code": code, "operation_index": index,
+                                       "authorization_mode": mode, "batch_id": p.id, "request_id": p.request_hash}
     else:
         p.state, p.result, p.applied_at = "APPLIED", result, now()
     return proposal_view(p)

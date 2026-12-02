@@ -16,8 +16,8 @@ from server.schemas.planned_workout import (
 from server.schemas.workout_log import WorkoutCompletionContextRead
 from server.services import planned_workout_service, workout_log_service
 from server.services import training_plan_write_service as plan_write
-from server.schemas.training_plan_write import ApproveWorkoutProposal
-from server.common.exceptions import NotFoundError
+from server.schemas.training_plan_write import ApproveWorkoutProposal, WriteModeInput
+from server.common.exceptions import BadRequestError, NotFoundError
 from planner_core.config import get_settings
 
 router = APIRouter(tags=["planned workouts"])
@@ -45,6 +45,37 @@ def approve_local_write_proposal(proposal_ref: str, payload: ApproveWorkoutPropo
     db.commit()
     response.headers["Cache-Control"] = "no-store"
     return result
+
+
+@router.post("/training-plan-write/proposals/{proposal_ref}/reject", dependencies=[Depends(require_plan_write_enabled)])
+def reject_local_write_proposal(proposal_ref: str, payload: ApproveWorkoutProposal,
+                                response: Response, db: Session = Depends(get_db),
+                                current_user: UserAccount = Depends(get_current_user)):
+    result = plan_write.reject(db, current_user.id, proposal_ref, payload.content_hash)
+    db.commit()
+    response.headers["Cache-Control"] = "no-store"
+    return result
+
+
+@router.get("/training-plan-write/policy", dependencies=[Depends(require_plan_write_enabled)])
+def get_plan_write_policy(response: Response, db: Session = Depends(get_db),
+                          current_user: UserAccount = Depends(get_current_user)):
+    response.headers["Cache-Control"] = "no-store"
+    return {"mode": plan_write.policy(db, current_user.id),
+            "direct_write_enabled": get_settings().mcp_training_plan_direct_write_enabled}
+
+
+@router.put("/training-plan-write/policy", dependencies=[Depends(require_plan_write_enabled)])
+def update_plan_write_policy(payload: WriteModeInput, response: Response, db: Session = Depends(get_db),
+                             current_user: UserAccount = Depends(get_current_user)):
+    if payload.mode == "DIRECT_WRITE" and not get_settings().mcp_training_plan_direct_write_enabled:
+        raise NotFoundError("DIRECT_WRITE_DISABLED", error_code="DIRECT_WRITE_DISABLED")
+    if payload.mode == "DIRECT_WRITE" and not payload.confirm_direct_write:
+        raise BadRequestError("EXPLICIT_CONFIRMATION_REQUIRED", error_code="EXPLICIT_CONFIRMATION_REQUIRED")
+    result = plan_write.set_policy(db, current_user.id, payload.mode)
+    db.commit()
+    response.headers["Cache-Control"] = "no-store"
+    return {**result, "direct_write_enabled": get_settings().mcp_training_plan_direct_write_enabled}
 
 
 @router.get("/planned-workouts", response_model=list[PlannedWorkoutWithLogRead])

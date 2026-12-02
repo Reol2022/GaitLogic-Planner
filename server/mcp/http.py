@@ -146,10 +146,13 @@ class McpHttpSecurityMiddleware:
                 except AppError as exc:
                     await rejection(exc)(scope, receive, send)
                     return
-            from server.mcp.catalog import PLAN_WRITE_SCOPE, PLAN_WRITE_SCOPED
+            from server.mcp.catalog import PLAN_DIRECT_SCOPE, PLAN_WRITE_SCOPE, PLAN_WRITE_SCOPED
             plan_scope_missing = (self.dependencies.settings.mcp_oauth_enabled
                 and self.dependencies.settings.mcp_training_plan_write_enabled and PLAN_WRITE_SCOPE not in identity.scopes)
-            if (request.method == "POST" and (self.dependencies.settings.security_controls_enabled or plan_scope_missing
+            direct_scope_missing = (self.dependencies.settings.mcp_oauth_enabled
+                and self.dependencies.settings.mcp_training_plan_write_enabled
+                and self.dependencies.settings.mcp_training_plan_direct_write_enabled and PLAN_DIRECT_SCOPE not in identity.scopes)
+            if (request.method == "POST" and (self.dependencies.settings.security_controls_enabled or plan_scope_missing or direct_scope_missing
                 or (self.dependencies.settings.mcp_oauth_enabled and "mcp:recovery:read" not in identity.scopes))):
                 # Inspect only a bounded in-memory RPC envelope. Replay it for
                 # the SDK unchanged; never trust Mcp-Name headers or log a body.
@@ -173,10 +176,15 @@ class McpHttpSecurityMiddleware:
                     root.set_status("FAILED", error_code=McpErrorCode.INSUFFICIENT_PERMISSION.value)
                     await _scope_challenge(self.dependencies.settings)(scope, receive, send)
                     return
-                if (plan_scope_missing and isinstance(payload, dict) and payload.get("method") == "tools/call"
-                    and isinstance(params, dict) and isinstance(params.get("name"), str) and params["name"] in PLAN_WRITE_SCOPED):
-                    await _scope_challenge(self.dependencies.settings, PLAN_WRITE_SCOPE)(scope, receive, send)
-                    return
+                if isinstance(payload, dict) and payload.get("method") == "tools/call" and isinstance(params, dict):
+                    name = params.get("name")
+                    if direct_scope_missing and name == "write_training_plan":
+                        await _scope_challenge(self.dependencies.settings, PLAN_DIRECT_SCOPE)(scope, receive, send)
+                        return
+                    if (plan_scope_missing and isinstance(name, str) and name in PLAN_WRITE_SCOPED
+                        and not (name == "get_training_plan_proposal_status" and PLAN_DIRECT_SCOPE in identity.scopes)):
+                        await _scope_challenge(self.dependencies.settings, PLAN_WRITE_SCOPE)(scope, receive, send)
+                        return
                 if (self.dependencies.settings.security_controls_enabled and isinstance(payload, dict)
                     and payload.get('method') == 'tools/call' and isinstance(params, dict)
                     and params.get('name') == 'retrieve_training_knowledge'):
@@ -258,6 +266,8 @@ def create_mcp_http_app(
         knowledge_tool_factory=resolved.knowledge_tool_factory,
         knowledge_resource_service=resolved.knowledge_resource_service,
         enable_plan_write=resolved.settings.mcp_oauth_enabled and resolved.settings.mcp_training_plan_write_enabled,
+        enable_direct_write=resolved.settings.mcp_oauth_enabled and resolved.settings.mcp_training_plan_write_enabled
+            and resolved.settings.mcp_training_plan_direct_write_enabled,
     )
     sdk_app = server.streamable_http_app(
         streamable_http_path="/mcp",

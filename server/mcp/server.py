@@ -24,7 +24,7 @@ from server.mcp.schemas import (
     McpTodayPlanResult,
 )
 from server.mcp.facts_v2 import McpRecoveryTrendResult, McpTrainingDetailResult
-from server.schemas.training_plan_write import SingleWorkoutProposalInput
+from server.schemas.training_plan_write import MAX_OPERATIONS, SingleWorkoutProposalInput
 
 
 class GaitLogicMcpServer(MCPServer):
@@ -38,20 +38,27 @@ class GaitLogicMcpServer(MCPServer):
 
     _ARGUMENT_NAMES = {**TOOL_ARGUMENTS, **PLAN_WRITE_ARGUMENTS}
 
+    async def list_tools(self):
+        tools = await super().list_tools()
+        return [tool.model_copy(update={"input_schema": _inline_schema(tool.input_schema)})
+                if tool.name in {"propose_training_plan", "write_training_plan"} else tool for tool in tools]
+
     async def call_tool(self, name, arguments, context=None):
         allowed = self._ARGUMENT_NAMES.get(name)
         if allowed is not None:
             if set(arguments) - allowed:
                 raise ToolError("INVALID_ARGUMENT")
-            if name == "propose_training_plan":
+            if name in {"propose_training_plan", "write_training_plan"}:
                 ops = arguments.get("operations")
-                if isinstance(ops, list) and (len(ops) != 1 or (
-                    isinstance(ops[0], dict) and ops[0].get("operation") not in ("CREATE", "UPDATE")
+                if isinstance(ops, list) and (not 1 <= len(ops) <= MAX_OPERATIONS or any(
+                    isinstance(op, dict) and op.get("operation") not in ("CREATE", "UPDATE") for op in ops
                 )):
                     raise ToolError("UNSUPPORTED_OPERATION")
                 try:
-                    SingleWorkoutProposalInput.model_validate(arguments)
-                except ValidationError:
+                    if "dry_run" in arguments and type(arguments["dry_run"]) is not bool:
+                        raise ValueError("Boolean required")
+                    SingleWorkoutProposalInput.model_validate({k: v for k, v in arguments.items() if k != "dry_run"})
+                except (ValidationError, ValueError):
                     raise ToolError("INVALID_ARGUMENT") from None
             if name == "get_recent_training":
                 for key, lower, upper in (("days", 1, 90), ("limit", 1, 20)):
@@ -82,6 +89,24 @@ class GaitLogicMcpServer(MCPServer):
         return await super().call_tool(name, arguments, context)
 
 
+def _inline_schema(schema):
+    definitions = schema.get("$defs", {})
+
+    def expand(value):
+        if isinstance(value, list):
+            return [expand(item) for item in value]
+        if not isinstance(value, dict):
+            return value
+        if "$ref" in value:
+            name = value["$ref"].removeprefix("#/$defs/")
+            return {**expand(definitions[name]), **expand({k: v for k, v in value.items() if k != "$ref"})}
+        # Discriminator mappings also contain refs; the literal `kind` on
+        # each expanded oneOf member already expresses the same constraint.
+        return {k: expand(v) for k, v in value.items() if k not in {"$defs", "discriminator"}}
+
+    return expand(schema)
+
+
 def create_mcp_server(
     execution_context: McpExecutionContext | None = None,
     *,
@@ -89,6 +114,7 @@ def create_mcp_server(
     knowledge_tool_factory: KnowledgeToolFactory | None = None,
     knowledge_resource_service: McpKnowledgeResourceService | None = None,
     enable_plan_write: bool = False,
+    enable_direct_write: bool = False,
 ) -> MCPServer:
     """Create a server with six read-only tools plus safe knowledge primitives.
 
@@ -181,8 +207,9 @@ def create_mcp_server(
         return adapter.get_recovery_trend(days=days,start_date=start_date,end_date=end_date)
 
     if enable_plan_write:
-        register_plan_tools(mcp, context)
-    register_knowledge_primitives(mcp, knowledge_resource_service or McpKnowledgeResourceService(), plan_write=enable_plan_write)
+        register_plan_tools(mcp, context, enable_direct_write=enable_direct_write)
+    register_knowledge_primitives(mcp, knowledge_resource_service or McpKnowledgeResourceService(),
+                                  plan_write=enable_plan_write, direct_write=enable_direct_write)
 
     return mcp
 

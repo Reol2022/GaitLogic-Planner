@@ -13,6 +13,7 @@
       </router-link>
     </section>
 
+    <TrainingPlanWriteSettings />
     <section class="panel advanced-panel"><el-collapse><el-collapse-item title="高级设置入口" name="advanced">
           <div class="advanced-grid">
             <router-link v-for="item in advancedItems" :key="item.path" :to="myEntryLink(item.path)" class="advanced-link">
@@ -42,6 +43,7 @@ import {
   TrendCharts,
 } from "@element-plus/icons-vue";
 import { listDataSyncProviders } from "@/api/dataSync";
+import TrainingPlanWriteSettings from "@/components/TrainingPlanWriteSettings.vue";
 
 const garminSyncVisible = ref(false);
 

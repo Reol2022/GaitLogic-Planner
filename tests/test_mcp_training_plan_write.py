@@ -16,15 +16,17 @@ from sqlalchemy.schema import CreateTable
 from planner_core.config import Settings, get_settings
 from planner_core.database.models import (
     Base, ExternalAccountConnection, ExternalActivity, ExternalActivityResolution, McpOAuthGrant, PlannedWorkout, TrainingBlock, TrainingCycle,
-    TrainingPlanWriteProposal, TrainingRuleEvaluation, UserAccount, WorkoutLog, WorkoutLogExternalActivity,
+    TrainingPlanWritePolicy, TrainingPlanWriteProposal, TrainingRuleEvaluation, UserAccount, WorkoutLog, WorkoutLogExternalActivity,
 )
 from planner_core.enums import TrainingCycleStatus, WorkoutStatusNormalized
 from scripts.upgrade_structured_workout import downgrade, upgrade
+from scripts import upgrade_plan_write_policy
 from server.api.deps import get_db
 from server.api.routes import planned_workouts, training_calendar
 from server.api.routes import mcp_oauth
 from server.common.exceptions import AppError, ConflictError, app_error_handler
-from server.mcp.catalog import PLAN_WRITE_SCOPE
+from server.domain.structured_workout import WorkoutSpecification
+from server.mcp.catalog import PLAN_DIRECT_SCOPE, PLAN_WRITE_SCOPE
 from server.mcp.http import McpHttpDependencies, create_mcp_http_app
 from server.schemas.training_plan_write import SingleWorkoutOperation
 from server.services import training_plan_write_service as service
@@ -47,7 +49,8 @@ def lab(request, tmp_path, monkeypatch):
     else:
         engine = create_engine("sqlite:///" + (tmp_path / "plan.db").as_posix())
     models = (UserAccount, TrainingCycle, TrainingBlock, PlannedWorkout, WorkoutLog, TrainingRuleEvaluation,
-              ExternalActivity, WorkoutLogExternalActivity, ExternalActivityResolution, McpOAuthGrant, TrainingPlanWriteProposal)
+              ExternalActivity, WorkoutLogExternalActivity, ExternalActivityResolution, McpOAuthGrant, TrainingPlanWriteProposal,
+              TrainingPlanWritePolicy)
     tables = {model.__table__ for model in models}
     pending = list(tables)
     while pending:
@@ -97,6 +100,7 @@ def lab(request, tmp_path, monkeypatch):
                   for key, user, scopes in [
                       ("owner", owner, ["mcp:read", PLAN_WRITE_SCOPE]),
                       ("read", owner, ["mcp:read"]),
+                      ("direct", owner, ["mcp:read", PLAN_DIRECT_SCOPE]),
                       ("stranger", stranger, ["mcp:read", PLAN_WRITE_SCOPE]),
                   ]}
         tokens["web"] = create_access_token(owner)
@@ -123,6 +127,170 @@ def operation(day):
                 ]},
                 {"kind": "COOLDOWN", "end": {"kind": "DISTANCE", "meters": 2000}},
             ]}}
+
+
+def _repeat_op(day, session, count, meters, fastest, slowest, rest_seconds):
+    run = {"kind": "RUN", "end": {"kind": "DISTANCE", "meters": meters},
+           "target": {"kind": "PACE_RANGE", "fastest_seconds_per_km": fastest, "slowest_seconds_per_km": slowest}}
+    recovery = {"kind": "RECOVERY", "end": {"kind": "TIME", "seconds": rest_seconds}}
+    return {"operation": "CREATE", "date": day.isoformat(), "session_index": session,
+            "title": f"Synthetic {count} x {meters}", "training_type": "interval_speed",
+            "structured_workout": {"name": "Synthetic", "steps": [
+                {"kind": "REPEAT", "iterations": count - 1, "steps": [run, recovery]}, run]}}
+
+
+def test_direct_write_http_scope_policy_and_structured_batch(lab, monkeypatch):
+    _, factory, settings, day, uid, tokens, legacy_id = lab
+    rest = FastAPI()
+    rest.add_exception_handler(AppError, app_error_handler)
+    rest.include_router(planned_workouts.router, prefix="/api")
+    rest.include_router(training_calendar.router, prefix="/api")
+
+    def db_dep():
+        with factory() as db:
+            yield db
+
+    rest.dependency_overrides[get_db] = db_dep
+    old_settings = settings
+    settings = settings.model_copy(update={"mcp_training_plan_direct_write_enabled": True})
+    monkeypatch.setenv("MCP_TRAINING_PLAN_DIRECT_WRITE_ENABLED", "true")
+    get_settings.cache_clear()
+    web_headers = {"Authorization": "Bearer " + tokens["web"]}
+    policy_path = "/api/training-plan-write/policy"
+    existing_day = day + timedelta(days=1)
+    am = _repeat_op(existing_day, 1, 3, 2000, 200, 202, 90)
+    am.update(operation="UPDATE", workout_id=legacy_id, expected_version=1, training_purpose="新训练目的")
+    pm = _repeat_op(existing_day, 2, 15, 400, 195, 200, 30)
+    easy = {"operation": "CREATE", "date": day.isoformat(), "session_index": 1,
+            "title": "Synthetic easy", "training_type": "easy", "distance_km": 10}
+    with factory.begin() as db:
+        existing = db.get(PlannedWorkout, legacy_id)
+        existing.focus_note = "旧计划125分钟"
+        db.add(TrainingBlock(user_id=uid, cycle_id=existing.cycle_id, block_name="overlap", sort_order=2,
+                             start_date=existing_day, end_date=existing_day))
+    with TestClient(create_mcp_http_app(dependencies=McpHttpDependencies(settings=old_settings, session_factory=factory))) as off:
+        assert "write_training_plan" not in {t["name"] for t in _request(off, _headers(tokens["direct"]), "tools/list", {})["result"]["tools"]}
+    with TestClient(create_mcp_http_app(dependencies=McpHttpDependencies(settings=settings, session_factory=factory))) as mcp, TestClient(rest) as web:
+        def call(name, arguments, token="direct"):
+            return _request(mcp, _headers(tokens[token]), "tools/call", {"name": name, "arguments": arguments})["result"]
+
+        def data(name, arguments, token="direct"):
+            result = call(name, arguments, token)
+            assert not result.get("isError"), result
+            return result["structuredContent"]
+
+        tools = {t["name"]: t for t in _request(mcp, _headers(tokens["direct"]), "tools/list", {})["result"]["tools"]}
+        for name in ("write_training_plan", "propose_training_plan"):
+            schema = tools[name]["inputSchema"]
+            assert "$ref" not in str(schema) and "$defs" not in schema
+            props = schema["properties"]["operations"]["items"]["properties"]
+            assert "interval_speed" in props["training_type"]["enum"]
+            assert any("steps" in item.get("properties", {}) for item in props["structured_workout"]["anyOf"])
+        args = {"operations": [am, pm, easy], "client_request_id": "synthetic-direct-batch"}
+        assert data("get_training_plan_write_capabilities", {})["mode"] == "REQUIRE_APPROVAL"
+        assert "PLAN_WRITE_POLICY_DENIED" in str(call("write_training_plan", args))
+        assert web.put(policy_path, headers=web_headers, json={"mode": "DIRECT_WRITE"}).status_code == 400
+        assert web.put(policy_path, headers={"Authorization": "Bearer " + tokens["direct"]},
+                       json={"mode": "DIRECT_WRITE", "confirm_direct_write": True}).status_code == 401
+        assert web.put(policy_path, headers=web_headers, json={"mode": "DIRECT_WRITE", "confirm_direct_write": True}).status_code == 200
+        denied = mcp.post("/mcp", headers=_headers(tokens["owner"]), json={"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                         "params": {"name": "write_training_plan", "arguments": args}})
+        assert denied.status_code == 403 and PLAN_DIRECT_SCOPE in denied.headers["WWW-Authenticate"]
+        assert data("write_training_plan", {**args, "dry_run": True})["state"] == "PREVIEW"
+        with factory() as db:
+            assert db.scalar(select(func.count(TrainingPlanWriteProposal.id))) == 0
+        result = data("write_training_plan", args)
+        assert result["state"] == "APPLIED" and result["result"]["verified"]
+        assert data("write_training_plan", args) == result
+        assert data("get_training_plan_proposal_status", {"proposal_ref": result["proposal_ref"]})["state"] == "APPLIED"
+        with factory() as db:
+            audit = db.get(TrainingPlanWriteProposal, result["proposal_ref"])
+            assert audit.approved_at is None and audit.approved_hash is None
+        a, b, _ = result["result"]["workouts"]
+        assert a["workout_id"] == legacy_id and a["block_id"] == b["block_id"]
+        assert "125" not in a["focus_note"] and "新训练目的" in a["focus_note"] and a["distance_km"] is None
+        assert a["structured_totals"]["total_distance_kind"] == "UNKNOWN"
+        assert a["structured_totals"]["main_run_distance_target_m"] == 6000
+        for record, runs, recoveries in [(a, 3, 2), (b, 15, 14)]:
+            steps = WorkoutSpecification.model_validate(record["structured_workout"]).expanded_steps()
+            assert sum(s.kind == "RUN" for s in steps) == runs
+            assert sum(s.kind == "RECOVERY" for s in steps) == recoveries and steps[-1].kind == "RUN"
+        today = web.get("/api/today", headers=web_headers, params={"date": existing_day.isoformat()}).json()
+        assert [w["session_index"] for w in today] == [1, 2]
+        calendar = web.get("/api/training-calendar", headers=web_headers, params={"month": existing_day.strftime("%Y-%m")}).json()
+        sessions = next(item["sessions"] for item in calendar["days"] if item["date"] == existing_day.isoformat())
+        assert [w["planned_workout_id"] for w in sessions] == [a["workout_id"], b["workout_id"]]
+        with factory.begin() as db:
+            db.add_all([WorkoutLog(user_id=uid, planned_workout_id=row["workout_id"], session_index=row["session_index"],
+                                   actual_distance_km=6, review_note="synthetic note") for row in (a, b)])
+        scope = {"start_date": existing_day.isoformat(), "end_date": existing_day.isoformat()}
+        same_day = data("get_training_plan", scope)["days"][0]["workouts"]
+        assert [row["session_index"] for row in same_day] == [1, 2]
+        assert all(row["conflict"] == "LOG_ASSOCIATED" for row in same_day)
+        assert web.put(policy_path, headers=web_headers, json={"mode": "DISABLED"}).status_code == 200
+        assert "PLAN_WRITE_POLICY_DENIED" in str(call("write_training_plan", args))
+        assert "PLAN_WRITE_POLICY_DENIED" in str(call("propose_training_plan", args, "owner"))
+
+
+def test_approved_batch_rolls_back_after_second_write(lab, monkeypatch):
+    _, factory, _, day, uid, _, _ = lab
+    ops = [SingleWorkoutOperation.model_validate(operation(day + timedelta(days=offset))) for offset in (0, 2)]
+    with factory.begin() as db:
+        staged = service.propose(db, uid, ops, "synthetic-batch-rollback")
+        service.approve(db, uid, staged["proposal_ref"], staged["content_hash"])
+
+    original = service.mark_stale_for_context
+
+    def fail(db, **kwargs):
+        assert db.scalar(select(func.count(PlannedWorkout.id))) == 3
+        raise service.conflict("SYNTHETIC_POST_WRITE_CONFLICT")
+
+    monkeypatch.setattr(service, "mark_stale_for_context", fail)
+    with factory.begin() as db:
+        applied = service.apply(db, uid, staged["proposal_ref"], staged["content_hash"])
+        assert applied["state"] == "CONFLICT" and not applied["result"]["verified"]
+    monkeypatch.setattr(service, "mark_stale_for_context", original)
+    with factory() as db:
+        assert db.scalar(select(func.count(PlannedWorkout.id))) == 1
+
+
+def test_policy_migration_and_rollback(lab):
+    engine, factory, _, _, uid, _, legacy_id = lab
+    if engine.dialect.name != "mysql":
+        pytest.skip("MySQL migration only")
+    with engine.begin() as connection:
+        upgrade_plan_write_policy.downgrade(connection)
+        assert not inspect(connection).has_table("training_plan_write_policies")
+        upgrade_plan_write_policy.upgrade(connection)
+        upgrade_plan_write_policy.upgrade(connection)
+    with factory.begin() as db:
+        assert service.policy(db, uid) == "REQUIRE_APPROVAL"
+        service.set_policy(db, uid, "DISABLED")
+        assert db.get(PlannedWorkout, legacy_id).plan_version == 1
+    with engine.begin() as connection:
+        with pytest.raises(RuntimeError, match="PLAN_WRITE_POLICIES_EXIST"):
+            upgrade_plan_write_policy.downgrade(connection)
+
+
+def test_mysql_direct_concurrent_distinct_requests_cannot_duplicate_slot(lab):
+    engine, factory, _, day, uid, _, _ = lab
+    if engine.dialect.name != "mysql":
+        pytest.skip("MySQL row locking only")
+    with factory.begin() as db:
+        service.set_policy(db, uid, "DIRECT_WRITE")
+    op = SingleWorkoutOperation.model_validate(operation(day))
+
+    def submit(index):
+        try:
+            with factory.begin() as db:
+                return service.direct_write(db, uid, [op], f"synthetic-slot-{index}")["state"]
+        except ConflictError as exc:
+            return exc.error_code
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert sorted(pool.map(submit, range(2))) == ["APPLIED", "SLOT_OCCUPIED"]
+    with factory() as db:
+        assert db.scalar(select(func.count()).select_from(PlannedWorkout).where(PlannedWorkout.workout_date == day)) == 1
 
 
 def test_single_workout_http_and_calendar(lab):
@@ -158,7 +326,7 @@ def test_single_workout_http_and_calendar(lab):
             "params": {"name": "propose_training_plan", "arguments": proposal_args},
         })
         assert denied.status_code == 403 and PLAN_WRITE_SCOPE in denied.headers["WWW-Authenticate"]
-        assert "UNSUPPORTED_OPERATION" in str(call("propose_training_plan", {**proposal_args, "operations": [op, op]}))
+        assert "DUPLICATE_BATCH_SLOT" in str(call("propose_training_plan", {**proposal_args, "operations": [op, op]}))
         pending = data("propose_training_plan", proposal_args)
         assert pending["state"] == "PENDING"
         ref = {"proposal_ref": pending["proposal_ref"]}
@@ -212,7 +380,8 @@ def test_single_workout_http_and_calendar(lab):
                         headers=wh, json={"content_hash": stale_args["content_hash"]}).status_code == 200
         with factory.begin() as db:
             db.get(PlannedWorkout, legacy_id).planned_content = "其他客户端修改，但未更新版本"
-        assert data("apply_training_plan", stale_args)["result"] == {"verified": False, "code": "PLAN_CHANGED"}
+        stale_result = data("apply_training_plan", stale_args)["result"]
+        assert (stale_result["verified"], stale_result["code"], stale_result["operation_index"]) == (False, "PLAN_CHANGED", 0)
         pending = data("propose_training_plan", {"operations": [{**changed, "expected_version": updated["revision"]}],
                                                  "client_request_id": "synthetic-protected"})
         args = {"proposal_ref": pending["proposal_ref"], "content_hash": pending["content_hash"]}
@@ -220,7 +389,8 @@ def test_single_workout_http_and_calendar(lab):
                         headers=wh, json={"content_hash": args["content_hash"]}).status_code == 200
         with factory.begin() as db:
             db.add(WorkoutLog(user_id=uid, planned_workout_id=saved["workout_id"], actual_distance_km=12))
-        assert data("apply_training_plan", args)["result"] == {"verified": False, "code": "LOG_ASSOCIATED"}
+        protected_result = data("apply_training_plan", args)["result"]
+        assert (protected_result["verified"], protected_result["code"], protected_result["operation_index"]) == (False, "LOG_ASSOCIATED", 0)
         with factory() as db:
             assert db.get(PlannedWorkout, saved["workout_id"]).plan_version == updated["revision"]
             assert db.scalar(select(WorkoutLog.actual_distance_km)) == 12
@@ -403,7 +573,7 @@ def test_mysql_apply_waits_for_sync_transaction_and_reads_committed_facts(lab, m
             assert reading.wait(timeout=8)
             assert not pending.done()
         result = pending.result(timeout=8)
-    assert result["result"] == {"verified": False, "code": "LOG_ASSOCIATED"}
+    assert not result["result"]["verified"] and result["result"]["code"] == "LOG_ASSOCIATED"
     with factory.begin() as db:
         assert db.get(WorkoutLog, log_id).actual_distance_km == 5
         assert db.get(PlannedWorkout, workout_id).plan_version == op.expected_version

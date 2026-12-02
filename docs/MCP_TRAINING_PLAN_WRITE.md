@@ -1,8 +1,19 @@
-# MCP 本地课表写入：单日 MVP
+# MCP 本地课表写入
 
 本功能只操作 GaitLogic 的本地 `PlannedWorkout`，不向 Garmin/COROS 下发，也不自行创建训练周期。默认关闭。现有六个工具和旧 `get_today_plan` 响应不变。
 
-## 用户操作
+## V1.1：批量与直接写入（本地开发，尚未部署）
+
+- 查询 `get_training_plan` 后，按每堂课提供 `date`、`session_index` 和 `operation`。UPDATE 还需要 `workout_id` 和 `expected_version`；CREATE 不传二者。一个批次最多 14 堂、覆盖连续最多 7 个自然日；未指定的课表不变，休息用 `training_type: rest`，不使用删除。
+- 审批模式沿用 `propose_training_plan` → 账户持有人在训练日历或兼容的小程序确认 → `apply_training_plan`。批次只确认一次。`get_training_plan_proposal_status` 返回既有状态和写入回执。
+- 直接模式需同时开启服务端 `MCP_TRAINING_PLAN_WRITE_ENABLED` 和 `MCP_TRAINING_PLAN_DIRECT_WRITE_ENABLED`，账户持有人在「我的 → AI 训练计划写入权限」开启直接写入，且客户端有独立 `mcp:training_plan:direct_write` scope。旧审批 scope 不变，重新发现工具不会授予 scope。开启后，先用 `get_training_plan_write_capabilities` 查看实际能力；`write_training_plan` 接收 `operations`、`client_request_id` 和可选 `dry_run`。预览不落库。重试沿用同一请求标识与操作序列；不要用同一标识提交不同内容。
+- 两种模式共用版本、日志事实、用户、周期和槽位校验。直接写入回执记为 `DIRECT_WRITE`，不生成站内审批时间。用户改回审批或关闭，下一次直接写入会重新检查并拒绝。完整执行须同时满足 `APPLIED` 和 `result.verified=true`；可从回执读取每堂课的版本和内容。任何冲突均不保留部分计划写入。
+- 新提案可传 `training_purpose`、`execution_notes`、`fallback_plan`、`planned_duration_minutes`。它们写入现有计划说明 `focus_note`，未提供的旧指导会清除。新的 UPDATE 不会隐式沿用旧结构；如仍适用，请随请求提交完整结构。执行日志、用户实绩备注及来源留存字段不变。
+- V1.0 尚未执行的 UPDATE 提案需重新生成并确认，旧审批哈希没有覆盖指导字段的变更。历史回执及已执行提案不受影响。
+- 结构以米、秒、秒/公里表示。若末组不恢复，用 `N−1` 次「跑＋恢复」重复组，再放一条独立跑步步骤。例如 3×2000 米只有 2 次恢复；15×400 米只有 14 次。计时恢复无法推出精确总距时，优先不传总距；回读区分主课距离、精确总距、估计总距或未知。
+- 迁移顺序：备份后先确保已应用 V1.0 的 `python -m scripts.upgrade_structured_workout`，再执行 `python -m scripts.upgrade_plan_write_policy`。保持直接开关关闭，先验证审批及旧客户端；只有获得独立上线授权再开启直接工具。回滚时关闭 MCP 写入两个开关，并保留策略表和回执；数据库有已保存策略时迁移脚本拒绝删除表。V1.0 应用不识别 V1.1 用户级禁用策略，不可在回滚到旧应用时带写入开关继续运行。
+
+## V1.0 线上用法（单日）
 
 1. 通过 `get_training_plan(start_date, end_date)` 读取有效活动周期，最多 31 天。日期状态包括 `NO_ACTIVE_PLAN`、`UNSCHEDULED`、`REST`、`SCHEDULED`。
 2. `propose_training_plan` 传入 `operations`（恰好一项）及稳定的 `client_request_id`。字段为 `operation`、`date`、`session_index`（从 1 开始）、`title`、`training_type` 以及可选 `distance_km`、`pace_text`、`structured_workout`；UPDATE 还需要查询结果的 `workout_id` 和 `revision`（发为 `expected_version`）。多项、删除等操作返回 `UNSUPPORTED_OPERATION`，不做部分变更。

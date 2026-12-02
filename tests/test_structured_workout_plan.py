@@ -65,14 +65,17 @@ def test_synthetic_structured_workout_round_trip_and_legacy_null():
     engine.dispose()
 
 
-def test_single_proposal_rejects_identity_injection_batch_and_unversioned_update():
+def test_proposal_accepts_bounded_batch_and_rejects_identity_injection_and_unversioned_update():
     operation = {"operation": "CREATE", "date": "2026-12-03", "session_index": 1,
                  "title": "Synthetic", "training_type": "easy"}
     data = {"operations": [operation], "client_request_id": "synthetic-0001"}
     assert SingleWorkoutProposalInput.model_validate(data).operations[0].session_index == 1
+    assert len(SingleWorkoutProposalInput.model_validate({**data, "operations": [
+        operation, {**operation, "session_index": 2},
+    ]}).operations) == 2
     for invalid in (
         {**data, "user_id": 1},
-        {**data, "operations": [operation, operation]},
+        {**data, "operations": [operation] * 15},
         {**data, "operations": [{**operation, "operation": "UPDATE", "workout_id": 1}]},
         {**data, "operations": [{**operation, "session_index": 0}]},
     ):
