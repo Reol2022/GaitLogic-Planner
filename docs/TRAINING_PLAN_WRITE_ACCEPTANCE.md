@@ -2,7 +2,7 @@
 
 范围：单日、单操作 CREATE／UPDATE；不存在生产数据、模型生成或设备写入。功能开关默认关闭。
 
-生产跟踪：已部署 `3ad7522`，增量迁移与只读兼容检查通过。2026-12-02 开启生产单日课表功能：服务端配置下工具注册为 10 个，公开 OAuth 元数据公布 `mcp:training_plan:write`，旧连接只读查询通过。当前 ChatGPT 连接尚未发现新工具，真实写入未验收；Runner Memory 仍关闭。
+生产跟踪：`3ad7522` 发布时的增量迁移与只读兼容检查通过。2026-12-02 开启生产单日课表功能，服务端注册 10 个工具；真实 ChatGPT 客户端随后确认发现工具并成功读取计划。占位日志修复 `818161c` 已上线，两个公开入口均验证运行提交及健康状态，Smart Sync 服务正常，OAuth 元数据继续公布 `mcp:training_plan:write`。本次未执行数据库迁移或真实课表写入；未变更 Runner Memory 开关。
 
 | 门禁 | 本地结论 | 证据 |
 | --- | --- | --- |
@@ -19,5 +19,7 @@
 | PRODUCTION_RELEASE | 服务端发布 GO；真实客户端写入待验收 | 已核验线上版本、迁移、只读兼容、新工具注册与 OAuth 元数据。真实客户端新增 scope 授权与正式写入尚未验收；全量仍有历史 MCP 分页失败。 |
 
 Windows／Python 3.11 后端全量：**1,472 通过、212 跳过、1 失败**。失败为旧 [MCP 分页断言](evaluation/MCP_LEGACY_PAGINATION_TRIAGE.md)：`test_legacy_page_one_gets_real_cursor_and_full_window_summary`，未修改或跳过该断言。隔离 MySQL 和 SQLite 定向验收（含结构化测试）：**9 通过、1 跳过**；跳过是 SQLite 参数上的 MySQL 专属迁移用例。
+
+占位日志修复定向重测：`tests/test_mcp_training_plan_write.py` 与 `tests/test_release_version_consistency.py` 共 **20 通过、11 跳过**。本次未配置隔离 MySQL，新增的同步事务竞争场景未实测；不能用 SQLite 验证替代 InnoDB 锁行为。
 
 配置、迁移及操作说明见 [MCP 本地课表写入](MCP_TRAINING_PLAN_WRITE.md)。
