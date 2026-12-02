@@ -1,6 +1,6 @@
 # MCP 本地课表写入 V1.1 验收
 
-范围：本地开发和隔离验收。生产版本只读核对为 `818161c`（应用 `0.16.8`）；开发从与远程 `master` 一致的 `ce7e96e` 分出 `feat/mcp-training-plan-write-v1.1`。小程序位于独立移动工作树，从 `931f8fe` 分出 `feat/mobile-mcp-plan-write-v1.1`（`f2be146`、`27c5541`）。未合并主分支、未推送、未部署或修改生产数据。
+开发从 `ce7e96e` 分出 `feat/mcp-training-plan-write-v1.1`。小程序位于独立移动工作树，从 `931f8fe` 分出 `feat/mobile-mcp-plan-write-v1.1`（`f2be146`、`27c5541`）。审批模式已从 `818161c` 切换到 `49ec251`（应用 `0.16.8`）；直接写入未启用，小程序未发布。未在生产写入课表。
 
 ## 根因与变更
 
@@ -31,8 +31,10 @@
 | MINI_PROGRAM_PERMISSION_SETTINGS | GO（开发构建及组件）；真机 BLOCKED | 直接写入须明确确认；可撤销；未在真机发送真实账号请求。 |
 | MYSQL_PERSISTENCE | GO（隔离 MySQL 8.0.46） | 环回独立空库；建表、重复迁移、空表回滚再升级、拒绝删除含授权策略的表，以及 JSON、写入回读与并发。 |
 | HISTORICAL_LOG_PROTECTION | GO（隔离） | 空占位保持原样；实际数据、设备关联、晚到同步事实和 revision 冲突继续阻止覆盖。 |
-| PRODUCTION_READBACK | BLOCKED | V1.1 未部署；仅只读核对旧版本。 |
-| REAL_CHATGPT_CLIENT_ACCEPTANCE | BLOCKED | 尚未发布 V1.1，不使用生产课表或凭据模拟该结果。 |
+| PRODUCTION_READBACK | GO（部署检查）；真实业务回读 BLOCKED | 两域名版本、健康、未认证策略接口 401、Web 资源、Smart Sync 验证通过；未使用真实用户权限执行提案或回读。 |
+| REAL_CHATGPT_CLIENT_ACCEPTANCE | BLOCKED | 尚未在真实客户端验证 V1.1 批量审批，直接写入权限和工具未上线启用。 |
+
+生产切换前完成 MySQL 压缩备份和完整性读取检查；新增策略表，重复迁移通过。保留原有兼容补丁、配置及回退版本。按实际运行配置检查工具注册 11 项，批量 `maxItems=14`、无未展开 `$ref`，未注册 `write_training_plan`；公开 OAuth 元数据仍公布审批 scope，不包含直接写入 scope。这是运行时工具注册检查，不是已授权 ChatGPT 会话的 `tools/list` 验收。
 
 ## 验证与发布顺序
 

@@ -2,7 +2,7 @@
 
 本功能只操作 GaitLogic 的本地 `PlannedWorkout`，不向 Garmin/COROS 下发，也不自行创建训练周期。默认关闭。现有六个工具和旧 `get_today_plan` 响应不变。
 
-## V1.1：批量与直接写入（本地开发，尚未部署）
+## V1.1：批量审批已部署，直接写入未启用
 
 - 查询 `get_training_plan` 后，按每堂课提供 `date`、`session_index` 和 `operation`。UPDATE 还需要 `workout_id` 和 `expected_version`；CREATE 不传二者。一个批次最多 14 堂、覆盖连续最多 7 个自然日；未指定的课表不变，休息用 `training_type: rest`，不使用删除。
 - 审批模式沿用 `propose_training_plan` → 账户持有人在训练日历或兼容的小程序确认 → `apply_training_plan`。批次只确认一次。`get_training_plan_proposal_status` 返回既有状态和写入回执。
