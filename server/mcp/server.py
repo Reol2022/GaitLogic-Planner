@@ -42,7 +42,7 @@ class GaitLogicMcpServer(MCPServer):
     async def list_tools(self):
         tools = await super().list_tools()
         return [tool.model_copy(update={"input_schema": _inline_schema(tool.input_schema)})
-                if tool.name in {"propose_training_plan", "write_training_plan", "list_activities"} else tool for tool in tools]
+                if tool.name in {"propose_training_plan", "write_training_plan", "list_activities", "preview_workout_specification"} else tool for tool in tools]
 
     async def call_tool(self, name, arguments, context=None):
         allowed = self._ARGUMENT_NAMES.get(name)

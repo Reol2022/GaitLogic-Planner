@@ -25,4 +25,7 @@ INTELLIGENCE_ARGUMENTS = {
     'list_activities': frozenset({'query', 'cursor'}),
     'get_activity_segments': frozenset({'activity_ref'}),
     'get_sync_status': frozenset(),
+    'get_workout_evaluation': frozenset({'record_ref', 'activity_ref'}),
+    'compare_activities': frozenset({'target_log_ref', 'candidate_log_refs'}),
+    'preview_workout_specification': frozenset({'workout', 'scope'}),
 }

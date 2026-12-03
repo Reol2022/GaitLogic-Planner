@@ -107,18 +107,38 @@ class WorkoutPreview(WorkoutModel):
     manual_lap_steps: int
     estimated_distance_m: int | None
     estimated_duration_s: int | None
+    recovery_distance_target_m: int
+    recovery_time_target_s: int
+    exact_distance_target_m: int | None
+    exact_time_target_s: int | None
+    pace_target_time_lower_s: float | None
+    pace_target_time_upper_s: float | None
 
 
 def preview(workout: WorkoutSpecification) -> WorkoutPreview:
     steps = workout.expanded_steps()
+    recoveries = [step for step in steps if step.kind in {'RECOVERY', 'REST'}]
+    meters = sum(step.end.meters for step in steps if isinstance(step.end, DistanceEnd))
+    seconds = sum(step.end.seconds for step in steps if isinstance(step.end, TimeEnd))
+    distances = [step for step in steps if isinstance(step.end, DistanceEnd)]
+    target_bound = bool(distances) and all(
+        isinstance(step.end, TimeEnd) or isinstance(step.end, DistanceEnd) and isinstance(step.target, PaceTarget)
+        for step in steps
+    )
     return WorkoutPreview(
         executable_steps=len(steps),
-        distance_target_m=sum(step.end.meters for step in steps if isinstance(step.end, DistanceEnd)),
+        distance_target_m=meters,
         main_run_distance_target_m=sum(
             step.end.meters for step in steps if step.kind == "RUN" and isinstance(step.end, DistanceEnd)
         ),
-        time_target_s=sum(step.end.seconds for step in steps if isinstance(step.end, TimeEnd)),
+        time_target_s=seconds,
         manual_lap_steps=sum(isinstance(step.end, LapButtonEnd) for step in steps),
         estimated_distance_m=workout.estimated_distance_m,
         estimated_duration_s=workout.estimated_duration_s,
+        recovery_distance_target_m=sum(step.end.meters for step in recoveries if isinstance(step.end, DistanceEnd)),
+        recovery_time_target_s=sum(step.end.seconds for step in recoveries if isinstance(step.end, TimeEnd)),
+        exact_distance_target_m=meters if len(distances) == len(steps) else None,
+        exact_time_target_s=seconds if all(isinstance(step.end, TimeEnd) for step in steps) else None,
+        pace_target_time_lower_s=round(seconds + sum(step.end.meters * step.target.fastest_seconds_per_km / 1000 for step in distances), 3) if target_bound else None,
+        pace_target_time_upper_s=round(seconds + sum(step.end.meters * step.target.slowest_seconds_per_km / 1000 for step in distances), 3) if target_bound else None,
     )

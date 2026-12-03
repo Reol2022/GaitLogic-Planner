@@ -250,6 +250,23 @@ class McpTrainingDetailResult(_FactResult):
     data: McpTrainingDetail | None = None
 
 
+def read_workout_log_fact(db: Session, user_id: int, record_ref: str) -> McpRecentTrainingItem:
+    """Compare bounded summaries without reading provider laps or raw records."""
+    import re
+    if not re.fullmatch(r'workout_log:[1-9][0-9]{0,17}', record_ref):
+        raise McpSafeError(McpErrorCode.INVALID_ARGUMENT)
+    row = db.execute(select(WorkoutLog, PlannedWorkout).outerjoin(PlannedWorkout,
+        (PlannedWorkout.id == WorkoutLog.planned_workout_id) & (PlannedWorkout.user_id == user_id)).where(
+        WorkoutLog.user_id == user_id, WorkoutLog.id == int(record_ref.split(':')[1]),
+        WorkoutLog.status_normalized.in_(COMPLETED_STATUSES))).first()
+    if row is None:
+        raise McpSafeError(McpErrorCode.RESOURCE_NOT_FOUND)
+    log, plan = row
+    if log.activity_date is None and (plan is None or plan.workout_date is None):
+        raise McpSafeError(McpErrorCode.DATA_UNAVAILABLE)
+    return training_item(log, plan)
+
+
 def read_training_detail(db: Session, user_id: int, record_ref: str, activity_ref: str | None = None) -> McpTrainingDetail:
     import re
     pattern = r'(workout_log|external_activity):[1-9][0-9]{0,17}'

@@ -6,7 +6,8 @@ import pytest
 from mcp import Client
 from sqlalchemy import select
 
-from planner_core.database.models import ExternalAccountConnection, ExternalActivity, UserAccount
+from planner_core.database.models import ExternalAccountConnection, ExternalActivity, UserAccount, WorkoutLog
+from planner_core.enums import WorkoutStatusNormalized
 from server.common.exceptions import BadRequestError
 from server.mcp.context import McpExecutionContext, McpRequestIdentity
 from server.mcp.server import create_mcp_server
@@ -56,5 +57,41 @@ def test_activity_search_units_visibility_keyset_and_protocol(lab):
             assert not result.is_error
             assert [row['activity_ref'] for row in result.structured_content['items']] == expected[:2]
             assert 'non_public_name' not in str(result.structured_content)
+
+    asyncio.run(protocol())
+
+
+def test_protocol_reuses_workout_metrics_and_exact_vs_estimated_workout_targets(lab):
+    _, factory, _, _, owner, _, _ = lab
+    with factory.begin() as db:
+        log = WorkoutLog(user_id=owner, activity_date=date(2026,7,22), is_unplanned=True,
+                         status_normalized=WorkoutStatusNormalized.completed_normal,
+                         actual_distance_km=5, actual_duration_seconds=1400)
+        db.add(log); db.flush()
+        ref = f'workout_log:{log.id}'
+
+    async def protocol():
+        context = McpExecutionContext(identity_provider=lambda: McpRequestIdentity(owner), session_factory=factory)
+        async with Client(create_mcp_server(context, enable_training_intelligence=True)) as client:
+            reply = await client.call_tool('get_workout_evaluation', {'record_ref': ref})
+            assert not reply.is_error
+            assert reply.structured_content['physiological_intensity'] == 'UNKNOWN'
+            assert reply.structured_content['actual_structure_type'] == 'UNKNOWN'
+            assert reply.structured_content['segments'] == []
+            assert {m['metric_id']:m['value'] for m in reply.structured_content['metrics']}['distance_km'] == 5
+            comparison = await client.call_tool('compare_activities', {'target_log_ref': ref, 'candidate_log_refs': [ref]})
+            assert comparison.structured_content['sample_count']==0
+            run = {'kind':'RUN', 'end':{'kind':'DISTANCE','meters':2000},
+                   'target':{'kind':'PACE_RANGE','fastest_seconds_per_km':200,'slowest_seconds_per_km':202}}
+            recovery = {'kind':'RECOVERY','end':{'kind':'TIME','seconds':90}}
+            reply = await client.call_tool('preview_workout_specification', {'scope':'MAIN_SET_ONLY', 'workout': {
+                'name':'Synthetic', 'steps':[{'kind':'REPEAT','iterations':2,'steps':[run,recovery]}, run],
+            }})
+            assert not reply.is_error
+            assert reply.structured_content['scope']=='MAIN_SET_ONLY'
+            data = reply.structured_content['summary']
+            assert data['executable_steps']==5 and data['main_run_distance_target_m']==6000
+            assert data['recovery_time_target_s']==180 and data['exact_distance_target_m'] is None
+            assert data['pace_target_time_lower_s']==1380 and data['pace_target_time_upper_s']==1392
 
     asyncio.run(protocol())
