@@ -9,7 +9,7 @@ from sqlalchemy.dialects.mysql import insert
 from sqlalchemy.orm import Session
 
 from planner_core.config import get_settings
-from planner_core.database.models import ExternalAccountConnection, ExternalSyncJob, GarminSmartSyncState, UserAccount
+from planner_core.database.models import ExternalAccountConnection, ExternalSyncJob, GarminSmartSyncState, McpExplicitSyncGrant, McpOAuthGrant, UserAccount
 from server.schemas.smart_sync import SmartSyncSettings, SyncFreshness, SyncJobSnapshot
 
 LEASE_SECONDS = 180
@@ -221,6 +221,13 @@ def acquire(db, job_id, *, now=None):
     state = _state(db, connection)
     user = db.get(UserAccount, job.user_id)
     revoked = user is None or user.status != 'active'
+    if job.trigger_source == 'mcp_explicit':
+        settings = get_settings()
+        admitted = db.scalar(select(McpOAuthGrant.id).join(McpExplicitSyncGrant,
+            McpExplicitSyncGrant.grant_row_id == McpOAuthGrant.id).where(
+            McpExplicitSyncGrant.job_id == job.id, McpOAuthGrant.user_id == job.user_id,
+            McpOAuthGrant.revoked_at.is_(None)))
+        revoked = revoked or not settings.mcp_explicit_sync_enabled or not settings.garmin_smart_sync_enabled or admitted is None
     if job.trigger_source != 'manual':
         revoked = revoked or not connection.auto_sync_enabled
         if not state.recovery_enabled:

@@ -146,13 +146,18 @@ class McpHttpSecurityMiddleware:
                 except AppError as exc:
                     await rejection(exc)(scope, receive, send)
                     return
-            from server.mcp.catalog import PLAN_DIRECT_SCOPE, PLAN_WRITE_SCOPE, PLAN_WRITE_SCOPED
+            from server.mcp.catalog import EXPLICIT_SYNC_SCOPE, MANAGEMENT_SCOPE, PLAN_DIRECT_SCOPE, PLAN_WRITE_SCOPE, PLAN_WRITE_SCOPED
             plan_scope_missing = (self.dependencies.settings.mcp_oauth_enabled
                 and self.dependencies.settings.mcp_training_plan_write_enabled and PLAN_WRITE_SCOPE not in identity.scopes)
             direct_scope_missing = (self.dependencies.settings.mcp_oauth_enabled
                 and self.dependencies.settings.mcp_training_plan_write_enabled
                 and self.dependencies.settings.mcp_training_plan_direct_write_enabled and PLAN_DIRECT_SCOPE not in identity.scopes)
-            if (request.method == "POST" and (self.dependencies.settings.security_controls_enabled or plan_scope_missing or direct_scope_missing
+            management_missing = (self.dependencies.settings.mcp_oauth_enabled and self.dependencies.settings.mcp_training_plan_write_enabled
+                and self.dependencies.settings.mcp_training_management_enabled and self.dependencies.settings.mcp_training_management_write_enabled
+                and not {PLAN_WRITE_SCOPE, MANAGEMENT_SCOPE} <= identity.scopes)
+            sync_missing = (self.dependencies.settings.mcp_oauth_enabled and self.dependencies.settings.garmin_smart_sync_enabled
+                            and self.dependencies.settings.mcp_explicit_sync_enabled and EXPLICIT_SYNC_SCOPE not in identity.scopes)
+            if (request.method == "POST" and (self.dependencies.settings.security_controls_enabled or plan_scope_missing or direct_scope_missing or management_missing or sync_missing
                 or (self.dependencies.settings.mcp_oauth_enabled and "mcp:recovery:read" not in identity.scopes))):
                 # Inspect only a bounded in-memory RPC envelope. Replay it for
                 # the SDK unchanged; never trust Mcp-Name headers or log a body.
@@ -178,6 +183,12 @@ class McpHttpSecurityMiddleware:
                     return
                 if isinstance(payload, dict) and payload.get("method") == "tools/call" and isinstance(params, dict):
                     name = params.get("name")
+                    if sync_missing and name == 'request_training_sync':
+                        await _scope_challenge(self.dependencies.settings, EXPLICIT_SYNC_SCOPE)(scope, receive, send)
+                        return
+                    if management_missing and name == 'propose_training_management':
+                        await _scope_challenge(self.dependencies.settings, f'{PLAN_WRITE_SCOPE} {MANAGEMENT_SCOPE}')(scope, receive, send)
+                        return
                     if direct_scope_missing and name == "write_training_plan":
                         await _scope_challenge(self.dependencies.settings, PLAN_DIRECT_SCOPE)(scope, receive, send)
                         return
@@ -232,7 +243,8 @@ class McpHttpSecurityMiddleware:
             user = session.scalar(select(UserAccount).where(UserAccount.id == int(payload["sub"])))
             if user is None or user.status != "active":
                 return None, McpErrorCode.INSUFFICIENT_PERMISSION
-            return McpRequestIdentity(user_id=user.id, scopes=frozenset(str(payload.get("scope", "")).split())), None
+            return McpRequestIdentity(user_id=user.id, scopes=frozenset(str(payload.get("scope", "")).split()),
+                                      oauth_grant_row_id=getattr(grant, 'id', None)), None
         except Exception:
             logger.warning("mcp_http_identity_lookup_failed code=MCP_HTTP_IDENTITY_LOOKUP_FAILED")
             return None, McpErrorCode.INTERNAL_SAFE_ERROR
@@ -269,6 +281,9 @@ def create_mcp_http_app(
         enable_direct_write=resolved.settings.mcp_oauth_enabled and resolved.settings.mcp_training_plan_write_enabled
             and resolved.settings.mcp_training_plan_direct_write_enabled,
         enable_training_intelligence=resolved.settings.mcp_training_intelligence_enabled,
+        enable_management=resolved.settings.mcp_training_management_enabled,
+        enable_management_write=resolved.settings.mcp_training_management_write_enabled,
+        enable_explicit_sync=resolved.settings.mcp_explicit_sync_enabled and resolved.settings.garmin_smart_sync_enabled,
     )
     sdk_app = server.streamable_http_app(
         streamable_http_path="/mcp",

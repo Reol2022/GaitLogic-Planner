@@ -30,6 +30,7 @@ class McpRequestIdentity:
 
     user_id: int
     scopes: frozenset[str] = frozenset({"mcp:read"})
+    oauth_grant_row_id: int | None = None
 
     def __post_init__(self) -> None:
         if self.user_id <= 0:

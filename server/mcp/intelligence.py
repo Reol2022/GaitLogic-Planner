@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 
 from server.common.exceptions import AppError
 from server.domain.structured_workout import WorkoutPreview, WorkoutSpecification, preview
+from server.mcp.catalog import EXPLICIT_SYNC_SCOPE
 from server.mcp.errors import McpSafeError
 from server.mcp.facts_v2 import McpSegment, read_training_detail, read_workout_log_fact
 from server.mcp.segment_schema import ActivityClassification, SegmentValidation
@@ -20,6 +21,7 @@ from server.services.training_resource_reads import (
     CycleDetail, CycleList, ProviderReadList, TrainingLoadTrend, list_cycles, read_cycle, read_load_trend, read_providers,
 )
 from server.services.workout_intelligence_service import compare_logs, evaluate_detail
+from server.services.runner_intelligence_service import Dimension, RunnerIntelligence, fitness, runner_intelligence
 
 logger = logging.getLogger(__name__)
 
@@ -156,8 +158,21 @@ def register_intelligence_tools(mcp, context):
 
     @mcp.tool(description='Read the configured provider registry and current connection status without contacting providers. Backend capabilities are not granted MCP permissions. No identifiers, credentials or recovery data.', annotations=READ_ONLY, structured_output=True)
     def get_provider_capabilities() -> ProviderReadList:
-        return read(read_providers)
+        identity = require_identity()
+        return read(lambda db, uid: read_providers(db, uid, sync_scope=EXPLICIT_SYNC_SCOPE in identity.scopes))
 
     @mcp.tool(description='Read 1–90 inclusive calendar days of recorded session-RPE load (arbitrary units). Unknown days stay null. This does not return Garmin/COROS training load, recovery readiness or intensity inference.', annotations=READ_ONLY, structured_output=True)
     def get_training_load_trend(start_date: date, end_date: date) -> TrainingLoadTrend:
         return read(lambda db, uid: read_load_trend(db, uid, start_date, end_date))
+
+    @mcp.tool(description='Read saved pace profiles, configured race inputs and algorithmic VDOT. Not verified race results, VO2max, or device fitness predictions. Does not sync or modify anything.',
+              annotations=READ_ONLY, structured_output=True)
+    def get_fitness_assessment() -> Dimension:
+        return read(fitness)
+
+    @mcp.tool(description='Read eight evidence dimensions for up to 28 calendar days ending as_of. No sync or training clearance. Recovery facts require independent mcp:recovery:read; the other dimensions remain available without it.',
+              annotations=READ_ONLY, structured_output=True)
+    def get_runner_intelligence(as_of: date | None = None) -> RunnerIntelligence:
+        identity = require_identity()
+        return read(lambda db, uid: runner_intelligence(db, uid, as_of=as_of,
+                                                        recovery_authorized='mcp:recovery:read' in identity.scopes))

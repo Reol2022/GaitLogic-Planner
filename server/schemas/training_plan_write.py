@@ -60,6 +60,7 @@ class SingleWorkoutProposalInput(BaseModel):
 class ApproveWorkoutProposal(BaseModel):
     model_config = ConfigDict(extra="forbid")
     content_hash: str = Field(pattern=r"^[0-9a-f]{64}$")
+    preview_contract: Literal["TRAINING_MANAGEMENT_V1"] | None = None
 
 
 class LocalPlanDay(BaseModel):

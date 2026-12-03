@@ -41,7 +41,8 @@ def approve_local_write_proposal(proposal_ref: str, payload: ApproveWorkoutPropo
                                  current_user: UserAccount = Depends(get_current_user)):
     # Only the existing Web JWT dependency may authorize this route. MCP JWTs
     # are rejected by decode_token even if they have the write scope.
-    result = plan_write.approve(db, current_user.id, proposal_ref, payload.content_hash)
+    result = plan_write.approve(db, current_user.id, proposal_ref, payload.content_hash,
+                                preview_contract=payload.preview_contract)
     db.commit()
     response.headers["Cache-Control"] = "no-store"
     return result

@@ -14,6 +14,7 @@ from planner_core.database.models import (
 )
 from planner_core.enums import BlockType, PainScaleVersion, PlannedWorkoutLifecycleStatus, TrainingCycleStatus, WorkoutMainTypeNormalized, WorkoutStatusNormalized
 from server.common.exceptions import BadRequestError, ConflictError, NotFoundError
+from server.domain.review_thresholds import HIGH_INTENSITY_TYPES
 from server.domain.structured_workout import DistanceEnd, HeartRateTarget, PaceTarget, Repeat, TimeEnd, WorkoutSpecification, preview
 from server.schemas.training_plan_write import SingleWorkoutOperation
 from server.services.training_rule_service import mark_stale_for_context
@@ -149,10 +150,14 @@ def display_snapshot(w):
     return data
 
 
-def query_plan(db, uid, start, end):
+def query_plan(db, uid, start, end, cycle_id=None):
     if not 0 <= (end - start).days <= 30:
         raise BadRequestError("INVALID_DATE_RANGE", error_code="INVALID_DATE_RANGE")
-    cycle = cycle_for(db, uid)
+    active_cycle = cycle_for(db, uid)
+    cycle = active_cycle if cycle_id is None else db.scalar(select(TrainingCycle).where(
+        TrainingCycle.id == cycle_id, TrainingCycle.user_id == uid))
+    if cycle_id is not None and cycle is None:
+        raise NotFoundError("Cycle not found.", error_code="CYCLE_NOT_FOUND")
     rows = [] if not cycle else list(db.scalars(select(PlannedWorkout).where(
         PlannedWorkout.user_id == uid, PlannedWorkout.cycle_id == cycle.id,
         PlannedWorkout.workout_date.between(start, end),
@@ -168,7 +173,8 @@ def query_plan(db, uid, start, end):
     as_of = today()
     days = {start + timedelta(days=n): [] for n in range((end-start).days + 1)}
     for w in rows:
-        reason = _update_conflict(w, cycle=cycle, protected=protected, block_ids=block_ids, as_of=as_of)
+        reason = ("CYCLE_NOT_ACTIVE" if active_cycle is None or active_cycle.id != cycle.id else
+                  _update_conflict(w, cycle=cycle, protected=protected, block_ids=block_ids, as_of=as_of))
         log = logs.get(w.id)
         days[w.workout_date].append({**display_snapshot(w), "modifiable": reason is None, "conflict": reason,
                                     "completion_status": log.status_normalized.value if log and log.user_id == uid else None})
@@ -420,10 +426,12 @@ def _preview_impact(entries):
         day = date.fromisoformat(entry['operation']['date'])
         start = (day - timedelta(days=day.weekday())).isoformat()
         bucket = grouped.setdefault(start, {'week_start': start, 'changed_count': 0,
-                                            'unknown_distance_count': 0, 'known_delta': Decimal(0)})
+                                            'unknown_distance_count': 0, 'known_delta': Decimal(0),
+                                            'planned_quality_session_delta': 0})
         bucket['changed_count'] += 1
         old_type = before['training_type'] if before else None
         new_type = after['main_type_normalized']
+        bucket['planned_quality_session_delta'] += int(new_type in HIGH_INTENSITY_TYPES) - int(old_type in HIGH_INTENSITY_TYPES)
         old = '0' if not before or old_type == 'rest' else before['distance_km']
         new = '0' if new_type == 'rest' else after['planned_distance_km']
         if old is None or new is None:
@@ -438,7 +446,8 @@ def _preview_impact(entries):
         known_delta = item.pop('known_delta')
         weekly.append({**item, 'planned_distance_delta_km': str(known_delta) if not item['unknown_distance_count'] else None})
     return {'scope': 'CHANGED_SLOTS_ONLY', 'weekly': weekly, 'planned_type_changes': type_changes,
-            'limitations': ['PLANNED_TYPE_IS_NOT_PHYSIOLOGICAL_INTENSITY', 'NOT_A_WHOLE_WEEK_TARGET']}
+            'limitations': ['QUALITY_SESSION_COUNT_IS_BASED_ON_PLANNED_TEMPO_AND_INTERVAL_TYPE_ONLY',
+                            'PLANNED_TYPE_IS_NOT_PHYSIOLOGICAL_INTENSITY', 'NOT_A_WHOLE_WEEK_TARGET']}
 
 
 def _stage(db, uid, operations, request_id, *, direct=False, dry_run=False):
@@ -498,7 +507,7 @@ def _recheck_target(db, uid, payload):
     return op, cycle, block, workout
 
 
-def approve(db, uid, ref, content_hash):
+def approve(db, uid, ref, content_hash, *, preview_contract=None):
     _lock_user(db, uid)
     _read_write_mode(db, uid)
     p = _proposal(db, uid, ref, lock=True)
@@ -509,9 +518,15 @@ def approve(db, uid, ref, content_hash):
         raise conflict("PROPOSAL_NOT_APPROVABLE")
     if p.payload.get("authorization_mode") == "DIRECT_WRITE":
         raise conflict("PROPOSAL_NOT_APPROVABLE")
-    _require_current_update_preview(p.payload)
-    for entry in _entries(p.payload):
-        _recheck_target(db, uid, entry)
+    if 'library_change' in p.payload:
+        if preview_contract != 'TRAINING_MANAGEMENT_V1':
+            raise conflict('TRAINING_MANAGEMENT_PREVIEW_REQUIRED')
+        from server.services.workout_library_service import validate_proposal
+        validate_proposal(db, uid, p.payload)
+    if p.payload.get('version') != 3:
+        _require_current_update_preview(p.payload)
+        for entry in _entries(p.payload):
+            _recheck_target(db, uid, entry)
     p.state, p.approved_hash, p.approved_at = "APPROVED", content_hash, now()
     return proposal_view(p)
 
@@ -528,11 +543,16 @@ def reject(db, uid, ref, content_hash):
     return proposal_view(p)
 
 
-def apply(db, uid, ref, content_hash):
+def apply(db, uid, ref, content_hash, *, management_allowed=False):
     _lock_user(db, uid)
     _read_write_mode(db, uid)
     p = _proposal(db, uid, ref, lock=True)
     _check_hash(p, content_hash)
+    if 'library_change' in p.payload:
+        if not management_allowed:
+            raise conflict('TRAINING_MANAGEMENT_SCOPE_REQUIRED')
+        from server.services.workout_library_service import ensure_writes_enabled
+        ensure_writes_enabled()
     if p.payload.get("authorization_mode") == "DIRECT_WRITE":
         raise conflict("USER_APPROVAL_REQUIRED")
     if p.state == "APPLIED":
@@ -541,7 +561,8 @@ def apply(db, uid, ref, content_hash):
         raise conflict("PROPOSAL_EXPIRED")
     if p.state != "APPROVED" or p.approved_hash != content_hash:
         raise conflict("USER_APPROVAL_REQUIRED")
-    _require_current_update_preview(p.payload)
+    if p.payload.get('version') != 3:
+        _require_current_update_preview(p.payload)
     return _execute(db, uid, p)
 
 
@@ -550,6 +571,15 @@ def _execute(db, uid, p, *, direct=False):
     index = None
     try:
         with db.begin_nested():
+            if 'library_change' in p.payload:
+                from server.services.workout_library_service import validate_proposal, apply_library_change
+                if direct:
+                    raise conflict('USER_APPROVAL_REQUIRED')
+                change, template = validate_proposal(db, uid, p.payload)
+                if p.payload.get('version') == 3:
+                    result = apply_library_change(db, uid, change, template)
+                    p.state, p.result, p.applied_at = 'APPLIED', result, now()
+                    return proposal_view(p)
             pending = []
             for index, entry in enumerate(_entries(p.payload)):
                 op, cycle, block, w = _recheck_target(db, uid, entry)
@@ -576,6 +606,16 @@ def _execute(db, uid, p, *, direct=False):
                 ) != (uid, cycle.id, op.date, op.session_index, revision):
                     raise conflict("READBACK_MISMATCH")
                 written.append({"before_revision": before_revision, **display_snapshot(w)})
+            if 'library_change' in p.payload:
+                from planner_core.database.models import ScheduledTemplateSource
+                assert change.operation == 'SCHEDULE_TEMPLATE' and len(written) == 1
+                link = ScheduledTemplateSource(workout_id=w.id, template_id=template.id, template_revision=template.revision)
+                db.add(link)
+                db.flush()
+                db.refresh(link)
+                if (link.workout_id, link.template_id, link.template_revision) != (w.id, template.id, template.revision):
+                    raise conflict('READBACK_MISMATCH')
+                written[0]['template_source'] = {'template_id': link.template_id, 'revision': link.template_revision}
             mark_stale_for_context(db, user_id=uid, context_type="plan_validation", context_id=f"cycle:{cycle.id}",
                                    stale_reason="mcp_plan_workout_written")
             result = {"verified": True, "authorization_mode": mode, "batch_id": p.id, "request_id": p.request_hash,

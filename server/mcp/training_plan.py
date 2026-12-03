@@ -8,7 +8,7 @@ from mcp.types import ToolAnnotations
 from pydantic import Field, JsonValue
 
 from server.common.exceptions import AppError
-from server.mcp.catalog import PLAN_DIRECT_SCOPE, PLAN_WRITE_SCOPE
+from server.mcp.catalog import MANAGEMENT_SCOPE, PLAN_DIRECT_SCOPE, PLAN_WRITE_SCOPE
 from server.schemas.training_plan_write import MAX_OPERATIONS, LocalPlanRead, LocalProposalRead, SingleWorkoutOperation
 from server.services import training_plan_write_service as service
 
@@ -31,10 +31,11 @@ def register_plan_tools(mcp, context, *, enable_direct_write=False):
         except AppError as exc:
             raise ToolError(str(exc.error_code or "PLAN_REQUEST_FAILED")) from None
 
-    @mcp.tool(description="Read up to 31 days in the active local training cycle.", structured_output=True,
+    @mcp.tool(description="Read up to 31 inclusive days in the active or specified owned cycle. Find cycle_id via list_training_cycles; historical cycles are read-only.", structured_output=True,
               annotations=ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=False))
-    def get_training_plan(start_date: date, end_date: date) -> LocalPlanRead:
-        return LocalPlanRead.model_validate(run(lambda db, uid: service.query_plan(db, uid, start_date, end_date)))
+    def get_training_plan(start_date: date, end_date: date,
+                          cycle_id: Annotated[int | None, Field(strict=True, gt=0)] = None) -> LocalPlanRead:
+        return LocalPlanRead.model_validate(run(lambda db, uid: service.query_plan(db, uid, start_date, end_date, cycle_id)))
 
     @mcp.tool(description="Stage one or up to 14 CREATE/UPDATE operations across at most 7 calendar days. Does not approve or change the calendar. Repeats include each child in the final repetition; for no final recovery, put the last RUN after the repeat.",
               structured_output=True, annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=False))
@@ -46,7 +47,8 @@ def register_plan_tools(mcp, context, *, enable_direct_write=False):
     @mcp.tool(description="Apply only an existing, unchanged proposal previously approved in GaitLogic by the user.",
               structured_output=True, annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
     def apply_training_plan(proposal_ref: UUID, content_hash: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]) -> LocalProposalRead:
-        result = run(lambda db, uid: service.apply(db, uid, str(proposal_ref), content_hash), scope=PLAN_WRITE_SCOPE, mutate=True)
+        allowed = MANAGEMENT_SCOPE in getattr(context.identity_provider(), 'scopes', ())
+        result = run(lambda db, uid: service.apply(db, uid, str(proposal_ref), content_hash, management_allowed=allowed), scope=PLAN_WRITE_SCOPE, mutate=True)
         receipt = result.get("result") or {}
         workout = receipt.get("workout") or {}
         logger.info("mcp_local_plan_apply proposal=%s state=%s code=%s workout=%s revision=%s",

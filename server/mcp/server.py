@@ -14,7 +14,10 @@ from server.knowledge_retrieval.enums import KnowledgeCategory
 from server.agent.tools.knowledge_tools import RetrieveTrainingKnowledgeInput
 from server.mcp.adapters import DependenciesFactory, KnowledgeToolFactory, McpToolAdapter
 from server.mcp.context import McpExecutionContext
-from server.mcp.catalog import INTELLIGENCE_ARGUMENTS, MCP_SERVER_VERSION, PLAN_WRITE_ARGUMENTS, TOOL_ARGUMENTS
+from server.mcp.catalog import EXPLICIT_SYNC_ARGUMENTS, EXPLICIT_SYNC_SCOPE, INTELLIGENCE_ARGUMENTS, MANAGEMENT_READ_ARGUMENTS, MANAGEMENT_WRITE_ARGUMENTS, MCP_SERVER_VERSION, PLAN_WRITE_ARGUMENTS, TOOL_ARGUMENTS
+from server.common.exceptions import AppError
+from server.services.explicit_sync_service import ExplicitSyncReceipt, request_activity_sync
+from server.mcp.training_management import register_management_tools
 from server.mcp.intelligence import register_intelligence_tools
 from server.mcp.training_plan import register_plan_tools
 from server.mcp.knowledge import McpKnowledgeResourceService, register_knowledge_primitives
@@ -37,12 +40,13 @@ class GaitLogicMcpServer(MCPServer):
     a tool call.
     """
 
-    _ARGUMENT_NAMES = {**TOOL_ARGUMENTS, **PLAN_WRITE_ARGUMENTS, **INTELLIGENCE_ARGUMENTS}
+    _ARGUMENT_NAMES = {**TOOL_ARGUMENTS, **PLAN_WRITE_ARGUMENTS, **INTELLIGENCE_ARGUMENTS,
+                       **MANAGEMENT_READ_ARGUMENTS, **MANAGEMENT_WRITE_ARGUMENTS, **EXPLICIT_SYNC_ARGUMENTS}
 
     async def list_tools(self):
         tools = await super().list_tools()
         return [tool.model_copy(update={"input_schema": _inline_schema(tool.input_schema)})
-                if tool.name in {"propose_training_plan", "write_training_plan", "list_activities", "preview_workout_specification"} else tool for tool in tools]
+                if tool.name in {"propose_training_plan", "write_training_plan", "list_activities", "preview_workout_specification", "propose_training_management"} else tool for tool in tools]
 
     async def call_tool(self, name, arguments, context=None):
         allowed = self._ARGUMENT_NAMES.get(name)
@@ -117,6 +121,9 @@ def create_mcp_server(
     enable_plan_write: bool = False,
     enable_direct_write: bool = False,
     enable_training_intelligence: bool = False,
+    enable_management: bool = False,
+    enable_management_write: bool = False,
+    enable_explicit_sync: bool = False,
 ) -> MCPServer:
     """Create MCP with authenticated facts and independently gated operations.
 
@@ -214,9 +221,35 @@ def create_mcp_server(
         register_plan_tools(mcp, context, enable_direct_write=enable_direct_write)
     if enable_training_intelligence:
         register_intelligence_tools(mcp, context)
+    if enable_management:
+        register_management_tools(mcp, context, write_enabled=enable_plan_write and enable_management_write)
+    if enable_explicit_sync:
+        @mcp.tool(description='Explicitly queue a Garmin activity sync for 1–7 inclusive Asia/Shanghai dates within the latest 28 days. Requires separate consent. Does not fetch inline, change a plan, or sync recovery. Reuse the request ID to inspect the same receipt.',
+                  annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=True),
+                  structured_output=True)
+        def request_training_sync(provider: Literal['garmin'], scope: Literal['activities'],
+                                  start_date: date, end_date: date,
+                                  client_request_id: Annotated[str, Field(min_length=8, max_length=128)]) -> ExplicitSyncReceipt:
+            identity = context.identity_provider()
+            if identity is None or context.session_factory is None:
+                raise ToolError('AUTHENTICATION_REQUIRED')
+            if not {'mcp:read', EXPLICIT_SYNC_SCOPE} <= identity.scopes:
+                raise ToolError('INSUFFICIENT_PERMISSION')
+            try:
+                with context.session_factory() as db:
+                    result = request_activity_sync(db, identity.user_id, start_date, end_date, client_request_id,
+                                                   grant_row_id=identity.oauth_grant_row_id)
+                    db.commit()
+                return result
+            except AppError as exc:
+                raise ToolError(str(exc.error_code or 'SYNC_UNAVAILABLE')) from None
+            except Exception:
+                raise ToolError('SYNC_UNAVAILABLE') from None
     register_knowledge_primitives(mcp, knowledge_resource_service or McpKnowledgeResourceService(),
                                   plan_write=enable_plan_write, direct_write=enable_direct_write,
-                                  intelligence=enable_training_intelligence)
+                                  intelligence=enable_training_intelligence, management=enable_management,
+                                  management_write=enable_management and enable_plan_write and enable_management_write,
+                                  explicit_sync=enable_explicit_sync)
 
     return mcp
 

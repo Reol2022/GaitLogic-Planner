@@ -5,6 +5,7 @@ from typing import Literal
 from pydantic import BaseModel
 from sqlalchemy import select
 
+from planner_core.config import get_settings
 from planner_core.database.models import TrainingBlock, TrainingCycle
 from server.common.exceptions import BadRequestError
 from server.integrations.activity_sync.registry import get_provider_registry
@@ -40,6 +41,9 @@ class CycleDetail(BaseModel):
     cycle: CycleSummary
     blocks: list[PhaseSummary]
     blocks_truncated: bool
+    target_race_name: str | None = None
+    target_race_date: date | None = None
+    target_result: str | None = None
 
 
 class ProviderRead(BaseModel):
@@ -49,11 +53,12 @@ class ProviderRead(BaseModel):
     manual_sync_supported_by_backend: bool
     incremental_sync_supported_by_backend: bool
     supported_sync_modes: list[str]
+    automatic_sync_opt_in: bool | None = None
 
 
 class ProviderReadList(BaseModel):
     providers: list[ProviderRead]
-    mcp_explicit_sync_request_available: Literal[False] = False
+    mcp_explicit_sync_request_available: bool = False
 
 
 class SessionLoadDay(BaseModel):
@@ -93,21 +98,40 @@ def read_cycle(db, user_id: int, cycle_id: int) -> CycleDetail:
                            .order_by(TrainingBlock.sort_order, TrainingBlock.id).limit(33)))
     return CycleDetail(cycle=_cycle(cycle), blocks=[PhaseSummary(block_id=item.id, phase_name=item.phase_name,
             block_name=item.block_name, start_date=item.start_date, end_date=item.end_date, sort_order=item.sort_order)
-        for item in rows[:32]], blocks_truncated=len(rows)>32)
+        for item in rows[:32]], blocks_truncated=len(rows)>32, target_race_name=cycle.target_race_name,
+        target_race_date=cycle.target_race_date, target_result=cycle.target_result)
 
 
-def read_providers(db, user_id: int) -> ProviderReadList:
+def read_providers(db, user_id: int, *, sync_scope=False) -> ProviderReadList:
     items = []
     for descriptor in get_provider_registry().list_descriptors():
         status = 'NOT_AVAILABLE_FOR_USER_QUERY'
+        opted_in = None
         if descriptor.key == 'garmin':
             connection = get_connection_status(db, user_id)
             status = connection.status or ('connected' if connection.connected else 'not_connected')
+            opted_in = connection.auto_sync_enabled
         items.append(ProviderRead(key=descriptor.key, state=descriptor.status, connection_status=status,
                                   manual_sync_supported_by_backend=descriptor.capabilities.manual_sync,
                                   incremental_sync_supported_by_backend=descriptor.capabilities.incremental_sync,
-                                  supported_sync_modes=descriptor.supported_sync_modes))
-    return ProviderReadList(providers=items)
+                                  supported_sync_modes=descriptor.supported_sync_modes, automatic_sync_opt_in=opted_in))
+    settings = get_settings()
+    available = (sync_scope and settings.mcp_explicit_sync_enabled and settings.garmin_smart_sync_enabled
+                 and db.get_bind().dialect.name == 'mysql'
+                 and any(item.key == 'garmin' and item.connection_status == 'connected' and item.automatic_sync_opt_in for item in items))
+    if available:
+        from planner_core.database.models import UserAccount
+        from server.common.exceptions import AppError
+        from server.services.feature_access_service import assert_garmin_sync_available
+        user = db.get(UserAccount, user_id)
+        if user is None or user.status != 'active':
+            available = False
+        else:
+            try:
+                assert_garmin_sync_available(db, user)
+            except AppError:
+                available = False
+    return ProviderReadList(providers=items, mcp_explicit_sync_request_available=available)
 
 
 def read_load_trend(db, user_id: int, start_date: date, end_date: date) -> TrainingLoadTrend:

@@ -65,6 +65,9 @@ def test_real_tcp_two_user_training_isolation_and_revoke():
         env = os.environ.copy()
         env.update({"MYSQL_HOST": "127.0.0.1", "MYSQL_PORT": str(url.port or 3306), "MYSQL_USER": url.username or "", "MYSQL_PASSWORD": url.password or "", "MYSQL_DATABASE": url.database, "JWT_SECRET_KEY": "fictional-tcp-oauth-secret", "MCP_HTTP_ENABLED": "true", "MCP_OAUTH_ENABLED": "true", "MCP_PUBLIC_BASE_URL": base, "MCP_RESOURCE_URI": base + "/mcp", "MCP_ALLOWED_HOSTS": f"127.0.0.1:{port}", "MCP_OAUTH_ALLOWED_REDIRECT_HOSTS": "127.0.0.1", "PYTHONDONTWRITEBYTECODE": "1"})
         env["MCP_TRAINING_INTELLIGENCE_ENABLED"] = "true"
+        env.update({key: "true" for key in ("MCP_TRAINING_PLAN_WRITE_ENABLED", "MCP_TRAINING_PLAN_DIRECT_WRITE_ENABLED",
+            "MCP_TRAINING_MANAGEMENT_ENABLED", "MCP_TRAINING_MANAGEMENT_WRITE_ENABLED", "MCP_EXPLICIT_SYNC_ENABLED",
+            "GARMIN_SMART_SYNC_ENABLED")})
         process = subprocess.Popen([sys.executable, "-B", "-m", "uvicorn", "server.main:app", "--host", "127.0.0.1", "--port", str(port), "--log-level", "error"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         with httpx.Client(timeout=10, trust_env=False) as client:
             for _ in range(100):
@@ -103,7 +106,10 @@ def test_real_tcp_two_user_training_isolation_and_revoke():
                 assert listed.status_code == 200
                 assert any(item["name"] == "get_recent_training" for item in listed.json()["result"]["tools"])
                 schemas={item['name']:item['inputSchema'] for item in listed.json()['result']['tools']}
+                assert len(schemas) == 29
                 assert {'list_activities','get_activity_segments','get_workout_evaluation','get_training_load_trend'} <= schemas.keys()
+                assert {'get_workout_template', 'propose_training_management', 'get_runner_intelligence',
+                        'get_fitness_assessment', 'request_training_sync'} <= schemas.keys()
                 assert '$ref' not in str(schemas['list_activities'])
                 assert set(schemas['get_training_detail']['properties'])=={'record_ref','activity_ref'}
                 assert set(schemas['get_recovery_trend']['properties'])=={'days','start_date','end_date'}
@@ -124,6 +130,15 @@ def test_real_tcp_two_user_training_isolation_and_revoke():
             assert evaluated['source_ref']==own_ref and evaluated['physiological_intensity']=='UNKNOWN'
             assert factual_call(tokens[1],'get_training_detail',{'record_ref':own_ref})['error']['code']=='RESOURCE_NOT_FOUND'
             assert factual_call(tokens[0],'get_recovery_trend',{'days':7})['error']['code']=='INSUFFICIENT_PERMISSION'
+            assert factual_call(tokens[0], 'get_runner_intelligence', {})['dimensions']['recovery']['status'] == 'NOT_AUTHORIZED'
+            assert factual_call(tokens[0], 'list_workout_templates', {})['items'] == []
+            for tool, scope in [('request_training_sync', 'mcp:training_sync:request'),
+                                ('propose_training_management', 'mcp:training_management:write')]:
+                denied = client.post(base + '/mcp', headers={'Authorization': 'Bearer ' + tokens[0],
+                    'Accept': 'application/json, text/event-stream', 'MCP-Protocol-Version': '2026-07-28'},
+                    json={'jsonrpc': '2.0', 'id': 3, 'method': 'tools/call',
+                          'params': {'name': tool, 'arguments': {}, '_meta': meta}})
+                assert denied.status_code == 403 and scope in denied.headers['www-authenticate']
             with socket.socket() as second_socket:
                 second_socket.bind(("127.0.0.1", 0))
                 second_port = second_socket.getsockname()[1]

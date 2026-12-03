@@ -270,6 +270,8 @@ def get_sync_job(db: Session, user_id: int, job_id: int) -> ExternalSyncJobRead:
 
 def retry_sync_job(db: Session, user_id: int, job_id: int) -> ExternalSyncJobRead:
     job = _get_user_job(db, user_id, job_id)
+    if job.trigger_source == 'mcp_explicit':
+        raise BadRequestError('请通过已授权的 MCP 连接重新提交活动同步。', error_code='EXPLICIT_SYNC_REQUIRES_NEW_REQUEST')
     if job.status not in {"failed", "partially_succeeded"}:
         raise BadRequestError("只有失败或部分成功的同步任务可以重试。")
     request = GarminSyncRequest(sync_mode=job.sync_mode, start=job.requested_start, end=job.requested_end)

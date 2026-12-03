@@ -16,7 +16,8 @@ from sqlalchemy.schema import CreateTable
 from planner_core.config import Settings, get_settings
 from planner_core.database.models import (
     Base, ExternalAccountConnection, ExternalActivity, ExternalActivityResolution, McpOAuthGrant, PlannedWorkout, TrainingBlock, TrainingCycle,
-    TrainingPlanWritePolicy, TrainingPlanWriteProposal, TrainingRuleEvaluation, UserAccount, WorkoutLog, WorkoutLogExternalActivity,
+    DailyRecoveryCheckin, GarminSmartSyncState, McpExplicitSyncGrant, PaceProfile, PaceZone, ScheduledTemplateSource, TrainingPlanWritePolicy,
+    TrainingPlanWriteProposal, TrainingRuleEvaluation, UserAccount, WorkoutLog, WorkoutLogExternalActivity, WorkoutTemplate,
 )
 from planner_core.enums import TrainingCycleStatus, WorkoutStatusNormalized
 from scripts.upgrade_structured_workout import downgrade, upgrade
@@ -26,7 +27,7 @@ from server.api.routes import planned_workouts, training_calendar
 from server.api.routes import mcp_oauth
 from server.common.exceptions import AppError, ConflictError, app_error_handler
 from server.domain.structured_workout import WorkoutSpecification
-from server.mcp.catalog import PLAN_DIRECT_SCOPE, PLAN_WRITE_SCOPE
+from server.mcp.catalog import MANAGEMENT_SCOPE, PLAN_DIRECT_SCOPE, PLAN_WRITE_SCOPE
 from server.mcp.http import McpHttpDependencies, create_mcp_http_app
 from server.schemas.training_plan_write import SingleWorkoutOperation
 from server.services import planned_workout_service
@@ -51,7 +52,8 @@ def lab(request, tmp_path, monkeypatch):
         engine = create_engine("sqlite:///" + (tmp_path / "plan.db").as_posix())
     models = (UserAccount, TrainingCycle, TrainingBlock, PlannedWorkout, WorkoutLog, TrainingRuleEvaluation,
               ExternalActivity, WorkoutLogExternalActivity, ExternalActivityResolution, McpOAuthGrant, TrainingPlanWriteProposal,
-              TrainingPlanWritePolicy)
+              TrainingPlanWritePolicy, WorkoutTemplate, ScheduledTemplateSource, PaceProfile, PaceZone,
+              GarminSmartSyncState, DailyRecoveryCheckin, McpExplicitSyncGrant)
     tables = {model.__table__ for model in models}
     pending = list(tables)
     while pending:
@@ -100,6 +102,7 @@ def lab(request, tmp_path, monkeypatch):
         tokens = {key: create_mcp_access_token(user, grant_id=f"synthetic-grant-{user.id}", scopes=scopes)
                   for key, user, scopes in [
                       ("owner", owner, ["mcp:read", PLAN_WRITE_SCOPE]),
+                      ("management", owner, ["mcp:read", PLAN_WRITE_SCOPE, MANAGEMENT_SCOPE]),
                       ("read", owner, ["mcp:read"]),
                       ("direct", owner, ["mcp:read", PLAN_DIRECT_SCOPE]),
                       ("stranger", stranger, ["mcp:read", PLAN_WRITE_SCOPE]),

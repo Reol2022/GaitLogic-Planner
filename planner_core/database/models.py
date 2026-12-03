@@ -567,6 +567,39 @@ class PlannedWorkout(IdMixin, TimestampMixin, Base):
     adjustment_items: Mapped[list[PlanAdjustmentItem]] = relationship(back_populates="planned_workout")
 
 
+class WorkoutTemplate(IdMixin, TimestampMixin, Base):
+    __tablename__ = 'workout_templates'
+    __table_args__ = (Index('ix_workout_templates_owner_archive', 'user_id', 'archived', 'id'), MYSQL_TABLE_ARGS)
+
+    user_id: Mapped[int] = mapped_column(ForeignKey('user_account.id', ondelete='CASCADE'), nullable=False)
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
+    training_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    scope: Mapped[str] = mapped_column(String(20), nullable=False)
+    purpose: Mapped[str | None] = mapped_column(Text)
+    tags: Mapped[list] = mapped_column(JSON, nullable=False)
+    specification: Mapped[dict] = mapped_column(JSON, nullable=False)
+    revision: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    archived: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+
+
+class ScheduledTemplateSource(Base):
+    """Immutable scheduling provenance; a future template archive changes nothing here."""
+    __tablename__ = 'scheduled_template_sources'
+    __table_args__ = MYSQL_TABLE_ARGS
+
+    workout_id: Mapped[int] = mapped_column(ForeignKey('planned_workouts.id', ondelete='CASCADE'), primary_key=True)
+    template_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    template_revision: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
+class McpExplicitSyncGrant(Base):
+    __tablename__ = "mcp_explicit_sync_grants"
+    __table_args__ = MYSQL_TABLE_ARGS
+
+    job_id: Mapped[int] = mapped_column(ForeignKey("external_sync_job.id", ondelete="CASCADE"), primary_key=True)
+    grant_row_id: Mapped[int] = mapped_column(ForeignKey("mcp_oauth_grants.id", ondelete="CASCADE"), nullable=False)
+
+
 class TrainingPlanWritePolicy(TimestampMixin, Base):
     __tablename__ = "training_plan_write_policies"
     __table_args__ = MYSQL_TABLE_ARGS

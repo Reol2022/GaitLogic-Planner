@@ -26,7 +26,7 @@ from planner_core.database.models import (
 from planner_core.database.session import SessionLocal
 from server.services.auth_service import create_mcp_access_token, verify_password
 from server.api.deps import get_current_user
-from server.mcp.catalog import PLAN_DIRECT_SCOPE, PLAN_WRITE_SCOPE
+from server.mcp.catalog import EXPLICIT_SYNC_SCOPE, MANAGEMENT_SCOPE, PLAN_DIRECT_SCOPE, PLAN_WRITE_SCOPE
 
 
 router = APIRouter(tags=["mcp oauth"])
@@ -37,7 +37,10 @@ _RECOVERY_SCOPE = "mcp:recovery:read"
 def _supported_scopes():
     settings = get_settings()
     return [_SCOPE, _RECOVERY_SCOPE] + ([PLAN_WRITE_SCOPE] if settings.mcp_training_plan_write_enabled else []) + (
-        [PLAN_DIRECT_SCOPE] if settings.mcp_training_plan_write_enabled and settings.mcp_training_plan_direct_write_enabled else [])
+        [PLAN_DIRECT_SCOPE] if settings.mcp_training_plan_write_enabled and settings.mcp_training_plan_direct_write_enabled else []) + (
+        [MANAGEMENT_SCOPE] if settings.mcp_training_plan_write_enabled and settings.mcp_training_management_enabled
+        and settings.mcp_training_management_write_enabled else []) + (
+        [EXPLICIT_SYNC_SCOPE] if settings.mcp_explicit_sync_enabled and settings.garmin_smart_sync_enabled else [])
 
 
 def _requested_scopes(params: dict[str, str]) -> list[str] | None:
@@ -57,6 +60,10 @@ def _consented_scopes(params: dict[str, str]) -> list[str] | None:
     if PLAN_WRITE_SCOPE in scopes and params.get('approve_training_plan_write') != 'yes':
         return None
     if PLAN_DIRECT_SCOPE in scopes and params.get('approve_training_plan_direct_write') != 'yes':
+        return None
+    if MANAGEMENT_SCOPE in scopes and (PLAN_WRITE_SCOPE not in scopes or params.get('approve_training_management') != 'yes'):
+        return None
+    if EXPLICIT_SYNC_SCOPE in scopes and params.get('approve_training_sync') != 'yes':
         return None
     if params.get('approve_recovery') == 'yes':
         scopes = sorted({*scopes, _RECOVERY_SCOPE})
@@ -131,6 +138,16 @@ def _login_page(params: dict[str, str], message: str | None = None) -> HTMLRespo
         plan_write_consent += (
             '<label class="consent"><input type="checkbox" name="approve_training_plan_direct_write" value="yes" required>'
             '<span>允许此应用直接修改我尚未执行的本地课表。仅在我于 GaitLogic 设置开启直接写入后生效，可随时关闭。</span></label>'
+        )
+    if MANAGEMENT_SCOPE in requested_scopes:
+        plan_write_consent += (
+            '<label class="consent"><input type="checkbox" name="approve_training_management" value="yes" required>'
+            '<span>允许该应用提出课程库与安排课表的变更，并仅执行我逐次在网页确认的变更。</span></label>'
+        )
+    if EXPLICIT_SYNC_SCOPE in requested_scopes:
+        plan_write_consent += (
+            '<label class="consent"><input type="checkbox" name="approve_training_sync" value="yes" required>'
+            '<span>允许该应用明确提交 Garmin 活动同步任务，不包含恢复数据，不修改训练课表。</span></label>'
         )
     recovery_consent = (
         '<label class="consent"><input type="checkbox" name="approve_recovery" value="yes"'
