@@ -35,6 +35,7 @@
       <template v-else-if="snapshot">
         <el-alert v-if="error" class="refresh-error" type="warning" :closable="false" show-icon title="刷新失败，当前仍显示上一次成功加载的状态。" />
         <RunnerStateSnapshotContent :snapshot="snapshot" />
+        <RunnerEvidencePanel />
       </template>
     </template>
 
@@ -56,6 +57,7 @@ import { getRequestErrorMessage } from "@/api/request";
 import RunnerStateHistoryView from "@/components/runner-state/RunnerStateHistoryView.vue";
 import RunnerStateSaveButton from "@/components/runner-state/RunnerStateSaveButton.vue";
 import RunnerStateSnapshotContent from "@/components/runner-state/RunnerStateSnapshotContent.vue";
+import RunnerEvidencePanel from "@/components/runner-state/RunnerEvidencePanel.vue";
 import type { RunnerStateSnapshot } from "@/types/runnerState";
 import { formatDate, formatDateTime } from "@/utils/runnerStateFormat";
 

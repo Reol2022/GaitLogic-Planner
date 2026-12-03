@@ -17,6 +17,23 @@ const draft = {
 const stubs = { ElButton: { template: "<button><slot /></button>" } };
 beforeEach(() => { vi.resetAllMocks(); get.mockResolvedValue([draft]); });
 
+it("displays the template definition before sending the supported preview contract", async () => {
+  const item = { ...draft, preview: { library_preview: {
+    operation: "CREATE_TEMPLATE", before: null, after: { scope: "MAIN_SET_ONLY", specification: { name: "组合间歇" } },
+  } } };
+  get.mockResolvedValueOnce([item]);
+  const wrapper = mount(TrainingPlanWriteInbox, { global: { stubs } });
+  await flushPromises();
+  expect(wrapper.text()).toContain("新增课程模板");
+  expect(wrapper.text()).toContain("组合间歇");
+  confirm.mockResolvedValueOnce("confirm");
+  post.mockResolvedValueOnce({ ...item, state: "APPROVED" });
+  await wrapper.findAll("button").find(b => b.text() === "确认此提案")!.trigger("click");
+  await flushPromises();
+  expect(post).toHaveBeenCalledWith("/training-plan-write/proposals/synthetic-proposal/approve",
+    { content_hash: draft.content_hash, preview_contract: "TRAINING_MANAGEMENT_V1" }, { skipErrorMessage: true });
+});
+
 it("shows the workout preview and only sends its hash after the browser confirmation", async () => {
   const wrapper = mount(TrainingPlanWriteInbox, { global: { stubs } });
   await flushPromises();

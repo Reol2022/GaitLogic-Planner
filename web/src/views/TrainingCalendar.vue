@@ -4,6 +4,7 @@
       <template #actions><el-button type="primary" @click="router.push('/weekly-review')">查看周复盘</el-button></template>
     </PageHeader>
     <TrainingPlanWriteInbox @refresh="load" />
+    <WorkoutLibraryPanel />
 
     <div class="toolbar calendar-toolbar">
       <div class="filter-row">
@@ -143,6 +144,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
 import TrainingPlanWriteInbox from "@/components/TrainingPlanWriteInbox.vue";
+import WorkoutLibraryPanel from "@/components/WorkoutLibraryPanel.vue";
 import { useRouter } from "vue-router";
 import { EditPen, Refresh } from "@element-plus/icons-vue";
 
