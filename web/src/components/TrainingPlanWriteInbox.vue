@@ -8,6 +8,9 @@
     <p v-else-if="!proposals.length">暂无课表提案。</p>
     <details v-for="item in proposals" :key="item.proposal_ref">
       <summary>{{ entries(item).length }} 堂课 · {{ states[item.state] ?? item.state }}<span v-if="item.preview.authorization_mode === 'DIRECT_WRITE'"> · 直接写入</span></summary>
+      <p v-for="week in item.preview.impact?.weekly ?? []" :key="week.week_start">
+        {{ week.week_start }} 周 · 涉及 {{ week.changed_count }} 堂 · {{ week.planned_distance_delta_km == null ? '缺少计划距离，无法计算变化' : `改动堂次的净跑量变化 ${week.planned_distance_delta_km} km` }}
+      </p>
       <div v-for="entry in entries(item)" :key="`${entry.operation.date}:${entry.operation.session_index}`" class="entry">
         <p>{{ entry.operation.date }} · 第 {{ entry.operation.session_index }} 堂 · {{ entry.operation.operation === "CREATE" ? "新增训练" : "修改已有训练" }}</p>
         <div v-if="entry.before">
@@ -40,7 +43,8 @@ type Proposal = {
   proposal_ref: string;
   content_hash: string;
   state: string;
-  preview: Partial<Entry> & { entries?: Entry[]; authorization_mode?: string };
+  preview: Partial<Entry> & { entries?: Entry[]; authorization_mode?: string;
+    impact?: { weekly: { week_start: string; changed_count: number; planned_distance_delta_km: string | null }[] } };
   result?: { verified: boolean; code?: string; workout?: { workout_id: number }; workouts?: { workout_id: number }[] } | null;
 };
 function entries(item: Proposal): Entry[] {

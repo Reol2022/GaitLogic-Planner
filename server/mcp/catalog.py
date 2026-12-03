@@ -28,4 +28,8 @@ INTELLIGENCE_ARGUMENTS = {
     'get_workout_evaluation': frozenset({'record_ref', 'activity_ref'}),
     'compare_activities': frozenset({'target_log_ref', 'candidate_log_refs'}),
     'preview_workout_specification': frozenset({'workout', 'scope'}),
+    'list_training_cycles': frozenset({'limit', 'before_id'}),
+    'get_training_cycle': frozenset({'cycle_id'}),
+    'get_provider_capabilities': frozenset(),
+    'get_training_load_trend': frozenset({'start_date', 'end_date'}),
 }

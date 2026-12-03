@@ -407,6 +407,7 @@ def test_single_workout_http_and_calendar(lab):
         assert "DUPLICATE_BATCH_SLOT" in str(call("propose_training_plan", {**proposal_args, "operations": [op, op]}))
         pending = data("propose_training_plan", proposal_args)
         assert pending["state"] == "PENDING"
+        assert pending["preview"]["impact"]["weekly"][0]["planned_distance_delta_km"] == "13.00"
         ref = {"proposal_ref": pending["proposal_ref"]}
         args = {**ref, "content_hash": pending["content_hash"]}
         assert data("propose_training_plan", proposal_args)["proposal_ref"] == ref["proposal_ref"]

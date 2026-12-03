@@ -332,6 +332,7 @@ def build_daily_training_loads(
             "distance_km": 0.0,
             "duration_minutes": 0.0,
             "srpe_values": [],
+            "srpe_recorded_completed_count": 0,
             "easy_distance_km": 0.0,
             "moderate_distance_km": 0.0,
             "high_intensity_distance_km": 0.0,
@@ -341,8 +342,8 @@ def build_daily_training_loads(
         for offset in range((end_date - start_date).days + 1)
     }
     for log, workout in _query_logs(db, user_id, start_date, end_date):
-        log_date = workout.workout_date if workout and workout.workout_date else log.activity_date
-        if log_date is None:
+        log_date = log.activity_date or (workout.workout_date if workout else None)
+        if log_date not in by_day:
             continue
         status = log.status_normalized
         if status not in COMPLETED_STATUSES and status not in REST_STATUSES:
@@ -356,6 +357,8 @@ def build_daily_training_loads(
         day["duration_minutes"] += duration
         if srpe is not None:
             day["srpe_values"].append(srpe)
+            if status in COMPLETED_STATUSES:
+                day["srpe_recorded_completed_count"] += 1
         if workout_type in EASY_TYPES:
             day["easy_distance_km"] += distance
         elif workout_type in HIGH_INTENSITY_TYPES:
@@ -372,6 +375,7 @@ def build_daily_training_loads(
             distance_km=round(values["distance_km"], 2),
             duration_minutes=round(values["duration_minutes"], 1),
             srpe_load_au=round(sum(values["srpe_values"]), 2) if values["srpe_values"] else None,
+            srpe_recorded_completed_count=values["srpe_recorded_completed_count"],
             easy_distance_km=round(values["easy_distance_km"], 2),
             moderate_distance_km=round(values["moderate_distance_km"], 2),
             high_intensity_distance_km=round(values["high_intensity_distance_km"], 2),

@@ -6,12 +6,13 @@ import pytest
 from mcp import Client
 from sqlalchemy import select
 
-from planner_core.database.models import ExternalAccountConnection, ExternalActivity, UserAccount, WorkoutLog
+from planner_core.database.models import ExternalAccountConnection, ExternalActivity, PlannedWorkout, UserAccount, WorkoutLog
 from planner_core.enums import WorkoutStatusNormalized
 from server.common.exceptions import BadRequestError
 from server.mcp.context import McpExecutionContext, McpRequestIdentity
 from server.mcp.server import create_mcp_server
 from server.services.activity_query_service import ActivityQuery, read_activity_page
+from server.services.training_resource_reads import read_load_trend
 from tests.test_mcp_training_plan_write import lab  # noqa: F401
 
 
@@ -93,5 +94,36 @@ def test_protocol_reuses_workout_metrics_and_exact_vs_estimated_workout_targets(
             assert data['executable_steps']==5 and data['main_run_distance_target_m']==6000
             assert data['recovery_time_target_s']==180 and data['exact_distance_target_m'] is None
             assert data['pace_target_time_lower_s']==1380 and data['pace_target_time_upper_s']==1392
+
+    asyncio.run(protocol())
+
+
+def test_cycle_ownership_and_session_load_uses_actual_not_plan_date(lab):
+    _, factory, _, _, owner, _, legacy = lab
+    actual = date(2026, 7, 22)
+    with factory.begin() as db:
+        plan = db.get(PlannedWorkout, legacy)
+        cycle_id = plan.cycle_id
+        stranger = db.scalar(select(UserAccount.id).where(UserAccount.id != owner))
+        db.add(WorkoutLog(user_id=owner, planned_workout_id=legacy, activity_date=actual,
+                          actual_duration_seconds=1800, rpe=4, status_normalized=WorkoutStatusNormalized.completed_normal))
+    with factory() as db:
+        result = read_load_trend(db, owner, date(2026,7,21), actual)
+        assert result.items[0].recorded_srpe_au is None
+        assert result.items[1].recorded_srpe_au == 120
+        assert result.items[1].srpe_recorded_completed_count == 1
+
+    async def protocol():
+        permitted = McpExecutionContext(identity_provider=lambda:McpRequestIdentity(owner),session_factory=factory)
+        refused = McpExecutionContext(identity_provider=lambda:McpRequestIdentity(stranger),session_factory=factory)
+        async with Client(create_mcp_server(permitted,enable_training_intelligence=True)) as client:
+            listing = await client.call_tool('list_training_cycles', {'limit':1})
+            assert listing.structured_content['cycles'][0]['cycle_id']==cycle_id
+            detail = await client.call_tool('get_training_cycle', {'cycle_id': cycle_id})
+            assert len(detail.structured_content['blocks'])==1
+        async with Client(create_mcp_server(refused,enable_training_intelligence=True)) as client:
+            detail = await client.call_tool('get_training_cycle', {'cycle_id':cycle_id})
+            assert detail.is_error
+            assert 'synthetic' not in str(detail.content)
 
     asyncio.run(protocol())

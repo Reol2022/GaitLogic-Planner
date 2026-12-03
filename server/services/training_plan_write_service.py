@@ -409,6 +409,38 @@ def _plan_batch(db, uid, operations):
     return entries
 
 
+def _preview_impact(entries):
+    """Difference across proposed slots only, never fabricated total weekly volume."""
+    from datetime import date
+
+    grouped = {}
+    type_changes = []
+    for entry in entries:
+        before, after = entry['before'], entry['after']
+        day = date.fromisoformat(entry['operation']['date'])
+        start = (day - timedelta(days=day.weekday())).isoformat()
+        bucket = grouped.setdefault(start, {'week_start': start, 'changed_count': 0,
+                                            'unknown_distance_count': 0, 'known_delta': Decimal(0)})
+        bucket['changed_count'] += 1
+        old_type = before['training_type'] if before else None
+        new_type = after['main_type_normalized']
+        old = '0' if not before or old_type == 'rest' else before['distance_km']
+        new = '0' if new_type == 'rest' else after['planned_distance_km']
+        if old is None or new is None:
+            bucket['unknown_distance_count'] += 1
+        else:
+            bucket['known_delta'] += Decimal(new) - Decimal(old)
+        if old_type != new_type:
+            type_changes.append({'date': day.isoformat(), 'session_index': entry['operation']['session_index'],
+                                 'before': old_type, 'after': new_type})
+    weekly = []
+    for _, item in sorted(grouped.items()):
+        known_delta = item.pop('known_delta')
+        weekly.append({**item, 'planned_distance_delta_km': str(known_delta) if not item['unknown_distance_count'] else None})
+    return {'scope': 'CHANGED_SLOTS_ONLY', 'weekly': weekly, 'planned_type_changes': type_changes,
+            'limitations': ['PLANNED_TYPE_IS_NOT_PHYSIOLOGICAL_INTENSITY', 'NOT_A_WHOLE_WEEK_TARGET']}
+
+
 def _stage(db, uid, operations, request_id, *, direct=False, dry_run=False):
     _lock_user(db, uid)
     _read_write_mode(db, uid, direct=direct)
@@ -422,7 +454,8 @@ def _stage(db, uid, operations, request_id, *, direct=False, dry_run=False):
                 raise conflict("REQUEST_ID_REUSED")
             return proposal_view(prior)
     entries = _plan_batch(db, uid, operations)
-    payload = {"version": 2, "authorization_mode": "DIRECT_WRITE" if direct else "USER_APPROVAL", "entries": entries}
+    payload = {"version": 2, "authorization_mode": "DIRECT_WRITE" if direct else "USER_APPROVAL", "entries": entries,
+               "impact": _preview_impact(entries)}
     if len(entries) == 1:
         payload.update(entries[0])  # compatibility for existing single-workout UIs
     if dry_run:

@@ -28,6 +28,7 @@ class DailyTrainingLoadRead(BaseModel):
     distance_km: float
     duration_minutes: float
     srpe_load_au: float | None = None
+    srpe_recorded_completed_count: int = 0
     easy_distance_km: float
     moderate_distance_km: float
     high_intensity_distance_km: float

@@ -1,5 +1,6 @@
 """MCP projections for machine-readable, no-sync training facts."""
 import logging
+from datetime import date
 from typing import Annotated, Literal
 
 from mcp.server.mcpserver.exceptions import ToolError
@@ -15,6 +16,9 @@ from server.schemas.smart_sync import SyncJobSnapshot
 from server.schemas.workout_intelligence import ActivityComparison, WorkoutEvaluation
 from server.services.activity_query_service import ActivityQuery, StoredActivityPage, read_activity_page
 from server.services.garmin_smart_sync_service import status as sync_status
+from server.services.training_resource_reads import (
+    CycleDetail, CycleList, ProviderReadList, TrainingLoadTrend, list_cycles, read_cycle, read_load_trend, read_providers,
+)
 from server.services.workout_intelligence_service import compare_logs, evaluate_detail
 
 logger = logging.getLogger(__name__)
@@ -140,3 +144,20 @@ def register_intelligence_tools(mcp, context):
                                       scope: Literal['FULL_WORKOUT', 'MAIN_SET_ONLY', 'UNSPECIFIED'] = 'UNSPECIFIED') -> SpecificationPreview:
         require_identity()
         return SpecificationPreview(scope=scope, summary=preview(workout))
+
+    @mcp.tool(description='List owned training cycles, newest ID first. Stored lifecycle status is not an inferred current training phase. Up to 20 per page; use next_before_id to continue.', annotations=READ_ONLY, structured_output=True)
+    def list_training_cycles(limit: Annotated[int, Field(strict=True, ge=1, le=20)] = 10,
+                             before_id: Annotated[int | None, Field(strict=True, ge=1)] = None) -> CycleList:
+        return read(lambda db, uid: list_cycles(db, uid, limit, before_id))
+
+    @mcp.tool(description='Read an owned cycle and up to 32 saved blocks in plan order; missing block dates remain null. Use list_training_cycles to find cycle IDs. Does not read logs or edit plans.', annotations=READ_ONLY, structured_output=True)
+    def get_training_cycle(cycle_id: Annotated[int, Field(strict=True, gt=0)]) -> CycleDetail:
+        return read(lambda db, uid: read_cycle(db, uid, cycle_id))
+
+    @mcp.tool(description='Read the configured provider registry and current connection status without contacting providers. Backend capabilities are not granted MCP permissions. No identifiers, credentials or recovery data.', annotations=READ_ONLY, structured_output=True)
+    def get_provider_capabilities() -> ProviderReadList:
+        return read(read_providers)
+
+    @mcp.tool(description='Read 1–90 inclusive calendar days of recorded session-RPE load (arbitrary units). Unknown days stay null. This does not return Garmin/COROS training load, recovery readiness or intensity inference.', annotations=READ_ONLY, structured_output=True)
+    def get_training_load_trend(start_date: date, end_date: date) -> TrainingLoadTrend:
+        return read(lambda db, uid: read_load_trend(db, uid, start_date, end_date))
