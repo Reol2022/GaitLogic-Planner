@@ -81,9 +81,9 @@ def _high_intensity_distance(log: WorkoutLog, workout_type: str) -> float:
     return _float(log.actual_distance_km) if workout_type in HIGH_INTENSITY_TYPES else 0.0
 
 
-def _query_logs(db: Session, user_id: int, start_date: date, end_date: date) -> list[tuple[WorkoutLog, PlannedWorkout | None]]:
-    rows = list(
-        db.execute(
+def _query_logs(db: Session, user_id: int, start_date: date, end_date: date,
+                completed_limit: int | None = None) -> list[tuple[WorkoutLog, PlannedWorkout | None]]:
+    query = (
             select(WorkoutLog, PlannedWorkout)
             .outerjoin(PlannedWorkout, PlannedWorkout.id == WorkoutLog.planned_workout_id)
             .where(
@@ -94,8 +94,10 @@ def _query_logs(db: Session, user_id: int, start_date: date, end_date: date) -> 
                 func.coalesce(WorkoutLog.activity_date, PlannedWorkout.workout_date) <= local_today(),
             )
             .order_by(func.coalesce(WorkoutLog.activity_date, PlannedWorkout.workout_date), PlannedWorkout.sort_order, WorkoutLog.id)
-        )
     )
+    if completed_limit is not None:
+        query = query.where(WorkoutLog.status_normalized.in_(COMPLETED_STATUSES)).limit(completed_limit)
+    rows = list(db.execute(query))
     automatic = [log for log, _ in rows if (log.field_sources_json or {}).get('rpe') in {'garmin', 'garmin_sync'} and log.rpe is not None]
     if automatic:
         linked = exists(select(WorkoutLogExternalActivity.id).where(

@@ -39,6 +39,7 @@ from server.api.routes import (
     training_knowledge,
     training_plan,
     training_load,
+    training_intelligence,
     training_readiness,
     training_rule_governance,
     training_rules,
@@ -128,6 +129,7 @@ def create_app() -> FastAPI:
     app.include_router(training_plan.router, prefix="/api")
     app.include_router(training_blocks.router, prefix="/api")
     app.include_router(planned_workouts.router, prefix="/api")
+    app.include_router(training_intelligence.router, prefix="/api")
     app.include_router(workout_logs.router, prefix="/api")
     app.include_router(recovery_checkins.router, prefix="/api")
     app.include_router(run_reviews.router, prefix="/api")

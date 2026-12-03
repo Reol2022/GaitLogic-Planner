@@ -82,7 +82,7 @@ def read_training(db: Session, user_id: int, *, days: int = 7, limit: int = 20, 
     binding = hmac.new(signing_key(), f'{user_id}:{start}:{end}:{limit}'.encode(), hashlib.sha256).hexdigest()
     if previous and (previous.get('binding') != binding or previous.get('days') != days):
         raise McpSafeError(McpErrorCode.INVALID_ARGUMENT)
-    rows = [(log, plan) for log, plan in _query_logs(db, user_id, start, end) if log.status_normalized in COMPLETED_STATUSES]
+    rows = [(log, plan) for log, plan in _query_logs(db, user_id, start, end, 5001) if log.status_normalized in COMPLETED_STATUSES]
     if len(rows) > 5000: raise McpSafeError(McpErrorCode.DATA_UNAVAILABLE)
     # Stable canonical order independent of query execution order.
     rows.sort(key=lambda row: (row[0].activity_date or row[1].workout_date, row[0].id), reverse=True)

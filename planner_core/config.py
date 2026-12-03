@@ -68,6 +68,7 @@ class Settings(BaseSettings):
     mcp_oauth_enabled: bool = Field(default=False, validation_alias="MCP_OAUTH_ENABLED")
     mcp_training_plan_write_enabled: bool = Field(default=False, validation_alias="MCP_TRAINING_PLAN_WRITE_ENABLED")
     mcp_training_plan_direct_write_enabled: bool = Field(default=False, validation_alias="MCP_TRAINING_PLAN_DIRECT_WRITE_ENABLED")
+    mcp_training_intelligence_enabled: bool = Field(default=False, validation_alias="MCP_TRAINING_INTELLIGENCE_ENABLED")
     mcp_resource_uri: str | None = Field(default=None, validation_alias="MCP_RESOURCE_URI")
 
     @field_validator("mcp_resource_uri")

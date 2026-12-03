@@ -20,3 +20,9 @@ PLAN_WRITE_ARGUMENTS = {
     "write_training_plan": frozenset({"operations", "client_request_id", "dry_run"}),
 }
 PLAN_WRITE_SCOPED = frozenset(PLAN_WRITE_ARGUMENTS) - {"get_training_plan", "get_training_plan_write_capabilities", "write_training_plan"}
+
+INTELLIGENCE_ARGUMENTS = {
+    'list_activities': frozenset({'query', 'cursor'}),
+    'get_activity_segments': frozenset({'activity_ref'}),
+    'get_sync_status': frozenset(),
+}

@@ -268,6 +268,7 @@ def create_mcp_http_app(
         enable_plan_write=resolved.settings.mcp_oauth_enabled and resolved.settings.mcp_training_plan_write_enabled,
         enable_direct_write=resolved.settings.mcp_oauth_enabled and resolved.settings.mcp_training_plan_write_enabled
             and resolved.settings.mcp_training_plan_direct_write_enabled,
+        enable_training_intelligence=resolved.settings.mcp_training_intelligence_enabled,
     )
     sdk_app = server.streamable_http_app(
         streamable_http_path="/mcp",

@@ -11,7 +11,7 @@ from server.mcp.server import create_mcp_server
 from server.mcp.adapters import McpToolAdapter
 from server.mcp.context import McpExecutionContext, McpRequestIdentity
 from server.mcp import facts_v2 as facts
-from tests.test_mcp_facts_v2 import log
+from tests.test_mcp_facts_v2 import log, safe_secret  # noqa: F401 - shared pytest fixture
 from fastapi.testclient import TestClient
 from server.mcp.http import McpHttpDependencies, create_mcp_http_app
 from planner_core.config import get_settings
@@ -54,6 +54,7 @@ def test_legacy_page_one_gets_real_cursor_and_full_window_summary(monkeypatch):
     monkeypatch.setattr(facts,'_query_logs',lambda *args:rows)
     monkeypatch.setattr(facts,'local_today',lambda:date(2026,7,22))
     db=Mock();db.scalars.return_value.all.return_value=[]
+    db.scalar.return_value = 0  # the database COUNT of unresolved activities
     adapter=McpToolAdapter(McpExecutionContext(identity_provider=lambda:McpRequestIdentity(101),session_factory=lambda:db))
     monkeypatch.setattr(adapter,'_invoke',lambda **kwargs:({'summary':{'total_sessions':5},'items':[{},{}]},None))
     first=adapter.get_recent_training(days=7,limit=2)

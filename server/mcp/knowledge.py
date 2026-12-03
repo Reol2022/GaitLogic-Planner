@@ -9,7 +9,7 @@ from server.knowledge_retrieval.corpus_service import KnowledgeCorpusService
 from server.knowledge_retrieval.errors import KnowledgeCorpusError, KnowledgeNotFoundError
 from server.knowledge_retrieval.schemas import ID_PATTERN
 from server.observability.tracing import active_trace_handle, active_tracer
-from server.mcp.catalog import PRODUCT_VERSION, MCP_SERVER_VERSION, PLAN_DIRECT_SCOPE, PLAN_WRITE_ARGUMENTS, PLAN_WRITE_SCOPE, PLAN_WRITE_SCOPED, TOOL_ARGUMENTS
+from server.mcp.catalog import INTELLIGENCE_ARGUMENTS, PRODUCT_VERSION, MCP_SERVER_VERSION, PLAN_DIRECT_SCOPE, PLAN_WRITE_ARGUMENTS, PLAN_WRITE_SCOPE, PLAN_WRITE_SCOPED, TOOL_ARGUMENTS
 
 
 CorpusFactory = Callable[[], KnowledgeCorpusService]
@@ -80,9 +80,11 @@ class McpKnowledgeResourceService:
 
         return self._read("knowledge_document", operation)
 
-    def capabilities(self, *, plan_write: bool = False, direct_write: bool = False) -> dict[str, object]:
+    def capabilities(self, *, plan_write: bool = False, direct_write: bool = False, intelligence: bool = False) -> dict[str, object]:
         tool_names = tuple(TOOL_ARGUMENTS) + (tuple(name for name in PLAN_WRITE_ARGUMENTS
                                                    if direct_write or name != "write_training_plan") if plan_write else ())
+        if intelligence:
+            tool_names += tuple(INTELLIGENCE_ARGUMENTS)
         return self._read(
             "capabilities",
             lambda: {
@@ -103,6 +105,7 @@ class McpKnowledgeResourceService:
                     "mcp_server_version": MCP_SERVER_VERSION,
                     "tool_scopes": {name: PLAN_DIRECT_SCOPE if name == "write_training_plan" else PLAN_WRITE_SCOPE if name in PLAN_WRITE_SCOPED else
                                     'mcp:recovery:read' if name == 'get_recovery_trend' else 'mcp:read' for name in tool_names},
+                    'sync_side_effect_tools': ['get_recent_training', 'get_runner_state', 'get_training_detail', 'get_recovery_trend'],
                     "pagination": {'tool': 'get_recent_training', 'first_cursor': 'first', 'max_page_size': 20,
                                    'summary_scope': 'FULL_QUERY_WINDOW', 'max_days': 90},
                     "client_refresh_required": 'Refresh or reconnect to rediscover tools and input/output schemas. Schema refresh does not grant recovery scope; new recovery scope requires separate consent.',
@@ -126,7 +129,8 @@ class McpKnowledgeResourceService:
         return str(result["data"]["text"])
 
 
-def register_knowledge_primitives(mcp, resources: McpKnowledgeResourceService, *, plan_write: bool = False, direct_write: bool = False) -> None:
+def register_knowledge_primitives(mcp, resources: McpKnowledgeResourceService, *, plan_write: bool = False,
+                                  direct_write: bool = False, intelligence: bool = False) -> None:
     """Register resources and prompt templates without adding a second RAG system."""
 
     @mcp.resource(
@@ -154,7 +158,8 @@ def register_knowledge_primitives(mcp, resources: McpKnowledgeResourceService, *
         mime_type="application/json",
     )
     def gaitlogic_capabilities() -> str:
-        capabilities = resources.capabilities(plan_write=True, direct_write=direct_write) if plan_write else resources.capabilities()
+        capabilities = resources.capabilities(plan_write=plan_write, direct_write=direct_write, intelligence=intelligence) if (
+            plan_write or intelligence) else resources.capabilities()
         return json.dumps(capabilities, ensure_ascii=False, separators=(",", ":"))
 
     @mcp.prompt(

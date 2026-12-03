@@ -14,7 +14,8 @@ from server.knowledge_retrieval.enums import KnowledgeCategory
 from server.agent.tools.knowledge_tools import RetrieveTrainingKnowledgeInput
 from server.mcp.adapters import DependenciesFactory, KnowledgeToolFactory, McpToolAdapter
 from server.mcp.context import McpExecutionContext
-from server.mcp.catalog import MCP_SERVER_VERSION, PLAN_WRITE_ARGUMENTS, TOOL_ARGUMENTS
+from server.mcp.catalog import INTELLIGENCE_ARGUMENTS, MCP_SERVER_VERSION, PLAN_WRITE_ARGUMENTS, TOOL_ARGUMENTS
+from server.mcp.intelligence import register_intelligence_tools
 from server.mcp.training_plan import register_plan_tools
 from server.mcp.knowledge import McpKnowledgeResourceService, register_knowledge_primitives
 from server.mcp.schemas import (
@@ -36,12 +37,12 @@ class GaitLogicMcpServer(MCPServer):
     a tool call.
     """
 
-    _ARGUMENT_NAMES = {**TOOL_ARGUMENTS, **PLAN_WRITE_ARGUMENTS}
+    _ARGUMENT_NAMES = {**TOOL_ARGUMENTS, **PLAN_WRITE_ARGUMENTS, **INTELLIGENCE_ARGUMENTS}
 
     async def list_tools(self):
         tools = await super().list_tools()
         return [tool.model_copy(update={"input_schema": _inline_schema(tool.input_schema)})
-                if tool.name in {"propose_training_plan", "write_training_plan"} else tool for tool in tools]
+                if tool.name in {"propose_training_plan", "write_training_plan", "list_activities"} else tool for tool in tools]
 
     async def call_tool(self, name, arguments, context=None):
         allowed = self._ARGUMENT_NAMES.get(name)
@@ -115,8 +116,9 @@ def create_mcp_server(
     knowledge_resource_service: McpKnowledgeResourceService | None = None,
     enable_plan_write: bool = False,
     enable_direct_write: bool = False,
+    enable_training_intelligence: bool = False,
 ) -> MCPServer:
-    """Create a server with six read-only tools plus safe knowledge primitives.
+    """Create MCP with authenticated facts and independently gated operations.
 
     A production remote host must supply authenticated context in v0.15-B.  The
     command-line default purposely runs without identity, allowing protocol
@@ -136,8 +138,10 @@ def create_mcp_server(
     mcp = GaitLogicMcpServer(
         name="gaitlogic-readonly",
         title="GaitLogic Planner",
-        description=("Training facts and user-approved local plan proposals from GaitLogic Planner."
-                     if enable_plan_write else "Read-only training facts from GaitLogic Planner."),
+        description=("Training facts, user-approved local plan proposals and separately authorized direct plan writes."
+                     if enable_plan_write and enable_direct_write else
+                     "Training facts and user-approved local plan proposals." if enable_plan_write else
+                     "GaitLogic training facts. Some reads may enqueue a background device sync; no plan changes."),
         version=MCP_SERVER_VERSION,
     )
 
@@ -208,8 +212,11 @@ def create_mcp_server(
 
     if enable_plan_write:
         register_plan_tools(mcp, context, enable_direct_write=enable_direct_write)
+    if enable_training_intelligence:
+        register_intelligence_tools(mcp, context)
     register_knowledge_primitives(mcp, knowledge_resource_service or McpKnowledgeResourceService(),
-                                  plan_write=enable_plan_write, direct_write=enable_direct_write)
+                                  plan_write=enable_plan_write, direct_write=enable_direct_write,
+                                  intelligence=enable_training_intelligence)
 
     return mcp
 
