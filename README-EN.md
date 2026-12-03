@@ -485,7 +485,7 @@ Optional MCP local plan writing supports structured workouts, multiple sessions 
 
 See the [local workout write guide](docs/MCP_TRAINING_PLAN_WRITE.md), [acceptance report](docs/TRAINING_PLAN_WRITE_ACCEPTANCE.md), and [changelog](docs/更新历史.md) for deployment status.
 
-The training-intelligence development candidate adds opt-in, read-only activity queries, vetted splits, deterministic workout evaluation, and structured workout previews. See [MCP v2 architecture and boundaries](docs/mcp/MCP_V2_ARCHITECTURE.md). New endpoints are disabled by default.
+Optional training intelligence includes activity queries, vetted splits, deterministic workout evaluation and structured workout previews. The [private workout library](docs/training/WORKOUT_LIBRARY.md) keeps templates separate from scheduled snapshots, and template changes require GaitLogic approval. [Runner evidence](docs/training/RUNNER_STATE_VNEXT.md) separates completed training, configured pace profiles, recovery and freshness. Explicit Garmin activity sync only queues work, requires separate consent and cannot change the plan. New capabilities are disabled by default; see the [tool registry](docs/mcp/TOOL_REGISTRY.md).
 
 ### Training Management Pages
 
