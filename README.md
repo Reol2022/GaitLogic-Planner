@@ -579,6 +579,8 @@ GaitLogic 默认通过六个 MCP 工具提供训练事实和公开训练知识�
 
 具体配置见 [MCP 本地课表写入](docs/MCP_TRAINING_PLAN_WRITE.md)，验收证据见 [验收报告](docs/TRAINING_PLAN_WRITE_ACCEPTANCE.md)，线上发布状态见 [更新历史](docs/更新历史.md)。
 
+训练智能开发候选提供可选的设备活动目录、可核验分段、确定性训练评估和结构化课程预览，详见 [MCP v2 架构及边界](docs/mcp/MCP_V2_ARCHITECTURE.md)。新接口默认关闭。
+
 ### 训练管理页面
 
 <details open>

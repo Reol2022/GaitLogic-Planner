@@ -1,0 +1,35 @@
+# MCP v2 本地工具注册
+
+MCP SDK 实测 `2.0.0`，Streamable HTTP / stdio。`tools/list` 提供实际输入、输出 Schema 与注解；`gaitlogic://capabilities` 提供开关生效后的注册表与 scope。身份仅由可信上下文注入。日期为当地训练日（活动用存储日期），同步时间 UTC，指标单位标在字段中。拒绝错误身份、越界日期、过期/不匹配游标。具体副作用见表。
+
+| 工具 | 用途与限制 | Scope / 副作用 |
+| --- | --- | --- |
+| `get_today_plan` | 兼容旧版今日摘要，不等同完整训练日历 | `mcp:read` / 不写入 |
+| `get_recent_training` | 已完成 WorkoutLog，默认 7 天、每页 20，至多 90 天。全窗口摘要与快照游标 | `mcp:read` / 条件下排队活动同步 |
+| `get_runner_state` | 既有训练状态，未知不表示恢复安全 | `mcp:read` / 条件下排队活动同步 |
+| `retrieve_training_knowledge` | 公共知识引用，不作训练事实查询 | `mcp:read` / 不写入 |
+| `get_training_detail` | 选定训练日志或活动及分段，避免合并不同活动 | `mcp:read` / 条件下排队活动同步 |
+| `get_recovery_trend` | 至多 28 日恢复事实，不含私人健康文本 | `mcp:read` + `mcp:recovery:read` / 设备同意后才可能排队恢复同步 |
+| `get_training_plan` | 当前周期窗口，最多 31 日；不写入 | `mcp:read` |
+| `propose_training_plan` | 最多 14 堂、间跨度最多 7 天的 CREATE/UPDATE；只建提案 | `mcp:read` + `mcp:training_plan:write` / 保存提案 |
+| `apply_training_plan` | 执行已站内确认、哈希未变的提案 | 同审批权限 / 原子写日历 |
+| `get_training_plan_proposal_status` | 读自己的提案及回执 | `mcp:read` + 审批或直接写入 scope |
+| `get_training_plan_write_capabilities` | 当前账号模式和客户端可用权限 | `mcp:read` / 不写入 |
+| `write_training_plan` | 受控直接写，支持 dry-run；不绕过已审批提案校验 | 额外 `mcp:training_plan:direct_write` + 用户主动开启 / 写本地计划 |
+
+下列新增工具均需要总开关及 `mcp:read`，**不触发同步、不修改数据、不调用生成模型**：
+
+| 工具 | 用途、前置与限制 |
+| --- | --- |
+| `list_activities` | 扫描已存设备摘要，1–90 天、每页最多 30；支持已存来源、运动类型、距离（米）、时长（秒）、配速（秒/公里）。不是 WorkoutLog 或训练覆盖证明。 |
+| `get_activity_segments` | 输入 `external_activity:*`，可由活动列表获得。只返回一项活动的归一化分段及质量，不补造分段。 |
+| `get_sync_status` | 已存 Garmin 活动同步状态；不返回其他 scope 的任务详情。 |
+| `get_workout_evaluation` | `workout_log:*` 或 `external_activity:*`；多活动需选定，输出确定性指标而非教练评价或阈值判断。 |
+| `compare_activities` | 当前版本仅接受已完成的 `workout_log:*`；候选最多 20，仅比较 28 天内已确认同类型、距离/时长相近样本。 |
+| `preview_workout_specification` | 校验及计算已有课程协议；可标注仅主课，绝不补充热身或写日历。 |
+| `list_training_cycles` | 用户自己的周期，ID 倒序，最多 20。 |
+| `get_training_cycle` | 用户自己的明确周期 ID，最多 32 个区块，缺失日期明确为 null。 |
+| `get_provider_capabilities` | 当前已注册 Provider 和连接状态；能力声明不等于当前账号或 MCP 具备设备写入授权。 |
+| `get_training_load_trend` | 1–90 天的已记录 session-RPE×时长，含覆盖计数；无记录则 null。不是原生设备负荷和准备度。 |
+
+活动目录是实时 keyset 分页（训练日期与 ID 倒序）；翻页不会把新插到前面的行粘回后页，但日期变更不提供快照隔离。旧 `get_recent_training` 保持签名快照语义：如果记录新增、删除或修订改变快照，则 `CURSOR_STALE`，从第一页重查；不能把不同时刻的快照合成一个结果。

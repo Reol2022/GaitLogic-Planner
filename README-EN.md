@@ -485,6 +485,8 @@ Optional MCP local plan writing supports structured workouts, multiple sessions 
 
 See the [local workout write guide](docs/MCP_TRAINING_PLAN_WRITE.md), [acceptance report](docs/TRAINING_PLAN_WRITE_ACCEPTANCE.md), and [changelog](docs/更新历史.md) for deployment status.
 
+The training-intelligence development candidate adds opt-in, read-only activity queries, vetted splits, deterministic workout evaluation, and structured workout previews. See [MCP v2 architecture and boundaries](docs/mcp/MCP_V2_ARCHITECTURE.md). New endpoints are disabled by default.
+
 ### Training Management Pages
 
 <details>

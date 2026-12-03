@@ -64,6 +64,7 @@ def test_real_tcp_two_user_training_isolation_and_revoke():
         base = f"http://127.0.0.1:{port}"
         env = os.environ.copy()
         env.update({"MYSQL_HOST": "127.0.0.1", "MYSQL_PORT": str(url.port or 3306), "MYSQL_USER": url.username or "", "MYSQL_PASSWORD": url.password or "", "MYSQL_DATABASE": url.database, "JWT_SECRET_KEY": "fictional-tcp-oauth-secret", "MCP_HTTP_ENABLED": "true", "MCP_OAUTH_ENABLED": "true", "MCP_PUBLIC_BASE_URL": base, "MCP_RESOURCE_URI": base + "/mcp", "MCP_ALLOWED_HOSTS": f"127.0.0.1:{port}", "MCP_OAUTH_ALLOWED_REDIRECT_HOSTS": "127.0.0.1", "PYTHONDONTWRITEBYTECODE": "1"})
+        env["MCP_TRAINING_INTELLIGENCE_ENABLED"] = "true"
         process = subprocess.Popen([sys.executable, "-B", "-m", "uvicorn", "server.main:app", "--host", "127.0.0.1", "--port", str(port), "--log-level", "error"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         with httpx.Client(timeout=10, trust_env=False) as client:
             for _ in range(100):
@@ -102,6 +103,8 @@ def test_real_tcp_two_user_training_isolation_and_revoke():
                 assert listed.status_code == 200
                 assert any(item["name"] == "get_recent_training" for item in listed.json()["result"]["tools"])
                 schemas={item['name']:item['inputSchema'] for item in listed.json()['result']['tools']}
+                assert {'list_activities','get_activity_segments','get_workout_evaluation','get_training_load_trend'} <= schemas.keys()
+                assert '$ref' not in str(schemas['list_activities'])
                 assert set(schemas['get_training_detail']['properties'])=={'record_ref','activity_ref'}
                 assert set(schemas['get_recovery_trend']['properties'])=={'days','start_date','end_date'}
             def factual_call(token,name,arguments):
@@ -117,6 +120,8 @@ def test_real_tcp_two_user_training_isolation_and_revoke():
                 return response.json()['result']['structuredContent']
             own_ref=next(iter(refs[0]))
             assert factual_call(tokens[0],'get_training_detail',{'record_ref':own_ref})['status']=='SUCCEEDED'
+            evaluated=factual_call(tokens[0],'get_workout_evaluation',{'record_ref':own_ref})
+            assert evaluated['source_ref']==own_ref and evaluated['physiological_intensity']=='UNKNOWN'
             assert factual_call(tokens[1],'get_training_detail',{'record_ref':own_ref})['error']['code']=='RESOURCE_NOT_FOUND'
             assert factual_call(tokens[0],'get_recovery_trend',{'days':7})['error']['code']=='INSUFFICIENT_PERMISSION'
             with socket.socket() as second_socket:
