@@ -579,7 +579,7 @@ GaitLogic 默认通过六个 MCP 工具提供训练事实和公开训练知识�
 
 具体配置见 [MCP 本地课表写入](docs/MCP_TRAINING_PLAN_WRITE.md)，验收证据见 [验收报告](docs/TRAINING_PLAN_WRITE_ACCEPTANCE.md)，线上发布状态见 [更新历史](docs/更新历史.md)。
 
-训练智能提供可选的活动目录、可核验分段、确定性训练评估和结构化课程预览。[个人课程库](docs/training/WORKOUT_LIBRARY.md)将模板版本与日历安排分开，模板变更需要在 GaitLogic 确认。[多维训练证据](docs/training/RUNNER_STATE_VNEXT.md)区分实际训练、配速配置、恢复及新鲜度；恢复读取仍独立授权。显式 Garmin 活动同步仅提交后台任务，有独立权限与限流，不修改课表。新增能力默认关闭；详见 [工具与权限](docs/mcp/TOOL_REGISTRY.md)。
+训练智能提供可选的活动目录、可核验分段、确定性训练评估和结构化课程预览。[个人课程库](docs/training/WORKOUT_LIBRARY.md)将模板版本与日历安排分开。[组合训练计划提案](docs/training/PLAN_PROPOSAL_V2.md)可在一次审批内调整周期、阶段、模板及多堂课；新周期只创建草稿，不自动激活，也不向设备下发。[多维训练证据](docs/training/RUNNER_STATE_VNEXT.md)区分实际训练、配速配置、恢复及新鲜度；恢复读取仍独立授权。显式 Garmin 活动同步仅提交后台任务，有独立权限与限流，不修改课表。新增能力默认关闭；详见 [工具与权限](docs/mcp/TOOL_REGISTRY.md)。
 
 ### 训练管理页面
 

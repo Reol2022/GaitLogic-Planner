@@ -40,7 +40,8 @@ MCP SDK 实测 `2.0.0`，Streamable HTTP / stdio。`tools/list` 提供实际输�
 | `get_scheduled_workout` | 用日历返回的 `workout_id` 查看实际关联保护和模板来源。仅 `mcp:read`，无副作用。 |
 | `propose_training_management` | 暂存单次模板新建、修改、归档或安排。须有计划审批 scope 和 `mcp:training_management:write`；执行模板提案也需要该 scope。只接受站内审批，不支持直接写入。 |
 | `request_training_sync` | 只排队 Garmin 活动同步。最近 28 天内最多 7 个当地日期，不包含恢复；需 `mcp:training_sync:request` 和设备后台同步开启。同一设备连接以同一个请求 ID 回读同一任务，超时不等同失败。 |
+| `propose_training_plan_changes` | 仅保存本地组合提案；输入 `request` 包含请求 ID 和操作。现有周期／阶段使用读取工具返回的 ID 与 revision，课程用 workout_id 与整数 revision，模板用 template_id 与整数 revision。新建周期／阶段／模板可用 `@key` 引用。需要计划审批、训练管理和独立 `mcp:training_plan:changeset`。Web 确认后用原 `apply_training_plan` 执行，状态仍由原工具查询。不能激活周期或写入设备。 |
 
-基础配置为 6 工具；旧 v2 候选（计划/直接写和训练智能开关）上新增两项训练证据查询；再启用课程库（4 项）及显式同步（1 项）时，完整配置最多 **29** 项。实际注册先看 `tools/list`；**发现不等于授权**。只读连接更新工具定义后仍无新权限，需另行同意。详见[版本验收](../evaluation/MCP_V21_ACCEPTANCE_REPORT.md)。
+基础为 6 工具，v2.1 完整开关为 29 项，再打开 `MCP_PLAN_CHANGESET_ENABLED` 与既有审批和训练管理开关时为 **30** 项。实际注册以 `tools/list` 为准；**发现不等于授权**。刷新工具定义不增加旧连接的权限，新增 scope 需重新同意。[组合契约与限制](../training/PLAN_PROPOSAL_V2.md) · [v2.2 验收](../evaluation/MCP_V22_ACCEPTANCE_REPORT.md)。
 
 活动目录是实时 keyset 分页（训练日期与 ID 倒序）；翻页不会把新插到前面的行粘回后页，但日期变更不提供快照隔离。旧 `get_recent_training` 保持签名快照语义：如果记录新增、删除或修订改变快照，则 `CURSOR_STALE`，从第一页重查；不能把不同时刻的快照合成一个结果。
