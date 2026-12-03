@@ -21,6 +21,7 @@ class CycleSummary(BaseModel):
     stored_status: str
     start_date: date | None
     end_date: date | None
+    revision: str
 
 
 class CycleList(BaseModel):
@@ -35,6 +36,8 @@ class PhaseSummary(BaseModel):
     start_date: date | None
     end_date: date | None
     sort_order: int
+    revision: str
+    archived: bool = False
 
 
 class CycleDetail(BaseModel):
@@ -78,8 +81,10 @@ class TrainingLoadTrend(BaseModel):
 
 
 def _cycle(cycle):
+    from server.services.plan_changes_service import revision
     return CycleSummary(cycle_id=cycle.id, name=cycle.name, stored_status=cycle.status.value,
-                        start_date=cycle.actual_start_date or cycle.start_date, end_date=cycle.actual_end_date or cycle.end_date)
+                        start_date=cycle.actual_start_date or cycle.start_date, end_date=cycle.actual_end_date or cycle.end_date,
+                        revision=revision("cycle", cycle))
 
 
 def list_cycles(db, user_id: int, limit: int = 10, before_id: int | None = None) -> CycleList:
@@ -93,11 +98,13 @@ def list_cycles(db, user_id: int, limit: int = 10, before_id: int | None = None)
 
 
 def read_cycle(db, user_id: int, cycle_id: int) -> CycleDetail:
+    from server.services.plan_changes_service import revision
     cycle = get_training_cycle(db, cycle_id, user_id)
     rows = list(db.scalars(select(TrainingBlock).where(TrainingBlock.user_id == user_id, TrainingBlock.cycle_id == cycle.id)
                            .order_by(TrainingBlock.sort_order, TrainingBlock.id).limit(33)))
     return CycleDetail(cycle=_cycle(cycle), blocks=[PhaseSummary(block_id=item.id, phase_name=item.phase_name,
-            block_name=item.block_name, start_date=item.start_date, end_date=item.end_date, sort_order=item.sort_order)
+            block_name=item.block_name, start_date=item.start_date, end_date=item.end_date, sort_order=item.sort_order,
+            revision=revision("phase", item), archived=item.archived)
         for item in rows[:32]], blocks_truncated=len(rows)>32, target_race_name=cycle.target_race_name,
         target_race_date=cycle.target_race_date, target_result=cycle.target_result)
 

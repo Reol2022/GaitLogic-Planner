@@ -19,13 +19,12 @@ def list_training_blocks(
     return list(db.scalars(stmt))
 
 
-def get_training_block(db: Session, block_id: int, user_id: int) -> TrainingBlock:
-    block = db.scalar(
-        select(TrainingBlock).where(
-            TrainingBlock.id == block_id,
-            TrainingBlock.user_id == user_id,
-        )
+def get_training_block(db: Session, block_id: int, user_id: int, *, lock=False) -> TrainingBlock:
+    statement = select(TrainingBlock).where(
+        TrainingBlock.id == block_id,
+        TrainingBlock.user_id == user_id,
     )
+    block = db.scalar(statement.with_for_update().execution_options(populate_existing=True) if lock else statement)
     if block is None:
         raise NotFoundError("Training block not found.")
     return block
@@ -50,7 +49,9 @@ def update_training_block(
     payload: TrainingBlockUpdate,
     user_id: int,
 ) -> TrainingBlock:
-    block = get_training_block(db, block_id, user_id)
+    block = get_training_block(db, block_id, user_id, lock=True)
+    if block.archived:
+        raise BadRequestError("Archived training phases are read-only.", error_code="PHASE_ARCHIVED")
     data = payload.model_dump(exclude_unset=True)
     if "cycle_id" in data:
         get_training_cycle(db, data["cycle_id"], user_id)
@@ -67,6 +68,8 @@ def update_training_block(
 
 
 def delete_training_block(db: Session, block_id: int, user_id: int) -> None:
-    block = get_training_block(db, block_id, user_id)
+    block = get_training_block(db, block_id, user_id, lock=True)
+    if block.archived:
+        raise BadRequestError("Archived training phases are read-only.", error_code="PHASE_ARCHIVED")
     db.delete(block)
     db.commit()

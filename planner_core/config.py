@@ -71,6 +71,10 @@ class Settings(BaseSettings):
     mcp_training_intelligence_enabled: bool = Field(default=False, validation_alias="MCP_TRAINING_INTELLIGENCE_ENABLED")
     mcp_training_management_enabled: bool = Field(default=False, validation_alias="MCP_TRAINING_MANAGEMENT_ENABLED")
     mcp_training_management_write_enabled: bool = Field(default=False, validation_alias="MCP_TRAINING_MANAGEMENT_WRITE_ENABLED")
+    mcp_plan_changes_enabled: bool = Field(default=False, validation_alias="MCP_PLAN_CHANGESET_ENABLED")
+    mcp_plan_changes_max_operations: int = Field(default=110, ge=1, le=180, validation_alias="MCP_PLAN_CHANGESET_MAX_OPERATIONS")
+    mcp_plan_changes_max_days: int = Field(default=98, ge=1, le=180, validation_alias="MCP_PLAN_CHANGESET_MAX_DAYS")
+    mcp_plan_changes_timeout_seconds: int = Field(default=20, ge=3, le=60, validation_alias="MCP_PLAN_CHANGESET_TIMEOUT_SECONDS")
     mcp_explicit_sync_enabled: bool = Field(default=False, validation_alias="MCP_EXPLICIT_SYNC_ENABLED")
     mcp_resource_uri: str | None = Field(default=None, validation_alias="MCP_RESOURCE_URI")
 

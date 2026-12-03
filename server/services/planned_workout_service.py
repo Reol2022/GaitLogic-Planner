@@ -67,8 +67,8 @@ def create_planned_workout(
     user_id: int,
 ) -> PlannedWorkout:
     get_training_cycle(db, payload.cycle_id, user_id)
-    block = get_training_block(db, payload.block_id, user_id)
-    if block.cycle_id != payload.cycle_id:
+    block = get_training_block(db, payload.block_id, user_id, lock=True)
+    if block.archived or block.cycle_id != payload.cycle_id:
         raise BadRequestError("Training block does not belong to the selected cycle.")
     workout = PlannedWorkout(
         **payload.model_dump(),
@@ -107,8 +107,8 @@ def update_planned_workout(
     if "cycle_id" in data:
         get_training_cycle(db, next_cycle_id, user_id)
     if "block_id" in data or "cycle_id" in data:
-        block = get_training_block(db, next_block_id, user_id)
-        if block.cycle_id != next_cycle_id:
+        block = get_training_block(db, next_block_id, user_id, lock=True)
+        if block.archived or block.cycle_id != next_cycle_id:
             raise BadRequestError("Training block does not belong to the selected cycle.")
     if workout.structured_workout is not None and any(key in data and data[key] != getattr(workout, key) for key in
             ("planned_content", "planned_distance_km", "target_pace_text", "main_type_normalized")):

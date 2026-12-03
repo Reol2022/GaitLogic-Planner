@@ -18,6 +18,7 @@ from server.mcp.catalog import EXPLICIT_SYNC_ARGUMENTS, EXPLICIT_SYNC_SCOPE, INT
 from server.common.exceptions import AppError
 from server.services.explicit_sync_service import ExplicitSyncReceipt, request_activity_sync
 from server.mcp.training_management import register_management_tools
+from server.mcp.catalog import CHANGESET_ARGUMENTS
 from server.mcp.intelligence import register_intelligence_tools
 from server.mcp.training_plan import register_plan_tools
 from server.mcp.knowledge import McpKnowledgeResourceService, register_knowledge_primitives
@@ -41,12 +42,12 @@ class GaitLogicMcpServer(MCPServer):
     """
 
     _ARGUMENT_NAMES = {**TOOL_ARGUMENTS, **PLAN_WRITE_ARGUMENTS, **INTELLIGENCE_ARGUMENTS,
-                       **MANAGEMENT_READ_ARGUMENTS, **MANAGEMENT_WRITE_ARGUMENTS, **EXPLICIT_SYNC_ARGUMENTS}
+                       **MANAGEMENT_READ_ARGUMENTS, **MANAGEMENT_WRITE_ARGUMENTS, **EXPLICIT_SYNC_ARGUMENTS, **CHANGESET_ARGUMENTS}
 
     async def list_tools(self):
         tools = await super().list_tools()
         return [tool.model_copy(update={"input_schema": _inline_schema(tool.input_schema)})
-                if tool.name in {"propose_training_plan", "write_training_plan", "list_activities", "preview_workout_specification", "propose_training_management"} else tool for tool in tools]
+                if tool.name in {"propose_training_plan", "write_training_plan", "list_activities", "preview_workout_specification", "propose_training_management", "propose_training_plan_changes"} else tool for tool in tools]
 
     async def call_tool(self, name, arguments, context=None):
         allowed = self._ARGUMENT_NAMES.get(name)
@@ -123,6 +124,7 @@ def create_mcp_server(
     enable_training_intelligence: bool = False,
     enable_management: bool = False,
     enable_management_write: bool = False,
+    enable_changes: bool = False,
     enable_explicit_sync: bool = False,
 ) -> MCPServer:
     """Create MCP with authenticated facts and independently gated operations.
@@ -222,7 +224,8 @@ def create_mcp_server(
     if enable_training_intelligence:
         register_intelligence_tools(mcp, context)
     if enable_management:
-        register_management_tools(mcp, context, write_enabled=enable_plan_write and enable_management_write)
+        register_management_tools(mcp, context, write_enabled=enable_plan_write and enable_management_write,
+                                  changes_enabled=enable_changes)
     if enable_explicit_sync:
         @mcp.tool(description='Explicitly queue a Garmin activity sync for 1–7 inclusive Asia/Shanghai dates within the latest 28 days. Requires separate consent. Does not fetch inline, change a plan, or sync recovery. Reuse the request ID to inspect the same receipt.',
                   annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=True),
@@ -249,6 +252,7 @@ def create_mcp_server(
                                   plan_write=enable_plan_write, direct_write=enable_direct_write,
                                   intelligence=enable_training_intelligence, management=enable_management,
                                   management_write=enable_management and enable_plan_write and enable_management_write,
+                                  changes=enable_management and enable_plan_write and enable_management_write and enable_changes,
                                   explicit_sync=enable_explicit_sync)
 
     return mcp

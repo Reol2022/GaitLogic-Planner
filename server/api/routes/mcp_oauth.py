@@ -26,7 +26,7 @@ from planner_core.database.models import (
 from planner_core.database.session import SessionLocal
 from server.services.auth_service import create_mcp_access_token, verify_password
 from server.api.deps import get_current_user
-from server.mcp.catalog import EXPLICIT_SYNC_SCOPE, MANAGEMENT_SCOPE, PLAN_DIRECT_SCOPE, PLAN_WRITE_SCOPE
+from server.mcp.catalog import CHANGESET_SCOPE, EXPLICIT_SYNC_SCOPE, MANAGEMENT_SCOPE, PLAN_DIRECT_SCOPE, PLAN_WRITE_SCOPE
 
 
 router = APIRouter(tags=["mcp oauth"])
@@ -40,6 +40,8 @@ def _supported_scopes():
         [PLAN_DIRECT_SCOPE] if settings.mcp_training_plan_write_enabled and settings.mcp_training_plan_direct_write_enabled else []) + (
         [MANAGEMENT_SCOPE] if settings.mcp_training_plan_write_enabled and settings.mcp_training_management_enabled
         and settings.mcp_training_management_write_enabled else []) + (
+        [CHANGESET_SCOPE] if settings.mcp_training_plan_write_enabled and settings.mcp_training_management_enabled
+        and settings.mcp_training_management_write_enabled and settings.mcp_plan_changes_enabled else []) + (
         [EXPLICIT_SYNC_SCOPE] if settings.mcp_explicit_sync_enabled and settings.garmin_smart_sync_enabled else [])
 
 
@@ -62,6 +64,8 @@ def _consented_scopes(params: dict[str, str]) -> list[str] | None:
     if PLAN_DIRECT_SCOPE in scopes and params.get('approve_training_plan_direct_write') != 'yes':
         return None
     if MANAGEMENT_SCOPE in scopes and (PLAN_WRITE_SCOPE not in scopes or params.get('approve_training_management') != 'yes'):
+        return None
+    if CHANGESET_SCOPE in scopes and (not {PLAN_WRITE_SCOPE, MANAGEMENT_SCOPE} <= set(scopes) or params.get('approve_plan_changeset') != 'yes'):
         return None
     if EXPLICIT_SYNC_SCOPE in scopes and params.get('approve_training_sync') != 'yes':
         return None
@@ -143,6 +147,11 @@ def _login_page(params: dict[str, str], message: str | None = None) -> HTMLRespo
         plan_write_consent += (
             '<label class="consent"><input type="checkbox" name="approve_training_management" value="yes" required>'
             '<span>允许该应用提出课程库与安排课表的变更，并仅执行我逐次在网页确认的变更。</span></label>'
+        )
+    if CHANGESET_SCOPE in requested_scopes:
+        plan_write_consent += (
+            '<label class="consent"><input type="checkbox" name="approve_plan_changeset" value="yes" required>'
+            '<span>允许此应用提交涉及周期、阶段、课表及模板的组合提案；每次均须在 GaitLogic 中确认。</span></label>'
         )
     if EXPLICIT_SYNC_SCOPE in requested_scopes:
         plan_write_consent += (

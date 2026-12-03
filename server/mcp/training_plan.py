@@ -6,9 +6,10 @@ from uuid import UUID
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import Field, JsonValue
+from sqlalchemy.exc import SQLAlchemyError
 
 from server.common.exceptions import AppError
-from server.mcp.catalog import MANAGEMENT_SCOPE, PLAN_DIRECT_SCOPE, PLAN_WRITE_SCOPE
+from server.mcp.catalog import CHANGESET_SCOPE, MANAGEMENT_SCOPE, PLAN_DIRECT_SCOPE, PLAN_WRITE_SCOPE
 from server.schemas.training_plan_write import MAX_OPERATIONS, LocalPlanRead, LocalProposalRead, SingleWorkoutOperation
 from server.services import training_plan_write_service as service
 
@@ -30,6 +31,9 @@ def register_plan_tools(mcp, context, *, enable_direct_write=False):
             return result
         except AppError as exc:
             raise ToolError(str(exc.error_code or "PLAN_REQUEST_FAILED")) from None
+        except SQLAlchemyError:
+            logger.warning("mcp_local_plan_database_failed")
+            raise ToolError("PLAN_DATABASE_UNAVAILABLE") from None
 
     @mcp.tool(description="Read up to 31 inclusive days in the active or specified owned cycle. Find cycle_id via list_training_cycles; historical cycles are read-only.", structured_output=True,
               annotations=ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=False))
@@ -47,8 +51,10 @@ def register_plan_tools(mcp, context, *, enable_direct_write=False):
     @mcp.tool(description="Apply only an existing, unchanged proposal previously approved in GaitLogic by the user.",
               structured_output=True, annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
     def apply_training_plan(proposal_ref: UUID, content_hash: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]) -> LocalProposalRead:
-        allowed = MANAGEMENT_SCOPE in getattr(context.identity_provider(), 'scopes', ())
-        result = run(lambda db, uid: service.apply(db, uid, str(proposal_ref), content_hash, management_allowed=allowed), scope=PLAN_WRITE_SCOPE, mutate=True)
+        scopes = getattr(context.identity_provider(), 'scopes', ())
+        allowed = MANAGEMENT_SCOPE in scopes
+        result = run(lambda db, uid: service.apply(db, uid, str(proposal_ref), content_hash, management_allowed=allowed,
+                                                  changes_allowed=allowed and CHANGESET_SCOPE in scopes), scope=PLAN_WRITE_SCOPE, mutate=True)
         receipt = result.get("result") or {}
         workout = receipt.get("workout") or {}
         logger.info("mcp_local_plan_apply proposal=%s state=%s code=%s workout=%s revision=%s",

@@ -167,7 +167,7 @@ def query_plan(db, uid, start, end, cycle_id=None):
         raise BadRequestError("PLAN_RANGE_TOO_LARGE", error_code="PLAN_RANGE_TOO_LARGE")
     logs, protected = _load_workout_evidence(db, rows)
     block_ids = set(db.scalars(select(TrainingBlock.id).where(
-        TrainingBlock.user_id == uid, TrainingBlock.cycle_id == cycle.id,
+        TrainingBlock.user_id == uid, TrainingBlock.cycle_id == cycle.id, TrainingBlock.archived.is_(False),
         TrainingBlock.id.in_({w.block_id for w in rows}),
     ))) if rows else set()
     as_of = today()
@@ -219,7 +219,7 @@ def _target(db, uid, op, *, cycle=None):
             raise NotFoundError("WORKOUT_NOT_FOUND", error_code="WORKOUT_NOT_FOUND")
         _, protected = _load_workout_evidence(db, [w], lock=True)
         block = db.scalar(select(TrainingBlock).where(TrainingBlock.id == w.block_id,
-            TrainingBlock.user_id == uid, TrainingBlock.cycle_id == cycle.id).with_for_update())
+            TrainingBlock.user_id == uid, TrainingBlock.cycle_id == cycle.id, TrainingBlock.archived.is_(False)).with_for_update())
         reason = _update_conflict(w, cycle=cycle, protected=protected,
                                   block_ids={block.id} if block else set(), as_of=today())
         if reason:
@@ -236,7 +236,7 @@ def _target(db, uid, op, *, cycle=None):
         ).with_for_update()))
         if len(same_day) > 1:
             raise conflict("SAME_DAY_BLOCK_CONFLICT")
-        owned = select(TrainingBlock).where(TrainingBlock.user_id == uid, TrainingBlock.cycle_id == cycle.id)
+        owned = select(TrainingBlock).where(TrainingBlock.user_id == uid, TrainingBlock.cycle_id == cycle.id, TrainingBlock.archived.is_(False))
         if same_day:
             block = db.scalar(owned.where(TrainingBlock.id.in_(same_day)).with_for_update())
             if block is None or not (
@@ -523,7 +523,12 @@ def approve(db, uid, ref, content_hash, *, preview_contract=None):
             raise conflict('TRAINING_MANAGEMENT_PREVIEW_REQUIRED')
         from server.services.workout_library_service import validate_proposal
         validate_proposal(db, uid, p.payload)
-    if p.payload.get('version') != 3:
+    if p.payload.get("version") == 4:
+        from server.services.plan_changes_service import CONTRACT, revalidate
+        if preview_contract != CONTRACT:
+            raise conflict("PLAN_CHANGESET_PREVIEW_REQUIRED")
+        revalidate(db, uid, p.payload)
+    elif p.payload.get('version') != 3:
         _require_current_update_preview(p.payload)
         for entry in _entries(p.payload):
             _recheck_target(db, uid, entry)
@@ -543,7 +548,7 @@ def reject(db, uid, ref, content_hash):
     return proposal_view(p)
 
 
-def apply(db, uid, ref, content_hash, *, management_allowed=False):
+def apply(db, uid, ref, content_hash, *, management_allowed=False, changes_allowed=False):
     _lock_user(db, uid)
     _read_write_mode(db, uid)
     p = _proposal(db, uid, ref, lock=True)
@@ -553,6 +558,11 @@ def apply(db, uid, ref, content_hash, *, management_allowed=False):
             raise conflict('TRAINING_MANAGEMENT_SCOPE_REQUIRED')
         from server.services.workout_library_service import ensure_writes_enabled
         ensure_writes_enabled()
+    if p.payload.get("version") == 4:
+        if not changes_allowed:
+            raise conflict("PLAN_CHANGESET_SCOPE_REQUIRED")
+        from server.services.plan_changes_service import enabled
+        enabled()
     if p.payload.get("authorization_mode") == "DIRECT_WRITE":
         raise conflict("USER_APPROVAL_REQUIRED")
     if p.state == "APPLIED":
@@ -561,6 +571,17 @@ def apply(db, uid, ref, content_hash, *, management_allowed=False):
         raise conflict("PROPOSAL_EXPIRED")
     if p.state != "APPROVED" or p.approved_hash != content_hash:
         raise conflict("USER_APPROVAL_REQUIRED")
+    if p.payload.get("version") == 4:
+        from server.services.plan_changes_service import write
+        try:
+            with db.begin_nested():
+                result = write(db, uid, p.payload)
+        except (BadRequestError, ConflictError, NotFoundError, IntegrityError) as exc:
+            p.state, p.result = "CONFLICT", {"verified": False,
+                "code": "WRITE_CONFLICT" if isinstance(exc, IntegrityError) else exc.error_code}
+        else:
+            p.state, p.result, p.applied_at = "APPLIED", result, now()
+        return proposal_view(p)
     if p.payload.get('version') != 3:
         _require_current_update_preview(p.payload)
     return _execute(db, uid, p)

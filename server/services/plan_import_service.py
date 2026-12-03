@@ -466,7 +466,7 @@ def _blocks_for_cycle(db: Session, user_id: int, cycle_id: int) -> list[Training
     return list(
         db.scalars(
             select(TrainingBlock)
-            .where(TrainingBlock.user_id == user_id, TrainingBlock.cycle_id == cycle_id)
+            .where(TrainingBlock.user_id == user_id, TrainingBlock.cycle_id == cycle_id, TrainingBlock.archived.is_(False))
             .order_by(TrainingBlock.start_date, TrainingBlock.sort_order)
         )
     )

@@ -106,6 +106,7 @@ def get_training_plan_overview(db: Session, user_id: int) -> TrainingPlanOvervie
             .where(
                 TrainingBlock.user_id == user_id,
                 TrainingBlock.cycle_id == active_cycle.id,
+                TrainingBlock.archived.is_(False),
                 TrainingBlock.start_date <= today,
                 TrainingBlock.end_date >= today,
             )

@@ -27,7 +27,7 @@ from server.api.routes import planned_workouts, training_calendar
 from server.api.routes import mcp_oauth
 from server.common.exceptions import AppError, ConflictError, app_error_handler
 from server.domain.structured_workout import WorkoutSpecification
-from server.mcp.catalog import MANAGEMENT_SCOPE, PLAN_DIRECT_SCOPE, PLAN_WRITE_SCOPE
+from server.mcp.catalog import CHANGESET_SCOPE, MANAGEMENT_SCOPE, PLAN_DIRECT_SCOPE, PLAN_WRITE_SCOPE
 from server.mcp.http import McpHttpDependencies, create_mcp_http_app
 from server.schemas.training_plan_write import SingleWorkoutOperation
 from server.services import planned_workout_service
@@ -103,6 +103,7 @@ def lab(request, tmp_path, monkeypatch):
                   for key, user, scopes in [
                       ("owner", owner, ["mcp:read", PLAN_WRITE_SCOPE]),
                       ("management", owner, ["mcp:read", PLAN_WRITE_SCOPE, MANAGEMENT_SCOPE]),
+                      ("changes", owner, ["mcp:read", PLAN_WRITE_SCOPE, MANAGEMENT_SCOPE, CHANGESET_SCOPE]),
                       ("read", owner, ["mcp:read"]),
                       ("direct", owner, ["mcp:read", PLAN_DIRECT_SCOPE]),
                       ("stranger", stranger, ["mcp:read", PLAN_WRITE_SCOPE]),

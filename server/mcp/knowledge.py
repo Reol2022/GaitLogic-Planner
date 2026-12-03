@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 import json
+from server.mcp.catalog import CHANGESET_ARGUMENTS, CHANGESET_SCOPE
 
 from server.knowledge_retrieval.corpus_service import KnowledgeCorpusService
 from server.knowledge_retrieval.errors import KnowledgeCorpusError, KnowledgeNotFoundError
@@ -81,7 +82,8 @@ class McpKnowledgeResourceService:
         return self._read("knowledge_document", operation)
 
     def capabilities(self, *, plan_write: bool = False, direct_write: bool = False, intelligence: bool = False,
-                     management: bool = False, management_write: bool = False, explicit_sync: bool = False) -> dict[str, object]:
+                     management: bool = False, management_write: bool = False, explicit_sync: bool = False,
+                     changes: bool = False) -> dict[str, object]:
         tool_names = tuple(TOOL_ARGUMENTS) + (tuple(name for name in PLAN_WRITE_ARGUMENTS
                                                    if direct_write or name != "write_training_plan") if plan_write else ())
         if intelligence:
@@ -92,6 +94,8 @@ class McpKnowledgeResourceService:
             tool_names += tuple(MANAGEMENT_WRITE_ARGUMENTS)
         if explicit_sync:
             tool_names += tuple(EXPLICIT_SYNC_ARGUMENTS)
+        if changes:
+            tool_names += tuple(CHANGESET_ARGUMENTS)
         return self._read(
             "capabilities",
             lambda: {
@@ -110,7 +114,7 @@ class McpKnowledgeResourceService:
                     "protocol": "MCP SDK 2.0 Streamable HTTP and stdio",
                     "product_version": PRODUCT_VERSION,
                     "mcp_server_version": MCP_SERVER_VERSION,
-                    "tool_scopes": {name: EXPLICIT_SYNC_SCOPE if name in EXPLICIT_SYNC_ARGUMENTS else MANAGEMENT_SCOPE if name in MANAGEMENT_WRITE_ARGUMENTS else PLAN_DIRECT_SCOPE if name == "write_training_plan" else PLAN_WRITE_SCOPE if name in PLAN_WRITE_SCOPED else
+                    "tool_scopes": {name: CHANGESET_SCOPE if name in CHANGESET_ARGUMENTS else EXPLICIT_SYNC_SCOPE if name in EXPLICIT_SYNC_ARGUMENTS else MANAGEMENT_SCOPE if name in MANAGEMENT_WRITE_ARGUMENTS else PLAN_DIRECT_SCOPE if name == "write_training_plan" else PLAN_WRITE_SCOPE if name in PLAN_WRITE_SCOPED else
                                     'mcp:recovery:read' if name == 'get_recovery_trend' else 'mcp:read' for name in tool_names},
                     'sync_side_effect_tools': ['get_recent_training', 'get_runner_state', 'get_training_detail', 'get_recovery_trend'],
                     'explicit_sync_tool': 'request_training_sync' if explicit_sync else None,
@@ -139,7 +143,8 @@ class McpKnowledgeResourceService:
 
 def register_knowledge_primitives(mcp, resources: McpKnowledgeResourceService, *, plan_write: bool = False,
                                   direct_write: bool = False, intelligence: bool = False,
-                                  management: bool = False, management_write: bool = False, explicit_sync: bool = False) -> None:
+                                  management: bool = False, management_write: bool = False, explicit_sync: bool = False,
+                                  changes: bool = False) -> None:
     """Register resources and prompt templates without adding a second RAG system."""
 
     @mcp.resource(
@@ -168,7 +173,7 @@ def register_knowledge_primitives(mcp, resources: McpKnowledgeResourceService, *
     )
     def gaitlogic_capabilities() -> str:
         capabilities = resources.capabilities(plan_write=plan_write, direct_write=direct_write, intelligence=intelligence,
-                                               management=management, management_write=management_write, explicit_sync=explicit_sync) if (
+                                               management=management, management_write=management_write, explicit_sync=explicit_sync, changes=changes) if (
             plan_write or intelligence or management or explicit_sync) else resources.capabilities()
         return json.dumps(capabilities, ensure_ascii=False, separators=(",", ":"))
 

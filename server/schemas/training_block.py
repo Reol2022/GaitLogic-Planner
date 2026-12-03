@@ -45,6 +45,7 @@ class TrainingBlockUpdate(BaseModel):
 
 
 class TrainingBlockRead(TrainingBlockBase):
+    archived: bool = False
     id: int
     created_at: datetime
     updated_at: datetime

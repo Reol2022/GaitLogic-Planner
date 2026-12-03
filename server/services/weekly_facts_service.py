@@ -260,6 +260,7 @@ class WeeklyFactsService:
     ) -> str | None:
         filters = [
             TrainingBlock.user_id == request.user_id,
+            TrainingBlock.archived.is_(False),
             or_(
                 TrainingBlock.start_date.is_(None),
                 TrainingBlock.start_date <= request.week_end,

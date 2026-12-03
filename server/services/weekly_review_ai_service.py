@@ -109,7 +109,7 @@ def _provider_error(exc: StructuredTaskProviderError) -> AppError:
 def _target_block(db: Session, user_id: int, cycle_id: int, source: TrainingBlock, target_id: int | None):
     if target_id is not None:
         target = get_training_block(db, target_id, user_id)
-        if target.cycle_id != cycle_id or target.id == source.id:
+        if target.archived or target.cycle_id != cycle_id or target.id == source.id:
             raise BadRequestError("Target block must be a different block in the selected cycle.")
         return target
     return db.scalar(
@@ -118,6 +118,7 @@ def _target_block(db: Session, user_id: int, cycle_id: int, source: TrainingBloc
             TrainingBlock.user_id == user_id,
             TrainingBlock.cycle_id == cycle_id,
             TrainingBlock.sort_order > source.sort_order,
+            TrainingBlock.archived.is_(False),
         )
         .order_by(TrainingBlock.sort_order, TrainingBlock.id)
         .limit(1)

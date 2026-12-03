@@ -37,6 +37,9 @@ def test_real_tcp_two_user_training_isolation_and_revoke():
         pytest.fail("TCP test requires an explicitly isolated local MCP test database")
     engine = create_engine(url)
     Base.metadata.create_all(engine)
+    from scripts.upgrade_plan_changes import upgrade
+    with engine.begin() as connection:
+        upgrade(connection)
     factory = sessionmaker(bind=engine, expire_on_commit=False)
     suffix = uuid.uuid4().hex[:12]
     usernames = [f"tcp-mcp-a-{suffix}", f"tcp-mcp-b-{suffix}"]
@@ -67,7 +70,7 @@ def test_real_tcp_two_user_training_isolation_and_revoke():
         env["MCP_TRAINING_INTELLIGENCE_ENABLED"] = "true"
         env.update({key: "true" for key in ("MCP_TRAINING_PLAN_WRITE_ENABLED", "MCP_TRAINING_PLAN_DIRECT_WRITE_ENABLED",
             "MCP_TRAINING_MANAGEMENT_ENABLED", "MCP_TRAINING_MANAGEMENT_WRITE_ENABLED", "MCP_EXPLICIT_SYNC_ENABLED",
-            "GARMIN_SMART_SYNC_ENABLED")})
+            "GARMIN_SMART_SYNC_ENABLED", "MCP_PLAN_CHANGESET_ENABLED")})
         process = subprocess.Popen([sys.executable, "-B", "-m", "uvicorn", "server.main:app", "--host", "127.0.0.1", "--port", str(port), "--log-level", "error"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         with httpx.Client(timeout=10, trust_env=False) as client:
             for _ in range(100):
@@ -106,10 +109,10 @@ def test_real_tcp_two_user_training_isolation_and_revoke():
                 assert listed.status_code == 200
                 assert any(item["name"] == "get_recent_training" for item in listed.json()["result"]["tools"])
                 schemas={item['name']:item['inputSchema'] for item in listed.json()['result']['tools']}
-                assert len(schemas) == 29
+                assert len(schemas) == 30
                 assert {'list_activities','get_activity_segments','get_workout_evaluation','get_training_load_trend'} <= schemas.keys()
                 assert {'get_workout_template', 'propose_training_management', 'get_runner_intelligence',
-                        'get_fitness_assessment', 'request_training_sync'} <= schemas.keys()
+                        'get_fitness_assessment', 'request_training_sync', 'propose_training_plan_changes'} <= schemas.keys()
                 assert '$ref' not in str(schemas['list_activities'])
                 assert set(schemas['get_training_detail']['properties'])=={'record_ref','activity_ref'}
                 assert set(schemas['get_recovery_trend']['properties'])=={'days','start_date','end_date'}
@@ -133,12 +136,43 @@ def test_real_tcp_two_user_training_isolation_and_revoke():
             assert factual_call(tokens[0], 'get_runner_intelligence', {})['dimensions']['recovery']['status'] == 'NOT_AUTHORIZED'
             assert factual_call(tokens[0], 'list_workout_templates', {})['items'] == []
             for tool, scope in [('request_training_sync', 'mcp:training_sync:request'),
-                                ('propose_training_management', 'mcp:training_management:write')]:
+                                ('propose_training_management', 'mcp:training_management:write'),
+                                ('propose_training_plan_changes', 'mcp:training_plan:changeset')]:
                 denied = client.post(base + '/mcp', headers={'Authorization': 'Bearer ' + tokens[0],
                     'Accept': 'application/json, text/event-stream', 'MCP-Protocol-Version': '2026-07-28'},
                     json={'jsonrpc': '2.0', 'id': 3, 'method': 'tools/call',
                           'params': {'name': tool, 'arguments': {}, '_meta': meta}})
                 assert denied.status_code == 403 and scope in denied.headers['www-authenticate']
+            scoped_form = dict(form, client_id=client_ids[0], username=usernames[0],
+                scope="mcp:read mcp:training_plan:write mcp:training_management:write mcp:training_plan:changeset",
+                approve_training_plan_write="yes", approve_training_management="yes", approve_plan_changeset="yes")
+            no_consent = client.post(base + "/oauth/authorize", data={**scoped_form, "approve_plan_changeset": "no"},
+                                     follow_redirects=False)
+            assert "code" not in parse_qs(urlparse(no_consent.headers.get("location", "")).query)
+            consent = client.post(base + "/oauth/authorize", data=scoped_form, follow_redirects=False)
+            assert consent.status_code == 302
+            signed = client.post(base + "/oauth/token", data={"grant_type": "authorization_code", "client_id": client_ids[0],
+                "code": parse_qs(urlparse(consent.headers["location"]).query)["code"][0], "redirect_uri": form["redirect_uri"],
+                "code_verifier": verifier, "resource": form["resource"]})
+            assert signed.status_code == 200
+            scoped_token = signed.json()["access_token"]
+            start = (date.today()+timedelta(days=3)).isoformat()
+            drafted = factual_call(scoped_token, "propose_training_plan_changes", {"request": {
+                "client_request_id": "synthetic-real-tcp-cycle", "operations": [
+                    {"operation": "CREATE_PHASE", "key": "@week", "cycle": "@cycle", "name": "Synthetic week", "start": start, "end": start},
+                    {"operation": "CREATE_CYCLE", "key": "@cycle", "name": "Synthetic TCP cycle", "start": start, "end": start},
+                ]}})
+            assert drafted["state"] == "PENDING"
+            args = {"proposal_ref": drafted["proposal_ref"], "content_hash": drafted["content_hash"]}
+            login = client.post(base + "/api/auth/login", json={"username": usernames[0], "password": password})
+            assert login.status_code == 200
+            approval = client.post(base + f'/api/training-plan-write/proposals/{args["proposal_ref"]}/approve',
+                headers={"Authorization": "Bearer " + login.json()["access_token"]},
+                json={"content_hash": args["content_hash"], "preview_contract": "TRAINING_PLAN_CHANGES_V1"})
+            assert approval.status_code == 200
+            applied_draft = factual_call(scoped_token, "apply_training_plan", args)
+            assert applied_draft["state"] == "APPLIED"
+            assert factual_call(scoped_token, "apply_training_plan", args) == applied_draft
             with socket.socket() as second_socket:
                 second_socket.bind(("127.0.0.1", 0))
                 second_port = second_socket.getsockname()[1]
@@ -222,6 +256,8 @@ def test_real_tcp_two_user_training_isolation_and_revoke():
             assert revoked.status_code == 200
             rejected = client.post(base + "/mcp", headers={"Authorization": "Bearer " + tokens[0], "Accept": "application/json, text/event-stream"}, json={})
             assert rejected.status_code == 401
+            assert client.post(base + "/mcp", headers={"Authorization": "Bearer " + scoped_token,
+                "Accept": "application/json, text/event-stream"}, json={}).status_code == 401
             assert {item["record_ref"] for item in call(1, 7)["items"]} == refs[1]
             process.terminate()
             process.wait(timeout=10)

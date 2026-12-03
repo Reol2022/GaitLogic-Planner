@@ -81,6 +81,7 @@ def project(db: Session, user_id: int, today: date) -> dict:
     if cycle:
         block = db.scalar(select(TrainingBlock).where(
             TrainingBlock.user_id == user_id,
+            TrainingBlock.archived.is_(False),
             TrainingBlock.cycle_id == int(cycle["source_ref"].split(":")[1]),
             TrainingBlock.start_date <= today, TrainingBlock.end_date >= today,
         ).order_by(TrainingBlock.sort_order).limit(1))

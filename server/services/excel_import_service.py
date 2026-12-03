@@ -222,6 +222,8 @@ def _import_blocks(
                     raise ValueError("同一训练周期内排序已被其他训练块使用。")
                 block = TrainingBlock(user_id=user_id, cycle_id=cycle.id, block_name=block_name)
                 db.add(block)
+            if block.archived:
+                raise ValueError("训练块已归档，不可覆盖。")
             block.block_type = block_type
             block.week_index = _optional_int(row["周序号"])
             block.sort_order = sort_order
@@ -268,8 +270,8 @@ def _import_workouts(
                     TrainingBlock.block_name == block_name,
                 )
             )
-            if block is None:
-                raise ValueError("找不到对应训练块。")
+            if block is None or block.archived:
+                raise ValueError("找不到可安排的训练块，或训练块已归档。")
             planned_content = _required_text(row["计划训练内容"], "计划训练内容")
             raw_type = _optional_text(row["主类型"])
             workout = db.scalar(

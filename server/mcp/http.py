@@ -146,7 +146,7 @@ class McpHttpSecurityMiddleware:
                 except AppError as exc:
                     await rejection(exc)(scope, receive, send)
                     return
-            from server.mcp.catalog import EXPLICIT_SYNC_SCOPE, MANAGEMENT_SCOPE, PLAN_DIRECT_SCOPE, PLAN_WRITE_SCOPE, PLAN_WRITE_SCOPED
+            from server.mcp.catalog import CHANGESET_SCOPE, EXPLICIT_SYNC_SCOPE, MANAGEMENT_SCOPE, PLAN_DIRECT_SCOPE, PLAN_WRITE_SCOPE, PLAN_WRITE_SCOPED
             plan_scope_missing = (self.dependencies.settings.mcp_oauth_enabled
                 and self.dependencies.settings.mcp_training_plan_write_enabled and PLAN_WRITE_SCOPE not in identity.scopes)
             direct_scope_missing = (self.dependencies.settings.mcp_oauth_enabled
@@ -157,7 +157,10 @@ class McpHttpSecurityMiddleware:
                 and not {PLAN_WRITE_SCOPE, MANAGEMENT_SCOPE} <= identity.scopes)
             sync_missing = (self.dependencies.settings.mcp_oauth_enabled and self.dependencies.settings.garmin_smart_sync_enabled
                             and self.dependencies.settings.mcp_explicit_sync_enabled and EXPLICIT_SYNC_SCOPE not in identity.scopes)
-            if (request.method == "POST" and (self.dependencies.settings.security_controls_enabled or plan_scope_missing or direct_scope_missing or management_missing or sync_missing
+            changes_enabled = (self.dependencies.settings.mcp_plan_changes_enabled
+                and self.dependencies.settings.mcp_training_plan_write_enabled and self.dependencies.settings.mcp_training_management_enabled
+                and self.dependencies.settings.mcp_training_management_write_enabled)
+            if (request.method == "POST" and (changes_enabled or self.dependencies.settings.security_controls_enabled or plan_scope_missing or direct_scope_missing or management_missing or sync_missing
                 or (self.dependencies.settings.mcp_oauth_enabled and "mcp:recovery:read" not in identity.scopes))):
                 # Inspect only a bounded in-memory RPC envelope. Replay it for
                 # the SDK unchanged; never trust Mcp-Name headers or log a body.
@@ -183,6 +186,10 @@ class McpHttpSecurityMiddleware:
                     return
                 if isinstance(payload, dict) and payload.get("method") == "tools/call" and isinstance(params, dict):
                     name = params.get("name")
+                    if (changes_enabled and self.dependencies.settings.mcp_oauth_enabled and name == 'propose_training_plan_changes'
+                        and not {PLAN_WRITE_SCOPE, MANAGEMENT_SCOPE, CHANGESET_SCOPE} <= identity.scopes):
+                        await _scope_challenge(self.dependencies.settings, f'{PLAN_WRITE_SCOPE} {MANAGEMENT_SCOPE} {CHANGESET_SCOPE}')(scope, receive, send)
+                        return
                     if sync_missing and name == 'request_training_sync':
                         await _scope_challenge(self.dependencies.settings, EXPLICIT_SYNC_SCOPE)(scope, receive, send)
                         return
@@ -283,6 +290,7 @@ def create_mcp_http_app(
         enable_training_intelligence=resolved.settings.mcp_training_intelligence_enabled,
         enable_management=resolved.settings.mcp_training_management_enabled,
         enable_management_write=resolved.settings.mcp_training_management_write_enabled,
+        enable_changes=resolved.settings.mcp_plan_changes_enabled,
         enable_explicit_sync=resolved.settings.mcp_explicit_sync_enabled and resolved.settings.garmin_smart_sync_enabled,
     )
     sdk_app = server.streamable_http_app(

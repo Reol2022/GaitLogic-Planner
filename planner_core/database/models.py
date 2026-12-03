@@ -476,6 +476,7 @@ class TrainingBlock(IdMixin, TimestampMixin, Base):
     end_date: Mapped[date | None] = mapped_column(Date)
     phase_name: Mapped[str | None] = mapped_column(String(128))
     focus: Mapped[str | None] = mapped_column(Text)
+    archived: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="0")
 
     user: Mapped[UserAccount] = relationship(back_populates="training_blocks")
     cycle: Mapped[TrainingCycle] = relationship(back_populates="blocks")
