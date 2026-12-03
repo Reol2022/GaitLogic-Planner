@@ -1,0 +1,12 @@
+<template>
+  <view class="metric-lockup"><text :class="large ? 'metric-main metric-large' : 'metric-main'">{{ value }}</text><text v-if="value !== '暂无' && value !== '—' && unit" class="metric-unit">{{ unit }}</text></view>
+</template>
+<script setup lang="ts">
+defineProps<{ value: string; unit?: string; large?: boolean }>()
+</script>
+<style scoped>
+.metric-lockup { display:flex; flex-direction:row; align-items:flex-end; }
+.metric-main { color:var(--tone-text); font-weight:700; font-size:20px; line-height:29px; }
+.metric-large { font-size:36px; line-height:46px; }
+.metric-unit { color:var(--tone-muted); font-size:12px; line-height:18px; margin-left:5px; margin-bottom:4px; }
+</style>

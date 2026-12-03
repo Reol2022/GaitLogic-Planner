@@ -1,0 +1,29 @@
+<template>
+  <view>
+    <view v-for="(block, index) in blocks" :key="index" :class="block.kind === 'code' ? 'code-block' : block.kind === 'quote' ? 'quote-block' : 'message-block'">
+      <scroll-view v-if="block.kind === 'table'" direction="horizontal" @touchstart.stop="ignoreTouch">
+        <view v-for="(row, rowIndex) in block.rows" :key="rowIndex" class="message-table-row">
+          <text v-for="(cell, cellIndex) in row" :key="cellIndex" :class="rowIndex === 0 ? 'message-table-cell table-heading' : 'message-table-cell'" selectable>{{ cell }}</text>
+        </view>
+      </scroll-view>
+      <text v-else :class="block.kind === 'heading' ? 'message-heading' : 'message-text'" selectable>{{ block.text }}</text>
+    </view>
+  </view>
+</template>
+<script setup lang="ts">
+import { computed } from 'vue'
+import { markdownBlocks } from '../../utils/markdown'
+const props = defineProps<{ content: string }>()
+const blocks = computed(() => markdownBlocks(props.content))
+function ignoreTouch(): void {}
+</script>
+<style scoped>
+.message-block { margin-bottom: 6px; }
+.code-block { background-color: var(--tone-soft); border-radius: 10px; padding: 14px; margin-bottom: 12px; }
+.quote-block { border-left:2px solid; border-left-color:var(--tone-primary); padding:0 10px; margin:6px 0; }
+.message-text { color: var(--tone-text); font-size: 15px; line-height: 24px; }
+.message-heading { color: var(--tone-text); font-size: 18px; font-weight: 600; line-height: 28px; }
+.message-table-row { display:flex; flex-direction:row; }
+.message-table-cell { width:112px; flex-shrink:0; padding:6px 8px; border-bottom:1px solid; border-bottom-color:var(--tone-line); color:var(--tone-text); font-size:13px; }
+.table-heading { background-color:var(--tone-soft); font-weight:700; }
+</style>

@@ -1,0 +1,235 @@
+<template>
+  <view :class="themeClass" class="screen today-screen">
+  <view class="tab-heading"><PageHeader title="今日" brand /></view>
+  <scroll-view @touchstart="navSwipe.start" @touchmove="navSwipe.move" @touchend="navSwipe.end" @touchcancel="navSwipe.cancel" direction="vertical" class="tab-content" refresher-enabled :refresher-triggered="refreshing" @refresherrefresh="refresh">
+    <view class="page shell-page today-page">
+      <view class="row"><text class="title today-title">今日</text><text v-if="today" class="today-date">{{ todayLabel(today) }}</text></view>
+      <StatePanel :loading="loading.anchor" :error="errors.anchor" @retry="load" />
+
+      <view class="section-heading today-section">
+        <text class="section-title section-title-inline">{{ activityFirst ? '今天跑了什么' : '今日实际训练' }}</text>
+        <text v-if="activityFirst && hasDailyTotal" class="compact-total">共 {{ dailyDistance }} 公里</text>
+      </view>
+      <view v-if="actual != null && !activityFirst" class="today-summary">
+        <view class="row"><view class="col"><text class="summary-label">累计距离</text><MetricValue :value="hasDailyTotal ? dailyDistance : '—'" unit="公里" large /></view>
+        <view class="col summary-secondary"><text v-if="hasDailyTotal || actual.summary.total_sessions > 0" class="summary-label">{{ actual.summary.total_sessions }} 次训练记录</text><text v-if="dailyDuration != null" class="summary-label">{{ duration(dailyDuration) }}</text></view></view>
+        <text v-if="hasDailyTotal && actual.items.length === 0 && actual.summary.total_sessions === 0" class="summary-label">今天还没有已记录的训练。</text>
+        <text v-else-if="!hasDailyTotal" class="summary-label">当前无法确认今日累计跑量。</text>
+      </view>
+      <text v-if="activityFirst && actual != null && !hasDailyTotal" class="muted">当前无法确认今日累计跑量。</text>
+      <text v-else-if="activityFirst && actual != null && actual.items.length === 0 && actual.summary.total_sessions === 0" class="muted">今天还没有已记录的训练。</text>
+      <StatePanel :loading="loading.actual" :error="errors.actual" @retry="load" />
+      <view v-if="actual != null && actual.items.length > 0" class="card today-activities">
+        <view v-for="(record, index) in actual.items" :key="record.record_ref || String(index)" class="actual-item">
+          <TodayBreakdown v-if="record.record_ref != null && breakdowns[record.record_ref] != null && hasTodayParts(breakdowns[record.record_ref])" :detail="breakdowns[record.record_ref]" :day="today" @activity="openActivity" />
+          <view v-else class="row simple-run">
+            <view class="run-mark" /><view class="col"><text class="run-name">{{ trainingLabel(record.actual_training_type, '跑步记录') }}</text><text class="muted">{{ duration(record.duration_seconds) }} · {{ pace(record.average_pace_seconds_per_km) }}</text></view>
+            <text class="run-distance">{{ metric(record.distance_km, ' 公里') }}</text>
+          </view>
+          <text v-if="record.record_ref != null && detailLoading[record.record_ref]" class="muted">正在读取活动明细…</text>
+          <button v-if="record.record_ref != null && !breakdowns[record.record_ref] && !detailLoading[record.record_ref]" class="today-action" @click="loadBreakdown(record.record_ref, generation)">{{ detailErrors[record.record_ref] ? '重试读取明细' : '展开活动明细' }}</button>
+          <button v-if="record.record_ref != null" class="today-action" @click="platform.navigate('/pages/training/detail?record_ref=' + encodeURIComponent(record.record_ref))">查看详情 ›</button>
+        </view>
+      </view>
+      <text v-if="(actual?.summary.unresolved_activity_count ?? 0) > 0" class="notice-text spaced">另有 {{ actual?.summary.unresolved_activity_count }} 条活动尚未归并，不计入今日跑量。</text>
+      <text v-if="actual?.next_cursor != null || actual?.details_complete === false" class="muted">部分记录未显示，今日跑量按服务器汇总计算。</text>
+
+      <view class="section-heading today-section"><text class="section-title section-title-inline">训练安排</text></view>
+      <StatePanel :loading="loading.plan" :error="errors.plan" :empty="plans != null && plans.length === 0" empty-text="今天没有安排课表。" @retry="load" />
+      <view v-for="(plan, index) in plans" :key="index" class="card today-plan">
+        <text v-if="plans != null && plans.length > 1" class="muted">第 {{ plan.session_index != null ? plan.session_index : index + 1 }} 堂</text>
+        <view class="row plan-heading"><image class="plan-icon" src="/static/navigation/training-plan.png" /><text class="run-name plan-name">{{ trainingLabel(plan.main_type_normalized, '今日训练计划') }}</text><text v-if="plan.planned_distance_km != null" class="plan-distance">{{ metric(plan.planned_distance_km, ' 公里') }}</text></view>
+        <text v-if="plan.planned_content" class="muted">{{ plan.planned_content }}</text>
+        <text v-if="plan.target_pace_text" class="plan-pace">目标配速 {{ plan.target_pace_text }}</text>
+      </view>
+
+      <view class="section-heading today-section"><text class="section-title section-title-inline">恢复一览</text></view>
+      <StatePanel :loading="loading.state" :error="errors.state" @retry="load" />
+      <view v-if="snapshot != null" class="recovery-preview">
+        <view class="recovery-stat"><text class="label">{{ snapshot.recovery.as_of_date === today ? '昨晚睡眠' : '最近睡眠' }}</text><text class="recovery-value">{{ sleepLabel(snapshot.recovery.sleep_duration_minutes) }}</text></view>
+        <view class="recovery-stat"><text class="label">静息心率</text><text class="recovery-value">{{ metric(snapshot.recovery.resting_heart_rate_bpm, ' 次/分') }}</text></view>
+        <view class="recovery-stat"><text class="label">HRV</text><text class="recovery-value">{{ metric(snapshot.recovery.hrv_value, ' 毫秒') }}</text></view>
+      </view>
+
+      <text class="section-title">本周训练</text>
+      <StatePanel :loading="loading.week" :error="errors.week" @retry="load" />
+      <view v-if="weekly != null" class="row week-totals"><MetricValue :value="metric(weekly.summary.total_distance_km)" unit="公里" /><text class="muted">{{ metric(weekly.summary.total_sessions, '次训练记录') }}</text></view>
+      <button class="today-more" :aria-expanded="showMore" @click="showMore = !showMore">{{ showMore ? '收起更多数据' : '查看本周走势和数据说明' }} {{ showMore ? '⌃' : '⌄' }}</button>
+
+      <view v-if="garmin != null" class="row sync-strip"><text class="muted">佳明 · {{ connectionStatus(garmin.status) }}</text><button class="today-action" @click="platform.navigate('/pages/workspace/sync')">同步管理 ›</button></view>
+      <text v-if="garmin?.last_error_code != null || errors.garmin" class="error-text spaced">设备同步状态异常，请在同步管理中查看。</text>
+      <view v-if="showMore">
+        <view v-if="snapshot != null && (snapshot.recovery.body_battery_end != null || snapshot.recovery.subjective_fatigue != null)" class="row recovery-preview">
+          <text v-if="snapshot.recovery.body_battery_end != null" class="muted">身体电量 {{ metric(snapshot.recovery.body_battery_end) }}</text>
+          <text v-if="snapshot.recovery.subjective_fatigue != null" class="muted">主观疲劳 {{ metric(snapshot.recovery.subjective_fatigue, '/5') }}</text>
+        </view>
+        <StatePanel :loading="loading.series" :error="errors.series" @retry="load" />
+        <view v-if="series != null && series.items.length > 0" class="card"><text class="item-title">本周每日跑量</text><SeriesBars :items="series.items" compact /><text v-if="series.unresolved_activity_count > 0" class="muted">尚有 {{ series.unresolved_activity_count }} 条活动未归并。</text></view>
+        <view v-if="snapshot != null" class="card"><text class="item-title">恢复数据说明</text><text class="muted">数据日期 {{ snapshot.recovery.as_of_date || '暂无' }}</text><text v-for="(note, index) in limitationList([...snapshot.recovery.limitations, ...snapshot.data_quality.limitations])" :key="'r' + index" class="muted">{{ note }}</text><text class="notice-text spaced">恢复数据仅供参考，不代表可以进行高强度训练。</text></view>
+        <StatePanel :loading="loading.garmin" :error="errors.garmin" @retry="load" />
+        <view v-if="garmin != null" class="card"><view class="row"><text class="item-title">佳明设备</text><text class="badge">{{ connectionStatus(garmin.status) }}</text></view><text class="muted">训练最近同步：{{ garminSyncTime(garmin.last_successful_sync_at, snapshot?.identity?.timezone) }}</text><text class="muted">恢复最近同步：{{ garminSyncTime(garmin.recovery_last_successful_sync_at, snapshot?.identity?.timezone) }}</text></view>
+        <button class="secondary" @click="platform.tab('/pages/training/index')">查看训练记录</button>
+      </view>
+    </view>
+  </scroll-view>
+  </view>
+</template>
+<script setup lang="ts">
+import MetricValue from '../../components/common/MetricValue.uvue'
+import { garminSyncTime, limitationList } from '../../utils/presentation'
+import PageHeader from '../../components/common/PageHeader.uvue'
+import { useTheme } from '../../services/theme'
+import { activityFirst, restoreTodayLayout } from '../../services/today-layout'
+import { ref, reactive, computed } from 'vue'
+import { onShow, onHide, onUnload } from '@dcloudio/uni-app'
+import { api, requireAuth, platform } from '../../services/runtime'
+import { tabSwipe } from '../../utils/swipe'
+import { ApiError } from '../../services/api/client'
+import { metric, duration, dateOffset, weekStart, connectionStatus, pace } from '../../utils/display'
+import type { TodayDetail } from '../../utils/today-breakdown'
+import TodayBreakdown from '../../components/training/TodayBreakdown.uvue'
+import StatePanel from '../../components/common/StatePanel.uvue'
+import SeriesBars from '../../components/charts/SeriesBars.uvue'
+onShow(restoreTodayLayout)
+interface Plan { planned_content: string | null; main_type_normalized: string | null; planned_distance_km: number | null; target_pace_text: string | null; workout_date: string; session_index?: number }
+interface Snapshot { identity?: { timezone?: string }; recovery: { as_of_date: string | null; freshness: string; sleep_duration_minutes: number | null; resting_heart_rate_bpm: number | null; hrv_value?: number | null; body_battery_end?: number | null; subjective_fatigue?: number | null; limitations: string[] }; inferred_state: { fatigue_state: string }; data_quality: { data_quality_level: string; limitations: string[] } }
+const plans = ref<Plan[] | null>(null)
+const snapshot = ref<Snapshot | null>(null)
+interface Training { as_of: string; items: { record_ref: string | null; actual_training_type?: string | null; distance_km: number | null; duration_seconds: number | null; average_pace_seconds_per_km?: number | null }[]; summary: { total_distance_km: number | null; total_sessions: number; unresolved_activity_count?: number }; details_complete: boolean | null; next_cursor: string | null }
+interface Series { range_start: string; range_end: string; items: { date: string; distance_km: number | null; session_count: number; missing_distance_count: number }[]; unresolved_activity_count: number }
+interface Garmin { connected: boolean; status: string; last_successful_sync_at: string | null; recovery_last_successful_sync_at: string | null; last_error_code: string | null }
+type ModuleKey = 'anchor' | 'plan' | 'actual' | 'week' | 'series' | 'state' | 'garmin'
+const errors = reactive({ anchor: '', plan: '', actual: '', week: '', series: '', state: '', garmin: '' })
+const loading = reactive({ anchor: false, plan: false, actual: false, week: false, series: false, state: false, garmin: false })
+const actual = ref<Training | null>(null); const weekly = ref<Training | null>(null); const series = ref<Series | null>(null); const garmin = ref<Garmin | null>(null)
+const today = ref('')
+const monday = ref('')
+const showMore = ref(false)
+const refreshing = ref(false)
+const hasDailyTotal = computed(() => {
+  const data = actual.value
+  if (data != null && (data.summary.total_distance_km ?? 0) === 0 && ((data.summary.unresolved_activity_count ?? 0) > 0 || errors.garmin || garmin.value?.last_error_code != null)) return false
+  return data != null && (data.summary.total_distance_km != null || (data.items.length === 0 && data.summary.total_sessions === 0 && data.details_complete === true && data.summary.unresolved_activity_count === 0))
+})
+const dailyDistance = computed(() => metric(actual.value?.summary.total_distance_km ?? (hasDailyTotal.value ? 0 : null)))
+const dailyDuration = computed((): number | null => {
+  const data = actual.value
+  if (data == null || data.details_complete !== true || data.next_cursor != null || data.items.length === 0 || data.items.length !== data.summary.total_sessions) return null
+  let seconds = 0
+  for (const item of data.items) {
+    if (item.duration_seconds == null || !Number.isFinite(item.duration_seconds) || item.duration_seconds < 0) return null
+    seconds += item.duration_seconds
+  }
+  return seconds
+})
+async function refresh(): Promise<void> { refreshing.value = true; try { await load() } finally { refreshing.value = false } }
+function hasTodayParts(detail: TodayDetail): boolean {
+  return detail.activities.some(item => item.date === today.value)
+}
+function openActivity(ref: string): void {
+  if (/^external_activity:[1-9][0-9]{0,17}$/.test(ref)) platform.navigate('/pages/training/detail?record_ref=' + encodeURIComponent(ref))
+}
+function todayLabel(day: string): string {
+  const words = ['日', '一', '二', '三', '四', '五', '六']
+  return Number(day.slice(5, 7)) + '月' + Number(day.slice(8, 10)) + '日 · 星期' + words[new Date(day + 'T00:00:00Z').getUTCDay()]
+}
+function sleepLabel(value: number | null): string {
+  if (value == null) return '暂无'
+  const minutes = Math.round(value)
+  return Math.floor(minutes / 60) + ' 小时 ' + (minutes % 60) + ' 分'
+}
+function trainingLabel(value: string | null | undefined, fallback: string): string {
+  const labels: Record<string, string> = { easy:'轻松跑', easy_with_speed:'轻松跑与加速', tempo:'节奏跑', threshold:'阈值跑', interval:'间歇跑', interval_speed:'间歇跑', long:'长距离', long_run:'长距离', recovery:'恢复跑', race:'比赛', mixed:'混合训练', rest:'休息' }
+  return labels[(value || '').toLowerCase()] || (value && /[\u4e00-\u9fff]/.test(value) ? value : fallback)
+}
+const breakdowns = ref<Record<string, TodayDetail>>({})
+const detailLoading = ref<Record<string, boolean>>({})
+const detailErrors = ref<Record<string, boolean>>({})
+let generation = 0
+let cancellations: (() => void)[] = []
+const keys: ModuleKey[] = ['anchor', 'plan', 'actual', 'week', 'series', 'state', 'garmin']
+function stop(): void {
+  generation++; cancellations.forEach((cancel) => cancel()); cancellations = []; keys.forEach((key: ModuleKey) => { loading[key] = false })
+  plans.value = null; snapshot.value = null; actual.value = null; weekly.value = null; series.value = null; garmin.value = null
+  breakdowns.value = {}; detailLoading.value = {}; detailErrors.value = {}
+}
+async function loadBreakdown(ref: string, current: number): Promise<void> {
+  if (current !== generation || detailLoading.value[ref] || breakdowns.value[ref]) return
+  detailLoading.value[ref] = true
+  try {
+    const operation = api.get<TodayDetail>('/mobile/training/detail?record_ref=' + encodeURIComponent(ref))
+    cancellations.push(() => operation.cancel())
+    const detail = await operation.promise
+    if (current === generation) { breakdowns.value[ref] = detail; detailErrors.value[ref] = false }
+  } catch { if (current === generation) detailErrors.value[ref] = true }
+  finally { if (current === generation) detailLoading.value[ref] = false }
+}
+async function read<T>(key: ModuleKey, path: string, apply: (value: T) => void, current: number): Promise<void> {
+  loading[key] = true
+  try {
+    const operation = api.get<T>(path); cancellations.push(() => operation.cancel()); const value = await operation.promise
+    if (current === generation) { apply(value); errors[key] = '' }
+  } catch (cause: unknown) { if (current === generation) errors[key] = cause instanceof ApiError ? cause.message : '此模块读取失败，请检查网络或登录状态后重试；失败不代表 0 或无记录。' }
+  finally { if (current === generation) loading[key] = false }
+}
+async function load(): Promise<void> {
+  stop(); today.value = ''; monday.value = ''; const current = generation; loading.anchor = true
+  try {
+    if (!await requireAuth()) { if (current === generation) errors.anchor = '请登录后查看今日训练。'; return }
+    if (current !== generation) return
+    await read<Training>('anchor', '/mobile/training?days=7&limit=20', (value) => { today.value = value.as_of; monday.value = weekStart(value.as_of) }, current)
+    if (current !== generation || today.value.length === 0) return
+    const range = '?start_date=' + today.value + '&end_date=' + today.value
+    await Promise.all([
+      read<Plan[]>('plan', '/planned-workouts' + range, (value) => { plans.value = value }, current),
+      read<Training>('actual', '/mobile/training' + range + '&limit=20', (value) => {
+        actual.value = value
+        for (const record of value.items.slice(0, 3)) if (record.record_ref != null) void loadBreakdown(record.record_ref, current)
+      }, current),
+      read<Training>('week', '/mobile/training?start_date=' + monday.value + '&end_date=' + today.value + '&limit=20', (value) => { weekly.value = value }, current),
+      read<Series>('series', '/mobile/series?start_date=' + monday.value + '&end_date=' + today.value, (value) => { series.value = value }, current),
+      read<{ snapshot: Snapshot }>('state', '/runner-state/current', (value) => { snapshot.value = value.snapshot }, current),
+      read<Garmin>('garmin', '/integrations/garmin/status', (value) => { garmin.value = value }, current)
+    ])
+  } catch { if (current === generation) errors.anchor = '登录验证或服务端日期读取失败，请重新登录后重试。' }
+  finally { if (current === generation) loading.anchor = false }
+}
+onShow(() => { void load() }); onHide(stop); onUnload(stop)
+const navSwipe = tabSwipe('/pages/today/index', path => platform.tab(path))
+const themeClass = useTheme(true)
+</script>
+<style>
+@import '../../styles/tokens.css';
+</style>
+<style scoped>
+.shell-page { padding-top:0; }
+.today-screen { background-color:var(--tone-canvas); }
+.today-page { padding-top:0; }
+.today-date { color:var(--tone-muted); font-size:13px; margin-bottom:4px; }
+.today-title { font-size:30px; line-height:38px; margin-bottom:5px; }
+.today-section { margin-top:15px; margin-bottom:8px; }
+.compact-total { color:var(--tone-muted); font-size:13px; font-weight:650; }
+.daily-total { color:var(--tone-accent); font-size:13px; margin-left:8px; }
+.today-activities { padding:0; border:0; background-color:transparent; }
+.actual-item { border-bottom:1px solid; border-bottom-color:var(--tone-line); }
+.actual-item { padding:6px 0; }
+.simple-run { padding:8px 0; }
+.run-mark { width:8px; height:8px; border-radius:4px; background-color:var(--tone-activity); margin-right:10px; }
+.run-name,.run-distance { color:var(--tone-text); font-size:15px; font-weight:650; }
+.today-action { align-self:flex-end; margin:0; padding:0 2px; line-height:34px; font-size:12px; color:var(--tone-accent); background-color:transparent; border:0; }
+.today-plan { padding:13px; border-left-width:3px; border-left-color:var(--tone-plan); }
+.plan-distance { color:var(--tone-text); font-size:17px; font-weight:700; }
+.plan-pace { color:var(--tone-plan); font-size:13px; margin-top:5px; }
+.today-summary { --tone-text:#f5fbff; --tone-muted:#b9d0db; background-color:var(--tone-hero); border-radius:14px; padding:12px 15px; margin-bottom:8px; }
+.summary-label { color:#c5dae3; font-size:12px; line-height:19px; }
+.week-totals { padding:2px 0; }
+.summary-secondary { align-items:flex-end; }
+.sync-strip { border-bottom:1px solid transparent; border-bottom-color:var(--tone-line); }
+.plan-heading { justify-content:flex-start; margin-bottom:4px; }
+.plan-icon { width:21px; height:21px; margin-right:9px; }
+.plan-name { flex:1; }
+.recovery-preview { display:flex; flex-direction:row; padding:8px 0; border-top:1px solid; border-top-color:var(--tone-line); }
+.recovery-stat { flex:1; min-width:0; margin-right:5px; }
+.recovery-value { color:var(--tone-text); font-size:16px; font-weight:650; }
+.today-more { align-self:flex-start; color:var(--tone-primary); background-color:transparent; border:0; font-size:13px; line-height:36px; margin:2px 0 0; padding:0; }
+</style>

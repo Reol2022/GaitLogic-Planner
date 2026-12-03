@@ -1,0 +1,62 @@
+<template>
+  <view>
+    <text class="bar-unit">单位：公里</text>
+    <view class="chart-layout">
+    <view class="chart-grid"><view class="grid-line" /><view class="grid-line" /><view class="grid-line" /></view>
+    <view class="chart-axis"><text class="axis-tick">{{ maxDistance }}</text><text class="axis-tick">{{ maxDistance / 2 }}</text><text class="axis-tick">0</text></view>
+    <scroll-view direction="horizontal" @touchstart.stop="holdChartGesture" :class="compact ? 'chart-scroll compact-chart' : 'chart-scroll'">
+      <view :class="compact ? 'bars compact-bars' : 'bars'">
+        <view v-for="(day, index) in items" :key="day.date" :class="compact ? 'bar-column compact-column' : 'bar-column'">
+          <text :class="dark ? 'bar-value chart-dark-label' : 'bar-value'">{{ day.distance_km == null ? '缺失' : day.distance_km.toFixed(1) }}</text>
+          <view class="bar-track">
+            <view v-if="day.distance_km != null" class="bar-fill" :style="{ height: barHeight(day.distance_km) + 'px' }" />
+            <view v-else class="bar-missing" />
+          </view>
+          <text :class="dark ? 'bar-date chart-dark-label' : 'bar-date'">{{ day.date.slice(5) }}</text>
+          <text v-if="!compact" class="bar-status">{{ sessions(index) }}</text>
+        </view>
+      </view>
+    </scroll-view>
+    </view>
+    <text v-if="!compact" class="bar-unit">缺失数据不按 0 绘制；无记录不代表休息。</text>
+  </view>
+</template>
+<script setup lang="ts">
+import { computed } from 'vue'
+interface SeriesDay { date: string; distance_km: number | null; session_count?: number; recorded_sessions?: number; missing_distance_count?: number }
+const props = defineProps<{ items: SeriesDay[]; compact?: boolean; dark?: boolean }>()
+function holdChartGesture(): void {}
+const maxDistance = computed(() => {
+  const max = Math.max(0, ...props.items.map((day: SeriesDay): number => day.distance_km ?? 0))
+  return Math.max(2, Math.ceil(max / (max > 20 ? 10 : 2)) * (max > 20 ? 10 : 2))
+})
+function barHeight(value: number): number { return Math.max(0, value / maxDistance.value * 112) }
+function sessions(index: number): string {
+  const day = props.items[index]
+  const count = day.session_count ?? day.recorded_sessions
+  if (count == null) return '次数未知'
+  return (day.missing_distance_count ?? 0) > 0 ? count + '次 · 有缺失' : count + '次记录'
+}
+</script>
+<style scoped>
+.chart-layout { display:flex; flex-direction:row; position:relative; margin-top:3px; }
+.chart-axis { width:28px; height:112px; margin-top:19px; display:flex; flex-direction:column; justify-content:space-between; }
+.axis-tick { color:var(--tone-muted); font-size:10px; }
+.chart-grid { position:absolute; left:28px; right:0; top:19px; height:112px; display:flex; flex-direction:column; justify-content:space-between; }
+.grid-line { height:1px; background-color:var(--tone-line); }
+.chart-scroll { flex:1; min-width:0; height: 169px; }
+.bars { display: flex; flex-direction: row; align-items: flex-end; }
+.compact-bars { width:100%; }
+.compact-chart { height:153px; }
+.compact-column { flex:1; width:0; }
+.bar-unit { color:var(--tone-muted); font-size:12px; }
+.bar-column { display: flex; flex-direction: column; width: 56px; flex-shrink: 0; align-items: center; }
+.bar-value { font-size: 11px; color: var(--tone-muted); height: 19px; }
+.bar-track { display:flex; flex-direction:column; height:112px; width:14px; justify-content:flex-end; }
+.bar-fill { width:14px; background-color:var(--tone-activity); border-radius:3px; }
+.bar-missing { height:2px; width:14px; background-color:var(--tone-muted); margin-bottom:55px; }
+.bar-date { font-size: 10px; color: var(--tone-muted); margin-top: 8px; }
+.bar-status { font-size: 8px; color: var(--tone-muted); margin-top: 4px; }
+.chart-dark-label { color:var(--tone-muted); }
+.chart-dark-track { background-color:var(--tone-blue-soft); }
+</style>
