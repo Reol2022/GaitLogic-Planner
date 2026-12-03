@@ -22,6 +22,20 @@ beforeEach(() => {
   get.mockImplementation((url: string) => task(url.endsWith('/policy') ? policy : [proposal]))
 })
 
+it.each([
+  { version: 4, entries: [{ operation: 'CREATE_CYCLE', ref: '@example', before: null, after: { name: '合成周期' } }] },
+  { version: 2, library_preview: { operation: 'SCHEDULE_TEMPLATE' }, entries: [entry(1, '不能按旧契约确认')] },
+])('keeps unsupported proposal formats read-only without rendering a misleading preview', async preview => {
+  get.mockImplementation((url: string) => task(url.endsWith('/policy') ? policy : [{ ...proposal, preview }]))
+  const page = mount(Page); await showPage(); await flushPromises()
+  expect(page.text()).toContain('待确认 · Web 提案')
+  expect(page.text()).toContain('请到 GaitLogic 网页查看完整差异并处理')
+  expect(page.text()).not.toContain('0 堂课')
+  expect(page.findAll('button').some(item => ['确认提案', '拒绝提案'].includes(item.text()))).toBe(false)
+  expect(post).not.toHaveBeenCalled()
+  page.unmount()
+})
+
 it('shows both sessions and requires an explicit confirmation before rejection or approval', async () => {
   const page = mount(Page); await showPage(); await flushPromises()
   expect(page.text()).toContain('上午：3×2000m')

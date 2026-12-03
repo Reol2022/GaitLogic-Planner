@@ -19,7 +19,8 @@
     <button class="secondary" :disabled="busy || loading" @click="load">刷新提案</button>
     <text v-if="!loading && error.length === 0 && proposals.length === 0" class="muted">暂无课表提案。</text>
     <view v-for="proposal in proposals" :key="proposal.proposal_ref" class="card">
-      <text class="item-title">{{ label(proposal.state) }} · {{ entries(proposal).length }} 堂课</text>
+      <text class="item-title">{{ label(proposal.state) }} · {{ webOnly(proposal) ? 'Web 提案' : entries(proposal).length + ' 堂课' }}</text>
+      <text v-if="webOnly(proposal)" class="muted">当前版本仅显示此提案的状态，请到 GaitLogic 网页查看完整差异并处理。</text>
       <text v-if="proposal.preview.authorization_mode === 'DIRECT_WRITE'" class="muted">预授权直接写入</text>
       <view v-for="entry in entries(proposal)" :key="entry.operation.date + ':' + entry.operation.session_index" class="spaced">
         <text class="body">{{ entry.operation.date }} · 第 {{ entry.operation.session_index }} 堂</text>
@@ -29,9 +30,9 @@
         <text v-if="entry.after.target_pace_text != null" class="muted">配速 {{ entry.after.target_pace_text }}</text>
         <text v-if="entry.after.focus_note != null" class="muted">{{ entry.after.focus_note }}</text>
       </view>
-      <text v-if="proposal.result != null && proposal.result.verified" class="notice-text">已写入课表并完成回读核验。</text>
-      <button v-if="proposal.state === 'PENDING' && policy != null && policy.mode !== 'DISABLED'" class="primary" :disabled="busy || loading" @click="prepare(proposal, 'approve')">确认提案</button>
-      <button v-if="proposal.state === 'PENDING' || proposal.state === 'APPROVED'" class="secondary" :disabled="busy || loading" @click="prepare(proposal, 'reject')">拒绝提案</button>
+      <text v-if="proposal.result != null && proposal.result.verified" class="notice-text">{{ webOnly(proposal) ? '已处理并完成回读核验。' : '已写入课表并完成回读核验。' }}</text>
+      <button v-if="!webOnly(proposal) && proposal.state === 'PENDING' && policy != null && policy.mode !== 'DISABLED'" class="primary" :disabled="busy || loading" @click="prepare(proposal, 'approve')">确认提案</button>
+      <button v-if="!webOnly(proposal) && (proposal.state === 'PENDING' || proposal.state === 'APPROVED')" class="secondary" :disabled="busy || loading" @click="prepare(proposal, 'reject')">拒绝提案</button>
       <view v-if="selectedRef === proposal.proposal_ref" class="notice spaced">
         <text class="body">{{ action === 'approve' ? '确认后，MCP 客户端可以执行本批次；本操作不会直接写入。' : '拒绝后，MCP 客户端将无法执行本批次。' }}</text>
         <button class="primary" :disabled="busy || loading" @click="submitProposal(proposal)">继续</button>
@@ -56,7 +57,7 @@ interface Operation { date: string; session_index: number; operation: string }
 interface Before { planned_content: string }
 interface After { planned_content: string; planned_distance_km: string | null; target_pace_text: string | null; focus_note?: string | null }
 interface Entry { operation: Operation; before: Before | null; after: After }
-interface Payload { authorization_mode?: string; entries?: Entry[]; operation?: Operation; before?: Before | null; after?: After }
+interface Payload { version?: number; library_preview?: object | null; authorization_mode?: string; entries?: Entry[]; operation?: Operation; before?: Before | null; after?: After }
 interface Proposal { proposal_ref: string; content_hash: string; state: string; preview: Payload; result: { verified: boolean } | null }
 const themeClass = useTheme()
 const path = '/training-plan-write'
@@ -79,7 +80,12 @@ function label(state: string): string {
   if (state === 'CONFLICT') return '发生冲突，未写入'
   return '状态待核实'
 }
+function webOnly(item: Proposal): boolean {
+  const data = item.preview
+  return data.library_preview != null || (data.version != null && data.version !== 1 && data.version !== 2)
+}
 function entries(item: Proposal): Entry[] {
+  if (webOnly(item)) return []
   const data = item.preview
   if (data.entries != null) return data.entries
   if (data.operation == null || data.after == null) return []
@@ -116,11 +122,11 @@ async function savePolicy(mode: Mode): Promise<void> {
   finally { if (scope.current(ver)) { busy.value = false; confirmDirect.value = false } }
 }
 function prepare(item: Proposal, requested: Action): void {
-  if (busy.value || loading.value) return
+  if (busy.value || loading.value || webOnly(item)) return
   selectedRef.value = item.proposal_ref; action.value = requested
 }
 async function submitProposal(item: Proposal): Promise<void> {
-  if (busy.value || loading.value || selectedRef.value !== item.proposal_ref) return
+  if (busy.value || loading.value || webOnly(item) || selectedRef.value !== item.proposal_ref) return
   const requested = action.value
   if (requested === 'approve' && (item.state !== 'PENDING' || policy.value == null || policy.value.mode === 'DISABLED')) return
   if (requested === 'reject' && item.state !== 'PENDING' && item.state !== 'APPROVED') return
