@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GaitLogic · MCP Beta 验收记录</title>
+<style>
+  :root{font:16px system-ui,sans-serif;color:#15242b;background:#f5f8f8}
+  main{max-width:800px;margin:36px auto;padding:20px}
+  label,fieldset{display:block;margin:12px 0}
+  input,select,button{font:inherit;border:1px solid #8ca1a7;border-radius:6px;padding:.45em .6em;background:white}
+  fieldset{background:white;border:1px solid #c8d8db;border-radius:8px}
+  button{background:#0f625d;color:white}
+  .rows div{display:grid;grid-template-columns:1fr auto;align-items:center;gap:10px;padding:8px 0}
+  small{color:#425a60}
+</style>
+<main>
+  <h1>MCP Beta · 真实客户端验收</h1>
+  <p>默认均为 BLOCKED。只记录用例状态和数字，不输入账号、令牌、现场对话或真实训练数据。页面不联网，刷新即清空。</p>
+  <form id="record">
+    <label>测试日期 <input required name="day" type="date"></label>
+    <label>候选 Git SHA <input required name="sha" pattern="[a-fA-F0-9]{7,40}" maxlength="40" autocomplete="off"></label>
+    <label>证据类型
+      <select required name="client"><option value="">请选择</option><option value="chatgpt-real">真实 ChatGPT</option><option value="loopback-only">仅环回，不计为真客户端</option></select>
+    </label>
+    <fieldset><legend>任务清单</legend><div id="rows" class="rows"></div></fieldset>
+    <label>组合请求数 <input name="requests" type="number" min="0" max="9999" value="0"></label>
+    <label>参数或资源引用失败数 <input name="failures" type="number" min="0" max="9999" value="0"></label>
+    <button>下载脱敏 JSON</button>
+    <p id="state" role="status"></p>
+  </form>
+</main>
+<script>
+const names=["OAuth 登录","发现与刷新工具","训练事实、分页及分段","训练评估与八维状态","恢复独立授权","资源读取及版本","缺写权限拒绝","模板与一周计划","12 周草稿提案","多课移动与取消","Web 审批","执行、复验及回读","审批后版本冲突","账号隔离及撤销","复杂参数检查"];
+const form=document.querySelector("#record"), rows=document.querySelector("#rows");
+names.forEach((name,index)=>{
+  const id="C"+String(index+1).padStart(2,"0"), row=document.createElement("div");
+  const label=document.createElement("label"); label.htmlFor=id; label.textContent=id+" "+name;
+  const select=document.createElement("select"); select.id=id; select.name=id;
+  ["BLOCKED","PASS","FAIL"].forEach(x=>select.add(new Option(x,x)));
+  row.append(label,select); rows.append(row);
+});
+form.addEventListener("submit",event=>{
+  event.preventDefault();
+  const f=new FormData(form), requests=Number(f.get("requests")), failures=Number(f.get("failures")), client=f.get("client");
+  const state=document.querySelector("#state");
+  if(failures>requests){state.textContent="失败数不能大于请求数。";return;}
+  const cases=Object.fromEntries(names.map((_,i)=>{const id="C"+String(i+1).padStart(2,"0");return [id,client==="chatgpt-real"?f.get(id):"BLOCKED"];}));
+  const data={format:"gaitlogic-real-mcp-beta-1",test_date:f.get("day"),git_sha:f.get("sha").toLowerCase(),client,cases,requests,failures};
+  const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:"application/json"}));
+  const link=document.createElement("a");link.href=url;link.download="gaitlogic-beta-acceptance.json";link.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+  state.textContent="已生成验收记录。仅环回记录不会被标记为真实客户端通过。";
+});
+</script>
+</html>

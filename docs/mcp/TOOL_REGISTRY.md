@@ -45,3 +45,5 @@ MCP SDK 实测 `2.0.0`，Streamable HTTP / stdio。`tools/list` 提供实际输�
 基础为 6 工具，v2.1 完整开关为 29 项，再打开 `MCP_PLAN_CHANGESET_ENABLED` 与既有审批和训练管理开关时为 **30** 项。实际注册以 `tools/list` 为准；**发现不等于授权**。刷新工具定义不增加旧连接的权限，新增 scope 需重新同意。[组合契约与限制](../training/PLAN_PROPOSAL_V2.md) · [v2.2 验收](../evaluation/MCP_V22_ACCEPTANCE_REPORT.md)。
 
 活动目录是实时 keyset 分页（训练日期与 ID 倒序）；翻页不会把新插到前面的行粘回后页，但日期变更不提供快照隔离。旧 `get_recent_training` 保持签名快照语义：如果记录新增、删除或修订改变快照，则 `CURSOR_STALE`，从第一页重查；不能把不同时刻的快照合成一个结果。
+
+Beta 实际发现的 30 项中：20 严格只读、4 条件入队事实读取、3 仅保存提案、2 执行或直接写入、1 显式同步。候选保持旧权限分离；只读 token 可看见启用工具的定义，但不能执行受保护调用。组合执行仍要求站内审批、当前内容哈希及独立 scope。参见[隔离验证](../evaluation/INTEGRATION_ACCEPTANCE_REPORT.md)和[真实客户端清单](../evaluation/MCP_REAL_CLIENT_ACCEPTANCE.md)。
