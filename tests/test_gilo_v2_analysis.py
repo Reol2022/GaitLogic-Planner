@@ -278,6 +278,11 @@ def test_plan_and_period_followups_keep_distinct_tasks_and_windows():
     now = datetime(2026, 12, 8, tzinfo=timezone.utc)
     assert resolve_analysis_task("今天计划是什么", now).kind == "PLAN_FACT"
     assert resolve_analysis_task("明天的课表", now).window.start_date == date(2026, 12, 9)
+    assert resolve_analysis_task("那原计划是什么啊", now).kind == "CLARIFY_PLAN"
+    prior = SimpleNamespace(role="user", content="明天练什么", occurred_at=datetime(2026, 12, 7, 15, tzinfo=timezone.utc))
+    assert resolve_analysis_task("那原计划呢", now, [prior]).window.start_date == now.date()
+    prior.content = "今天和明天练什么"
+    assert resolve_analysis_task("那原计划呢", now, [prior]).kind == "CLARIFY_PLAN"
     assert resolve_analysis_task("那上周呢", now).kind == "CLARIFY_PERIOD"
     history = [SimpleNamespace(role="user", content="本周训练了多少公里")]
     task = resolve_analysis_task("那上周呢", now, history)

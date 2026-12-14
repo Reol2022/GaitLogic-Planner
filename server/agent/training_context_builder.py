@@ -99,7 +99,7 @@ class AgentTrainingContextBuilder(AgentContextBuilder):
             task=task,
         )
         focused = task is not None and (
-            (request.intent.value == "PERSONAL_TRAINING_FACT_QUERY" and task.kind in {"FACT_QUERY", "PLAN_FACT", "CLARIFY_PERIOD"})
+            (request.intent.value == "PERSONAL_TRAINING_FACT_QUERY" and task.kind in {"FACT_QUERY", "PLAN_FACT", "CLARIFY_PERIOD", "CLARIFY_PLAN"})
             or (request.intent.value in {"PERSONAL_TRAINING_ANALYSIS", "PLAN_ADJUSTMENT_ANALYSIS"}
                 and task.kind in FOCUSED_ANALYSIS_KINDS)
         )

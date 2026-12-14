@@ -361,7 +361,9 @@ class CoachAgentQueryService:
         if not isinstance(effective_model, str) or not effective_model:
             effective_model = self.settings.coach_agent_model
         provider_status = initial_provider_status
-        if context is not None and context.analysis_task in {"FACT_QUERY", "CLARIFY_ACTIVITY"}:
+        if context is not None and context.analysis_task in {
+            "FACT_QUERY", "PLAN_FACT", "CLARIFY_ACTIVITY", "CLARIFY_PERIOD", "CLARIFY_PLAN",
+        }:
             provider_status = "NOT_CALLED"
         elif initial_provider_status == "SUCCEEDED":
             # Provider delivery and Agent validation are independent.  A HTTP

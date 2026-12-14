@@ -104,6 +104,57 @@ def _service(db: Session, *, sink: InMemoryTraceSink | None = None) -> CoachConv
     )
 
 
+def test_plan_followup_reads_both_sessions_again_and_persists_text(monkeypatch):
+    from planner_core.config import Settings
+    from planner_core.database.models import TrainingCycle, TrainingBlock, PlannedWorkout
+    from server.services.coach_agent_query_service import CoachAgentQueryService
+    from tests.agent_tool_fakes import NOW
+
+    config = Settings(_env_file=None, COACH_AGENT_ENABLED=False, COACH_AGENT_COOLDOWN_SECONDS=0)
+    from server.services import training_cycle_lifecycle_service
+    from datetime import date
+
+    class FixedDate(date):
+        @classmethod
+        def today(cls):
+            return NOW.date()
+    monkeypatch.setattr(training_cycle_lifecycle_service, "date", FixedDate)
+    with _session() as db:
+        day = NOW.date()
+        cycle = TrainingCycle(user_id=1, active_user_id=1, status="active", name="synthetic",
+                              start_date=day, end_date=day + timedelta(days=6))
+        db.add(cycle)
+        db.flush()
+        block = TrainingBlock(user_id=1, cycle_id=cycle.id, block_name="synthetic", block_type="week",
+                              sort_order=1, start_date=day, end_date=cycle.end_date)
+        db.add(block)
+        db.flush()
+        for index, title in enumerate(("上午轻松跑", "下午恢复跑"), 1):
+            workout = PlannedWorkout(user_id=1, cycle_id=cycle.id, block_id=block.id, workout_date=day,
+                                     session_index=index, sort_order=index, planned_content=title,
+                                     main_type_normalized="easy", planned_distance_km=6, target_pace_text="5:00/km")
+            db.add(workout)
+        db.commit()
+        service = CoachConversationService(
+            db, now=lambda: NOW.astimezone(timezone.utc).replace(tzinfo=None),
+            coach_service_factory=lambda db, tracer: CoachAgentQueryService(
+                db, settings=config, tracer=tracer, clock=lambda: NOW),
+        )
+        conversation = service.create(user_id=1, payload=CoachConversationCreate())
+        for idx, message in enumerate(("今天练什么", "那原计划是什么啊")):
+            if idx:
+                workout.planned_content = "下午调整为慢跑"
+                db.commit()
+            turn = service.send_message(user_id=1, conversation_id=conversation.id,
+                payload=CoachConversationMessageCreate(client_turn_id=f"plan_turn_00{idx}", message=message))
+            assert turn.status == "completed"
+            assert "上午轻松跑" in turn.content and "6.00 km" in turn.content and "5:00/km" in turn.content
+            assert ("下午调整为慢跑" if idx else "下午恢复跑") in turn.content
+            assert "PROCEED" not in turn.content
+        messages = service.list_messages(user_id=1, conversation_id=conversation.id, page=1, page_size=50)
+        assert len(messages.items) == 4 and messages.items[-1].content == turn.content
+
+
 def test_persists_turns_replays_idempotently_and_builds_history() -> None:
     db = _session()
     try:

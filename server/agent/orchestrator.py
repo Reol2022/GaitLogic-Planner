@@ -872,12 +872,14 @@ class GaitLogicCoachAgent:
             )
         trace.add_event(AgentTraceEventType.CONTEXT_BUILT, AgentTraceStatus.SUCCEEDED)
 
-        if (context.analysis_task in {"FACT_QUERY", "PLAN_FACT", "CLARIFY_ACTIVITY", "CLARIFY_PERIOD"}
+        if (context.analysis_task in {"FACT_QUERY", "PLAN_FACT", "CLARIFY_ACTIVITY", "CLARIFY_PERIOD", "CLARIFY_PLAN"}
                 or (context.analysis_profile or {}).get("comparison_requested")):
             if context.analysis_task == "CLARIFY_ACTIVITY":
                 answer = "你说的是哪一次活动或哪一组？告诉我日期或活动记录，我再对照实际分段。"
             elif context.analysis_task == "CLARIFY_PERIOD":
                 answer = "你想看这个区间的总跑量、关键课，还是比较两个等长区间？"
+            elif context.analysis_task == "CLARIFY_PLAN":
+                answer = "你想查哪天的原计划？告诉我日期，比如今天或明天，我来核对正式课表。"
             elif context.analysis_task == "PLAN_FACT":
                 answer = render_plan_fact(context)
             elif context.analysis_task == "PERIOD_ANALYSIS":

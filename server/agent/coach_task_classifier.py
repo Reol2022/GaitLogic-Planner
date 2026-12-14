@@ -61,7 +61,7 @@ class CoachTaskClassifier:
             return AgentIntent.EXPLAIN_RUNNER_STATE
         task = resolve_analysis_task(normalized, datetime.now(ZoneInfo("Asia/Shanghai")), conversation_context or ())
         if task is not None:
-            if task.kind in {"FACT_QUERY", "PLAN_FACT", "CLARIFY_PERIOD"}:
+            if task.kind in {"FACT_QUERY", "PLAN_FACT", "CLARIFY_PERIOD", "CLARIFY_PLAN"}:
                 return AgentIntent.PERSONAL_TRAINING_FACT_QUERY
             if task.kind in {"PLAN_REVIEW", "PLAN_COMPLIANCE", "TRAINING_ADVICE"}:
                 return AgentIntent.PLAN_ADJUSTMENT_ANALYSIS

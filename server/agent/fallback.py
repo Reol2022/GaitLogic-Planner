@@ -10,7 +10,7 @@ from server.agent.enums import (
     AgentTraceStatus,
 )
 from server.agent.knowledge_references import KNOWLEDGE_TOOL_NAME
-from server.agent.professional_training_analysis import render_available_workouts, render_period_review
+from server.agent.professional_training_analysis import render_available_workouts, render_period_review, render_plan_fact
 from server.agent.schemas import AgentContext, AgentNotice, AgentTodayRecommendation
 from server.agent.today_recommendation import build_authoritative_today_facts
 from server.agent.trace import AgentTrace
@@ -66,11 +66,15 @@ class DeterministicCoachFallback:
             risk = facts.risk_level
             warnings = facts.warnings
             authoritative_limitations = facts.limitations
-            answer = (
-                f"今日建议：{recommendation.headline} 依据：当前确定性规则结果为 {recommendation.decision}。"
-                if chinese
-                else f"Today's recommendation: {recommendation.headline} Deterministic rule result: {recommendation.decision}."
-            )
+            if chinese:
+                day = context.current_time.date().isoformat()
+                answer = render_plan_fact(context, target_day=day)
+                if (recommendation.decision not in {"PROCEED", "PROCEED_WITH_CAUTION"}
+                        or (recommendation.planned_workout_status == "PLANNED"
+                            and (context.today_workout or {}).get("date") == day)):
+                    answer += f"\n\n今日建议：{recommendation.headline}"
+            else:
+                answer = f"Today's recommendation: {recommendation.headline} Deterministic rule result: {recommendation.decision}."
             summary = recommendation.headline
         elif intent == AgentIntent.EXPLAIN_RUNNER_STATE:
             state = context.runner_state or {}

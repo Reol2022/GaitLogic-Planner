@@ -148,7 +148,7 @@ def resolve_required_facts_policy(
         if task.kind == "PLAN_FACT" and intent == AgentIntent.PERSONAL_TRAINING_FACT_QUERY:
             return RequiredFactsPolicy(intent, ("today_workout",), (
                 ("get_today_workout", {"target_date": window.start_date.isoformat()}),), "never")
-        if task.kind == "CLARIFY_PERIOD" and intent == AgentIntent.PERSONAL_TRAINING_FACT_QUERY:
+        if task.kind in {"CLARIFY_PERIOD", "CLARIFY_PLAN"} and intent == AgentIntent.PERSONAL_TRAINING_FACT_QUERY:
             return RequiredFactsPolicy(intent, (), (), "never")
         if intent == AgentIntent.PERSONAL_TRAINING_ANALYSIS and task.kind == "CLARIFY_ACTIVITY":
             return RequiredFactsPolicy(intent, (), (), "never")

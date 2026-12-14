@@ -125,6 +125,7 @@ def test_provider_failure_and_disabled_provider_use_deterministic_fallback(monke
     assert failed.status == "DEGRADED"
     assert failed.provider_status == "FAILED"
     assert failed.today_recommendation.decision == "PROCEED"
+    assert "Fictional easy run" in failed.answer and "PROCEED" not in failed.answer
     assert "private provider detail" not in failed.model_dump_json()
 
     disabled = service(
@@ -136,6 +137,22 @@ def test_provider_failure_and_disabled_provider_use_deterministic_fallback(monke
     )
     assert disabled.status == "DEGRADED"
     assert disabled.provider_status == "DISABLED"
+
+
+@pytest.mark.parametrize("kind, expected", [
+    ("rest", "休息日"), ("empty", "没有可用的正式课表"), ("ambiguous", "哪天"),
+])
+def test_plan_query_without_model_handles_rest_empty_and_ambiguous(monkeypatch, kind, expected):
+    deps = configured_dependencies()
+    if kind == "rest":
+        deps.today[2][0].main_type_normalized = WorkoutMainTypeNormalized.rest
+    elif kind == "empty":
+        deps.today[2].clear()
+    response = service(monkeypatch, deps=deps, configured=settings(coach_agent_enabled=False)).query(
+        user_id=1303, payload=CoachQueryRequest(message="那原计划是什么啊" if kind == "ambiguous" else "今天练什么"))
+    assert response.status == "SUCCEEDED" and response.provider_status == "NOT_CALLED"
+    assert expected in response.answer and "按原计划执行" not in response.answer
+    assert [call.tool_name for call in response.tool_calls] == ([] if kind == "ambiguous" else ["get_today_workout"])
 
 
 def test_provider_safe_error_code_is_retained_in_degraded_response(monkeypatch) -> None:

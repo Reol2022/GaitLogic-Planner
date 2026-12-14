@@ -14,7 +14,15 @@ _ACTUAL_WORKOUT = re.compile(
     r"(?:今天|今日|昨天|昨日)(?:我|实际|具体)*(?:(?:跑|练)(?:了|的是?)(?:什么|啥|哪些)(?:内容|训练)?|"
     r"(?:跑步|训练)(?:记录|活动)(?:是什么|有哪些)?)(?:呀|啊|呢)?[？?。！!]*$"
 )
-_PLAN_FACT = re.compile(r"^(?:请|帮我|看看|告诉我|查一下|我|的)*(?:今天|今日|明天|明日)(?:我|的)*(?:计划|课表)(?:是什么|有哪些|怎么安排)?[？?。！!]*$")
+_PLAN_FACT = re.compile(
+    r"(?:请|帮我|看看|告诉我|查一下|我|的)*(今天|今日|明天|明日)(?:我|的)*"
+    r"(?:(?:原定?)?(?:训练)?(?:计划|课表)(?:是什么|有哪些|怎么安排)?|练(?:什么|啥)|训练什么)"
+    r"[啊呀呢吗]?[？?。！!]*"
+)
+_PLAN_FOLLOWUP = re.compile(
+    r"(?:那么?|所以|我是说)?[，,：:]?(?:我的|你说的)?(?:原定?|正式)?(?:训练)?(?:计划|课表)"
+    r"(?:具体)?(?:是(?:什么|啥)|怎么安排的?|有哪些|呢)[啊呀呢吗]?[？?。！!]*"
+)
 _WINDOW_COMPARE = re.compile(r"(?:最近|近)([1-4一二两三四])周(?:和|与|对比|相比)(?:前|此前)([1-4一二两三四])周")
 _ADVICE = re.compile(r"(?:明天|下次|下一次|tomorrow).{0,12}(?:怎么|如何|该|建议|安排|how|should)", re.I)
 _PERSONAL_SCOPE = re.compile(r"我|今天|今日|昨天|昨日|本周|这周|上周|本月|上月|这个月|上个月|最近|过去|\bmy\b|today|yesterday|this week|last week|20\d{2}-", re.I)
@@ -61,9 +69,29 @@ def resolve_analysis_task(message: str, now: datetime, history=()) -> AnalysisTa
         return AnalysisTask("FACT_QUERY", parse_training_date_range(compact, now), distance_only=True)
     if _ACTUAL_WORKOUT.fullmatch(compact):
         return AnalysisTask("FACT_QUERY", parse_training_date_range(compact, now))
-    if _PLAN_FACT.fullmatch(compact):
-        day = now.date() + timedelta(days=int("明" in compact))
+    plan_match = _PLAN_FACT.fullmatch(compact)
+    if plan_match:
+        day = now.date() + timedelta(days=int(plan_match[1].startswith("明")))
         return AnalysisTask("PLAN_FACT", TrainingDateRange(day, day, "LOCAL_DAY", "计划日期"))
+    if _PLAN_FOLLOWUP.fullmatch(compact):
+        # Carry only the user's date, never an assistant's description of a plan.
+        for turn in reversed(history[-6:]):
+            if turn.role != "user":
+                continue
+            previous = re.sub(r"\s+", "", turn.content)
+            if _PLAN_FOLLOWUP.fullmatch(previous):
+                continue
+            days = {"今天": 0, "今日": 0, "明天": 1, "明日": 1, "昨天": -1, "昨日": -1}
+            offsets = {offset for marker, offset in days.items() if marker in previous}
+            if (len(offsets) != 1 or is_non_owner_training_subject(previous)
+                    or is_history_control_message(previous) or not re.search(r"跑|练|计划|课表", previous)
+                    or re.search(r"周|月|20\d\d-|后天|前天", previous)):
+                break
+            stamp = getattr(turn, "occurred_at", None)
+            anchor = stamp.astimezone(now.tzinfo).date() if stamp and stamp.tzinfo and now.tzinfo else now.date()
+            day = anchor + timedelta(days=offsets.pop())
+            return AnalysisTask("PLAN_FACT", TrainingDateRange(day, day, "LOCAL_DAY", "追问的计划日期"))
+        return AnalysisTask("CLARIFY_PLAN", TrainingDateRange(now.date(), now.date(), "LOCAL_DAY", "待确认日期"))
     if re.fullmatch(r"(?:那|那么)?(?:上周|本周|这周|上月|本月|最近7天|最近28天)(?:呢|怎么样)?[？?。]?", compact):
         turns = [x.content for x in history[-6:] if x.role == "user"]
         prior = None

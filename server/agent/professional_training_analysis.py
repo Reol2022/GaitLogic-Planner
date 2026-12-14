@@ -75,10 +75,10 @@ def render_actual_workout_fact(context) -> str:
     return "\n".join(lines)
 
 
-def render_plan_fact(context) -> str:
+def render_plan_fact(context, *, target_day=None) -> str:
     plan = context.today_workout or {}
-    day = (context.analysis_profile or {}).get("start_date")
-    if day != plan.get("date"):
+    day = target_day or (context.analysis_profile or {}).get("start_date")
+    if not day or day != plan.get("date"):
         return "暂时无法核对该日的正式课表。"
     status = plan.get("workout_status")
     sessions = plan.get("sessions") or []
