@@ -305,6 +305,8 @@ GaitLogic Planner
 
 ### Coach Agent
 
+Gilo separates completed runs from planned sessions and advice, including multiple sessions per day. Post-run summaries and Web plan actions default to off and require the preferences migration. Users authorize and apply changes in a separate panel; the chat model cannot write plans directly. See the [changelog](docs/更新历史.md).
+
 The read-only Coach Agent uses typed training tools for facts; Runner State and deterministic rules own the decision boundary; the OpenAI-compatible Gateway provides bounded tool orchestration and explanation; and the Validator plus deterministic Fallback prevent unauthorized output and remain useful when the Provider is unavailable.
 
 ```text

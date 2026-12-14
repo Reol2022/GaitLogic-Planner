@@ -488,7 +488,7 @@ class CoachConversationService:
                         if "progress_callback" not in str(exc):
                             raise
                         response = coach_service.query(user_id=user_id, payload=coach_payload)
-                if response.status in {"SUCCEEDED", "DEGRADED"} and response.answer:
+                if response.status in {"SUCCEEDED", "DEGRADED"} and response.answer and response.answer.strip():
                     finalized = self._complete_turn(
                         assistant_message_id=assistant_message.id,
                         client_turn_id=payload.client_turn_id,

@@ -51,6 +51,7 @@ class RecentTrainingRead(BaseModel):
     unresolved_activity_count: int = 0
     duplicate_candidate_count: int = 0
     cross_date_association_count: int = 0
+    review_candidates: list[RecentTrainingSessionRead] = Field(default_factory=list, max_length=3)
 
 
 class TrainingDataQualityRead(BaseModel):

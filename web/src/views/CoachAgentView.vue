@@ -10,6 +10,7 @@
       <el-button plain @click="drawerOpen = true">历史与话题</el-button>
       <el-button v-if="entryPrompt && shortViewport" :disabled="sending" :loading="preparingEntry" @click="prepareContextConversation">带入问题</el-button>
     </header>
+    <GiloAutomationPanel :disabled="sending || startingPrompt" @analyze="startWithPrompt" />
 
     <section v-if="entryPrompt && !shortViewport" class="context-entry" aria-label="来自训练页面的问题">
       <div><strong>带着当前训练问题开始</strong><p>{{ entryPrompt }}</p><small>仅准备问题；发送后会重新查询你有权访问的事实，不自动修改计划。</small></div>
@@ -166,6 +167,7 @@ import CoachConversationList from "@/components/coach/CoachConversationList.vue"
 import CoachMessageBody from "@/components/coach/CoachMessageBody.vue";
 import GiloAvatar from '@/components/coach/GiloAvatar.vue';
 import GiloWelcome from '@/components/coach/GiloWelcome.vue';
+import GiloAutomationPanel from '@/components/coach/GiloAutomationPanel.vue';
 import {
   createCoachConversation,
   deleteCoachConversation,

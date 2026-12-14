@@ -21,6 +21,16 @@ export function sourceLabel(value: string | null | undefined): string {
   const labels: Record<string, string> = { GARMIN: '佳明同步', MANUAL: '手动记录', EXCEL: '表格导入', EXCEL_IMPORT: '表格导入', UNKNOWN: '来源未确认' };
   return labels[(value || '').toUpperCase()] || '其他来源';
 }
+export function emptyMessageText(value: string): string {
+  switch (value.toLowerCase()) {
+    case 'pending': return '教练正在处理这条消息。'
+    case 'failed': return '这轮未能生成回答，可以重新提问。'
+    case 'cancelled': return '这轮已取消。'
+    case 'completed': return '这轮已结束，但未收到正文。请刷新聊天记录。'
+    default: return '尚未确认这轮结果，请刷新聊天记录。'
+  }
+}
+
 export function messageStatus(value: string): string {
   const labels: Record<string, string> = { completed: '已完成', pending: '处理中', failed: '未完成', cancelled: '已取消' };
   return labels[value.toLowerCase()] || '状态待确认';

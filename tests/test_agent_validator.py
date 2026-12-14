@@ -321,3 +321,21 @@ def test_validator_accepts_safe_limitation_after_tool_failure() -> None:
     )
 
     assert result.valid
+
+
+def test_period_review_can_keep_verified_facts_when_optional_state_fails() -> None:
+    validator = AgentResponseValidator()
+    context = make_context(
+        intent=AgentIntent.PERSONAL_TRAINING_ANALYSIS,
+        analysis_task="PERIOD_ANALYSIS",
+        tool_results=[AgentToolResult(tool_call_id=uuid4(), tool_name="get_runner_state",
+                                     status=AgentToolStatus.FAILED)],
+    )
+    output = AgentModelOutput(intent=context.intent, answer="以下仅总结已入库的训练记录。")
+    assert validator.validate_model_output(output, context=context, registry=make_registry(), final=True).valid
+    required_failure = context.model_copy(update={"tool_results": [
+        AgentToolResult(tool_call_id=uuid4(), tool_name="get_recent_training", status=AgentToolStatus.FAILED),
+    ]})
+    assert not validator.validate_model_output(
+        output, context=required_failure, registry=make_registry(), final=True,
+    ).valid

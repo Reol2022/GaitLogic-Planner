@@ -157,6 +157,7 @@ class RecentTrainingOutput(AgentContractModel):
     range_kind: str = Field(default="LEGACY_WINDOW", max_length=40)
     range_label: str = Field(default="训练统计区间", max_length=80)
     items: list[RecentTrainingItem] = Field(default_factory=list, max_length=50)
+    review_candidates: list[RecentTrainingItem] = Field(default_factory=list, max_length=3)
     details_complete: bool = True
     summary: RecentTrainingSummary
     data_quality: AgentDataQualityRead
@@ -164,7 +165,16 @@ class RecentTrainingOutput(AgentContractModel):
     missing_reasons: list[str] = Field(default_factory=list, max_length=20)
 
 
+class PlannedSession(AgentContractModel):
+    session_index: int
+    training_type: str
+    title: str | None = Field(default=None, max_length=160)
+    distance_or_duration_target: str | None = None
+    pace_target: str | None = Field(default=None, max_length=160)
+
+
 class TodayWorkoutOutput(AgentContractModel):
+    sessions: list[PlannedSession] = Field(default_factory=list)
     data_status: TrainingDataStatus
     workout_status: Literal["PLANNED", "REST_DAY", "NO_PLAN", "CYCLE_NOT_ACTIVE", "UNKNOWN"]
     date: date

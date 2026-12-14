@@ -33,6 +33,12 @@ def parse_training_date_range(message: str, current_time: datetime) -> TrainingD
 
     text = message.strip().lower()
     today = current_time.date()
+    weeks = re.search(r"(?:最近|近|过去)\s*([1-4一二两三四])\s*周", text)
+    if weeks:
+        token = weeks.group(1)
+        count = int(token) if token.isdigit() else {"一": 1, "二": 2, "两": 2, "三": 3, "四": 4}[token]
+        days = count * 7
+        return TrainingDateRange(today - timedelta(days=days - 1), today, f"ROLLING_{days}_DAYS", f"最近 {days} 天")
     if any(marker in text for marker in ("上个月", "上月", "last month")):
         start, end = _previous_month(today)
         return TrainingDateRange(start, end, "PREVIOUS_CALENDAR_MONTH", "上一个完整自然月")

@@ -124,6 +124,10 @@ class GetRecentTrainingTool(AgentTool):
                 for item in recent.items[:limit]
             ],
             details_complete=details_complete,
+            review_candidates=[
+                RecentTrainingItem.model_validate(item.model_dump(exclude={"is_key_session", "brief_review"}))
+                for item in recent.review_candidates
+            ],
             summary=RecentTrainingSummary(
                 unresolved_activity_count=unresolved,
                 total_sessions=recent.total_sessions,

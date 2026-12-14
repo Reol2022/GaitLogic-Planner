@@ -10,7 +10,7 @@ from server.agent.enums import (
     AgentTraceStatus,
 )
 from server.agent.knowledge_references import KNOWLEDGE_TOOL_NAME
-from server.agent.professional_training_analysis import render_available_workouts
+from server.agent.professional_training_analysis import render_available_workouts, render_period_review
 from server.agent.schemas import AgentContext, AgentNotice, AgentTodayRecommendation
 from server.agent.today_recommendation import build_authoritative_today_facts
 from server.agent.trace import AgentTrace
@@ -103,7 +103,13 @@ class DeterministicCoachFallback:
                 else "Model explanation is unavailable. Personal training facts are incomplete, so no personalised conclusion or formal plan change is generated."
             )
             summary = "Personal analysis unavailable"
-            if context.analysis_task:
+            if chinese and context.analysis_task == "PERIOD_ANALYSIS":
+                answer = render_period_review(context)
+                details = render_available_workouts(context, chinese=True)
+                if details:
+                    answer += "\n\n" + details
+                summary = "Available training period facts"
+            elif context.analysis_task:
                 reported = render_available_workouts(context, chinese=chinese)
                 if reported:
                     answer = reported

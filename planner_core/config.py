@@ -236,6 +236,8 @@ class Settings(BaseSettings):
         validation_alias="COACH_AGENT_ENABLED",
     )
     runner_memory_enabled: bool = Field(default=False, validation_alias="RUNNER_MEMORY_ENABLED")
+    gilo_post_run_enabled: bool = Field(default=False, validation_alias="GILO_POST_RUN_ENABLED")
+    gilo_plan_actions_enabled: bool = Field(default=False, validation_alias="GILO_PLAN_ACTIONS_ENABLED")
     coach_agent_provider: str = Field(
         default="openai-compatible",
         min_length=1,

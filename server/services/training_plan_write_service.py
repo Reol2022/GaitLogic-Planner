@@ -383,6 +383,7 @@ def status(db, uid, ref):
 def recent_proposals(db, uid):
     return [proposal_view(p) for p in db.scalars(select(TrainingPlanWriteProposal).where(
         TrainingPlanWriteProposal.user_id == uid,
+        func.coalesce(TrainingPlanWriteProposal.payload["source"].as_string(), "") != "GILO",
     ).order_by(TrainingPlanWriteProposal.created_at.desc(), TrainingPlanWriteProposal.id.desc()).limit(20))]
 
 
@@ -450,10 +451,12 @@ def _preview_impact(entries):
                             'PLANNED_TYPE_IS_NOT_PHYSIOLOGICAL_INTENSITY', 'NOT_A_WHOLE_WEEK_TARGET']}
 
 
-def _stage(db, uid, operations, request_id, *, direct=False, dry_run=False):
+def _stage(db, uid, operations, request_id, *, direct=False, dry_run=False, gilo_authorize=None):
     _lock_user(db, uid)
-    _read_write_mode(db, uid, direct=direct)
-    key = digest(["direct", request_id] if direct else request_id)
+    if gilo_authorize is None:
+        _read_write_mode(db, uid, direct=direct)
+    grant = gilo_authorize(operations, direct) if gilo_authorize is not None else None
+    key = digest(["gilo", direct, request_id] if grant is not None else ["direct", request_id] if direct else request_id)
     request = [op.model_dump(mode="json", exclude_unset=True) for op in operations]
     if not dry_run:
         prior = db.scalar(select(TrainingPlanWriteProposal).where(
@@ -465,15 +468,19 @@ def _stage(db, uid, operations, request_id, *, direct=False, dry_run=False):
     entries = _plan_batch(db, uid, operations)
     payload = {"version": 2, "authorization_mode": "DIRECT_WRITE" if direct else "USER_APPROVAL", "entries": entries,
                "impact": _preview_impact(entries)}
+    if grant is not None:
+        payload.update(source="GILO", gilo_grant_version=grant)
     if len(entries) == 1:
         payload.update(entries[0])  # compatibility for existing single-workout UIs
     if dry_run:
         return {"state": "PREVIEW", "preview": payload}
+    preview_only = direct and grant is not None
+    ttl = timedelta(minutes=15) if preview_only else timedelta(hours=24)
     p = TrainingPlanWriteProposal(user_id=uid, request_hash=key, content_hash=digest(payload),
-                                  payload=payload, expires_at=now().replace(microsecond=0)+timedelta(hours=24))
+                                  payload=payload, expires_at=now().replace(microsecond=0)+ttl)
     db.add(p)
     db.flush()
-    if direct:
+    if direct and not preview_only:
         return _execute(db, uid, p, direct=True)
     return proposal_view(p)
 
@@ -507,10 +514,23 @@ def _recheck_target(db, uid, payload):
     return op, cycle, block, workout
 
 
-def approve(db, uid, ref, content_hash, *, preview_contract=None):
+def _authorize_proposal(db, uid, p, gilo_authorize):
+    if p.payload.get("source") == "GILO":
+        if gilo_authorize is None:
+            raise conflict("GILO_APPROVAL_REQUIRED")
+        operations = [SingleWorkoutOperation.model_validate(entry["operation"]) for entry in _entries(p.payload)]
+        if gilo_authorize(operations, False) != p.payload.get("gilo_grant_version"):
+            raise conflict("GILO_GRANT_CHANGED")
+    elif gilo_authorize is not None:
+        raise conflict("GILO_PROPOSAL_REQUIRED")
+    else:
+        _read_write_mode(db, uid)
+
+
+def approve(db, uid, ref, content_hash, *, preview_contract=None, gilo_authorize=None):
     _lock_user(db, uid)
-    _read_write_mode(db, uid)
     p = _proposal(db, uid, ref, lock=True)
+    _authorize_proposal(db, uid, p, gilo_authorize)
     _check_hash(p, content_hash)
     if p.expires_at <= now():
         raise conflict("PROPOSAL_EXPIRED")
@@ -548,10 +568,10 @@ def reject(db, uid, ref, content_hash):
     return proposal_view(p)
 
 
-def apply(db, uid, ref, content_hash, *, management_allowed=False, changes_allowed=False):
+def apply(db, uid, ref, content_hash, *, management_allowed=False, changes_allowed=False, gilo_authorize=None):
     _lock_user(db, uid)
-    _read_write_mode(db, uid)
     p = _proposal(db, uid, ref, lock=True)
+    _authorize_proposal(db, uid, p, gilo_authorize)
     _check_hash(p, content_hash)
     if 'library_change' in p.payload:
         if not management_allowed:
@@ -638,7 +658,8 @@ def _execute(db, uid, p, *, direct=False):
                     raise conflict('READBACK_MISMATCH')
                 written[0]['template_source'] = {'template_id': link.template_id, 'revision': link.template_revision}
             mark_stale_for_context(db, user_id=uid, context_type="plan_validation", context_id=f"cycle:{cycle.id}",
-                                   stale_reason="mcp_plan_workout_written")
+                                   stale_reason="gilo_plan_workout_written" if p.payload.get("source") == "GILO"
+                                   else "mcp_plan_workout_written")
             result = {"verified": True, "authorization_mode": mode, "batch_id": p.id, "request_id": p.request_hash,
                       "workouts": written}
             if len(written) == 1:

@@ -1,6 +1,6 @@
 """Task subtypes for the existing Coach intent; no authorization decisions here."""
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 import re
 
 from server.agent.training_date_range import TrainingDateRange, parse_training_date_range
@@ -8,7 +8,14 @@ from server.agent.training_date_range import TrainingDateRange, parse_training_d
 _REF = re.compile(r"(?<![\w:])(?:workout_log|external_activity):[1-9][0-9]{0,17}(?![\w:])")
 _ANALYSIS = re.compile(r"分析|复盘|怎么样|表现|掉速|分段|analyse|analyze|review", re.I)
 _EXECUTION = re.compile(r"训练|跑[步了得量]|轻松跑|节奏跑|间歇|阈值|长距离|活动|半马|全马|马拉松|比赛|workout|run|race", re.I)
-_DISTANCE = re.compile(r"^(?:请|帮我|告诉我|查一下|我想知道|我| )*(?:今天|今日|昨天|昨日|本周|这周|本月|这个月|上月|上个月|最近\s*(?:7|28)\s*天)(?:我|一共|总共|实际|的| )*(?:跑了多少(?:公里)?|跑量(?:是多少|多少)?|里程(?:是多少|多少)?)[？?。！! ]*$")
+_DISTANCE = re.compile(r"^(?:请|帮我|告诉我|查一下|我想知道|我| )*(?:今天|今日|昨天|昨日|本周|这周|上周|本月|这个月|上月|上个月|最近\s*(?:7|28)\s*天)(?:我|一共|总共|实际|的| )*(?:(?:跑|训练)了多少(?:公里)?|跑量(?:是多少|多少)?|里程(?:是多少|多少)?)[？?。！! ]*$")
+_ACTUAL_WORKOUT = re.compile(
+    r"^(?:(?:我是说|我问的是)[，,：:]?)?(?:请|帮我|告诉我|查一下|我想知道|我)*"
+    r"(?:今天|今日|昨天|昨日)(?:我|实际|具体)*(?:(?:跑|练)(?:了|的是?)(?:什么|啥|哪些)(?:内容|训练)?|"
+    r"(?:跑步|训练)(?:记录|活动)(?:是什么|有哪些)?)(?:呀|啊|呢)?[？?。！!]*$"
+)
+_PLAN_FACT = re.compile(r"^(?:请|帮我|看看|告诉我|查一下|我|的)*(?:今天|今日|明天|明日)(?:我|的)*(?:计划|课表)(?:是什么|有哪些|怎么安排)?[？?。！!]*$")
+_WINDOW_COMPARE = re.compile(r"(?:最近|近)([1-4一二两三四])周(?:和|与|对比|相比)(?:前|此前)([1-4一二两三四])周")
 _ADVICE = re.compile(r"(?:明天|下次|下一次|tomorrow).{0,12}(?:怎么|如何|该|建议|安排|how|should)", re.I)
 _PERSONAL_SCOPE = re.compile(r"我|今天|今日|昨天|昨日|本周|这周|上周|本月|上月|这个月|上个月|最近|过去|\bmy\b|today|yesterday|this week|last week|20\d{2}-", re.I)
 _LINKED_ACTIVITY_LIST = re.compile(r"列出|列一下|逐条|分别|list|enumerate", re.I)
@@ -44,12 +51,47 @@ class AnalysisTask:
     distance_only: bool = False
     compare_history: bool = False
     linked_inventory: bool = False
+    comparison_window: TrainingDateRange | None = None
 
 
 def resolve_analysis_task(message: str, now: datetime, history=()) -> AnalysisTask | None:
     text = message.strip()
-    if _DISTANCE.fullmatch(text.replace(" ", "")):
-        return AnalysisTask("FACT_QUERY", parse_training_date_range(text.replace(" ", ""), now), distance_only=True)
+    compact = re.sub(r"\s+", "", text)
+    if _DISTANCE.fullmatch(compact):
+        return AnalysisTask("FACT_QUERY", parse_training_date_range(compact, now), distance_only=True)
+    if _ACTUAL_WORKOUT.fullmatch(compact):
+        return AnalysisTask("FACT_QUERY", parse_training_date_range(compact, now))
+    if _PLAN_FACT.fullmatch(compact):
+        day = now.date() + timedelta(days=int("明" in compact))
+        return AnalysisTask("PLAN_FACT", TrainingDateRange(day, day, "LOCAL_DAY", "计划日期"))
+    if re.fullmatch(r"(?:那|那么)?(?:上周|本周|这周|上月|本月|最近7天|最近28天)(?:呢|怎么样)?[？?。]?", compact):
+        turns = [x.content for x in history[-6:] if x.role == "user"]
+        prior = None
+        for previous in reversed(turns):
+            if is_non_owner_training_subject(previous):
+                break
+            prior = resolve_analysis_task(previous, now) if previous else None
+            if not prior or prior.kind != "CLARIFY_PERIOD":
+                break
+        window = parse_training_date_range(compact, now)
+        if prior and prior.kind == "FACT_QUERY" and prior.distance_only:
+            return AnalysisTask("FACT_QUERY", window, distance_only=True)
+        if prior and prior.kind == "PERIOD_ANALYSIS":
+            return AnalysisTask("PERIOD_ANALYSIS", window)
+        return AnalysisTask("CLARIFY_PERIOD", window)
+    comparison = _WINDOW_COMPARE.search(compact)
+    if comparison:
+        numbers = {"一": 1, "二": 2, "两": 2, "三": 3, "四": 4}
+        left, right = (numbers.get(x, int(x) if x.isdigit() else 0) for x in comparison.groups())
+        if left == right:
+            # Use two adjacent complete calendar windows, not a partial current week.
+            monday = now.date() - timedelta(days=now.date().weekday())
+            start = monday - timedelta(weeks=left)
+            return AnalysisTask("PERIOD_ANALYSIS",
+                TrainingDateRange(start, monday - timedelta(days=1), "COMPLETE_WEEKS", "最近完整周"),
+                comparison_window=TrainingDateRange(start - timedelta(weeks=right), start - timedelta(days=1),
+                                                     "COMPARISON_WEEKS", "此前等长区间"))
+        return AnalysisTask("CLARIFY_PERIOD", parse_training_date_range(compact, now))
     refs = tuple(dict.fromkeys(_REF.findall(text)))
     window = parse_training_date_range(text, now)
     if not refs and re.search(r"20\d{2}-\d{2}-\d{2}", text) and window.kind == "ROLLING_28_DAYS" and _ANALYSIS.search(text):

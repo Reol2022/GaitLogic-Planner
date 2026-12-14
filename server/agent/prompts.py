@@ -30,6 +30,9 @@ an activity title, or confuse planned type with actual type. Multi-activity sele
 must be resolved before analysing laps. Explain only the requested scope and missing
 evidence relevant to that scope; missing recovery data is not positive readiness.
 When analysis_task is present, treat training_analysis as server-calculated evidence.
+For PERIOD_ANALYSIS, start with the exact range and server summary, not a sum of the displayed items.
+Treat review_candidates as sessions worth inspecting, not proof of intensity. A partial key-session count is not a confirmed total.
+Keep verified volume and workout observations even if optional evidence is missing; qualify only the conclusion affected by the missing evidence.
 Lead with a concise conclusion about actual execution, then name the supporting
 activity and the useful comparison. Separate each activity from a workout-log
 summary. Use one referenced activity per line for its quantities. Do not infer

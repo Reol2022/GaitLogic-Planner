@@ -39,7 +39,13 @@ from server.agent.trace import AgentTrace
 from server.agent.training_context_builder import merge_agent_tool_results
 from server.agent.validator import AgentResponseValidator
 from server.agent.prompts import build_coach_agent_system_prompt
-from server.agent.professional_training_analysis import render_available_workouts, render_distance_fact
+from server.agent.professional_training_analysis import (
+    render_actual_workout_fact,
+    render_available_workouts,
+    render_distance_fact,
+    render_period_review,
+    render_plan_fact,
+)
 from server.agent.turn_io import TurnCancelled, check_turn_cancelled
 from server.agent.memory_response import clean_memory_output
 from server.domain.evidence import EvidenceAssessmentStatus, EvidenceJudgeResult, ReflectSummary
@@ -848,7 +854,11 @@ class GaitLogicCoachAgent:
             context = self.context_builder.build(request, context_seed, trace=trace)
         except TurnCancelled:
             raise
-        except Exception:
+        except Exception as exc:
+            logger.warning(
+                "coach_context_build_failed trace_id=%s intent=%s error_type=%s",
+                trace.trace_id, request.intent.value, type(exc).__name__,
+            )
             trace.add_event(
                 AgentTraceEventType.CONTEXT_BUILT,
                 AgentTraceStatus.FAILED,
@@ -862,9 +872,20 @@ class GaitLogicCoachAgent:
             )
         trace.add_event(AgentTraceEventType.CONTEXT_BUILT, AgentTraceStatus.SUCCEEDED)
 
-        if context.analysis_task in {"FACT_QUERY", "CLARIFY_ACTIVITY"}:
-            answer = (render_distance_fact(context) if context.analysis_task == "FACT_QUERY" else
-                      "你说的是哪一次活动或哪一组？告诉我日期或活动记录，我再对照实际分段。")
+        if (context.analysis_task in {"FACT_QUERY", "PLAN_FACT", "CLARIFY_ACTIVITY", "CLARIFY_PERIOD"}
+                or (context.analysis_profile or {}).get("comparison_requested")):
+            if context.analysis_task == "CLARIFY_ACTIVITY":
+                answer = "你说的是哪一次活动或哪一组？告诉我日期或活动记录，我再对照实际分段。"
+            elif context.analysis_task == "CLARIFY_PERIOD":
+                answer = "你想看这个区间的总跑量、关键课，还是比较两个等长区间？"
+            elif context.analysis_task == "PLAN_FACT":
+                answer = render_plan_fact(context)
+            elif context.analysis_task == "PERIOD_ANALYSIS":
+                answer = render_period_review(context)
+            elif (context.analysis_profile or {}).get("distance_only", True):
+                answer = render_distance_fact(context)
+            else:
+                answer = render_actual_workout_fact(context)
             return self._finish(
                 request=request, trace=trace, context=context, status=AgentRunStatus.SUCCEEDED,
                 output=AgentModelOutput(intent=request.intent, answer=answer),
@@ -888,8 +909,8 @@ class GaitLogicCoachAgent:
         self.last_evidence_result = evidence_result
 
         execution_state = AgentExecutionState()
-        tool_name_counts: Counter[str] = Counter()
-        total_tool_calls = 0
+        tool_name_counts: Counter[str] = Counter(item.tool_name for item in context.tool_results)
+        total_tool_calls = len(context.tool_results)
         tool_rounds = 0
         failed_results: list[AgentToolResult] = []
 

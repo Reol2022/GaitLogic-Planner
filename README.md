@@ -411,6 +411,8 @@ GaitLogic Planner
 
 ### Coach Agent
 
+Gilo 区分实际训练、正式计划与训练建议，同日多课按堂次展示。跑后小结及 Web 课表操作默认关闭；启用前需完成偏好表迁移。课表变更由用户在独立面板授权并应用，聊天模型不直接写入。详见[更新历史](docs/更新历史.md)。
+
 只读 Coach Agent 通过严格 Schema 约束的训练工具提供事实，Runner State 与确定性规则负责决策边界，OpenAI-compatible Gateway 负责受控工具编排与语言解释，Validator 和 Fallback 负责阻止越权输出并在 Provider 不可用时维持可用建议。
 
 ```text

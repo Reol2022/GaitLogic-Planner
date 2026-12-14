@@ -99,7 +99,7 @@ class AgentTrainingContextBuilder(AgentContextBuilder):
             task=task,
         )
         focused = task is not None and (
-            (request.intent.value == "PERSONAL_TRAINING_FACT_QUERY" and task.distance_only)
+            (request.intent.value == "PERSONAL_TRAINING_FACT_QUERY" and task.kind in {"FACT_QUERY", "PLAN_FACT", "CLARIFY_PERIOD"})
             or (request.intent.value in {"PERSONAL_TRAINING_ANALYSIS", "PLAN_ADJUSTMENT_ANALYSIS"}
                 and task.kind in FOCUSED_ANALYSIS_KINDS)
         )
@@ -109,6 +109,7 @@ class AgentTrainingContextBuilder(AgentContextBuilder):
                 "analysis_profile": {"required": list(policy.required_fact_set), "optional": list(policy.optional_fact_set),
                     "next_advice": task.next_advice, "compare_history": task.compare_history, "distance_only": task.distance_only,
                     "linked_inventory": task.linked_inventory,
+                    "comparison_requested": task.comparison_window is not None,
                     "start_date": task.window.start_date.isoformat() if not task.refs else None,
                     "end_date": task.window.end_date.isoformat() if not task.refs else None},
             })
@@ -130,6 +131,47 @@ class AgentTrainingContextBuilder(AgentContextBuilder):
         for name, arguments in preloads[:preload_limit]:
             result = self._invoke(name, arguments, context, trace)
             context = merge_agent_tool_results(context, [result])
+        if focused and task.kind == "PERIOD_ANALYSIS":
+            if (task.comparison_window and len(context.tool_results) < self.limits.max_tool_calls
+                    and self.limits.max_same_tool_calls >= 2):
+                window = task.comparison_window
+                result = self._invoke("get_recent_training", {
+                    "start_date": window.start_date.isoformat(), "end_date": window.end_date.isoformat(),
+                    "range_kind": window.kind, "range_label": window.label, "limit": 1,
+                }, context, trace)
+                prior = result.data if result.status == AgentToolStatus.SUCCEEDED and isinstance(result.data, dict) else {}
+                expected = (window.start_date.isoformat(), window.end_date.isoformat())
+                if (prior.get("range_start"), prior.get("range_end")) != expected:
+                    prior = {}
+                context = context.model_copy(update={"tool_results": [
+                    *context.tool_results, result.model_copy(update={"data": None}),
+                ], "analysis_profile": {
+                    **(context.analysis_profile or {}), "comparison_requested": True,
+                    "comparison_period": {k: prior[k] for k in (
+                        "range_start", "range_end", "summary", "data_status", "fact_issues", "freshness",
+                    ) if k in prior},
+                }})
+            elif not task.comparison_window and "get_workout_detail" in available_tools:
+                # Bound detail latency and never use an ID provided by model output.
+                analyses = []
+                detail_limit = min(2, self.limits.max_same_tool_calls)
+                for row in ((context.recent_training or {}).get("review_candidates") or [])[:detail_limit]:
+                    if len(context.tool_results) >= self.limits.max_tool_calls:
+                        break
+                    ref = row.get("record_ref")
+                    if not ref or not ref.startswith("workout_log:"):
+                        continue
+                    result = self._invoke("get_workout_detail", {"record_ref": ref}, context, trace)
+                    if result.status != AgentToolStatus.SUCCEEDED or not isinstance(result.data, dict):
+                        # Optional detail cannot suppress usable window-level facts.
+                        context = merge_agent_tool_results(context, [result.model_copy(update={"data": None})])
+                        continue
+                    analysis = analyze_workout(result.data)
+                    if analysis:
+                        analyses.append(analysis)
+                    compact = {k: v for k, v in result.data.items() if k not in {"segments", "normalized_segments"}}
+                    context = merge_agent_tool_results(context, [result.model_copy(update={"data": compact})])
+                context = context.model_copy(update={"training_analysis": analyses})
         if focused and task.kind in {"TODAY_WORKOUT_ANALYSIS", "ACTIVITY_ANALYSIS", "RACE_REVIEW"}:
             recent = context.recent_training or {}
             # Read only the requested refs or a bounded set on a single local date.

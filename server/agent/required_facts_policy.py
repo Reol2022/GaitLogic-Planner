@@ -143,8 +143,13 @@ def resolve_required_facts_policy(
             "start_date": window.start_date.isoformat(), "end_date": window.end_date.isoformat(),
             "range_kind": window.kind, "range_label": window.label, "limit": 6 if window.days == 1 else 20,
         })
-        if task.distance_only and intent == AgentIntent.PERSONAL_TRAINING_FACT_QUERY:
+        if task.kind == "FACT_QUERY" and intent == AgentIntent.PERSONAL_TRAINING_FACT_QUERY:
             return RequiredFactsPolicy(intent, ("recent_training",), (recent,), "never")
+        if task.kind == "PLAN_FACT" and intent == AgentIntent.PERSONAL_TRAINING_FACT_QUERY:
+            return RequiredFactsPolicy(intent, ("today_workout",), (
+                ("get_today_workout", {"target_date": window.start_date.isoformat()}),), "never")
+        if task.kind == "CLARIFY_PERIOD" and intent == AgentIntent.PERSONAL_TRAINING_FACT_QUERY:
+            return RequiredFactsPolicy(intent, (), (), "never")
         if intent == AgentIntent.PERSONAL_TRAINING_ANALYSIS and task.kind == "CLARIFY_ACTIVITY":
             return RequiredFactsPolicy(intent, (), (), "never")
         if intent == AgentIntent.PERSONAL_TRAINING_ANALYSIS and task.kind in {"TODAY_WORKOUT_ANALYSIS", "ACTIVITY_ANALYSIS", "RACE_REVIEW"}:

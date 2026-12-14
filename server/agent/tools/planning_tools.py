@@ -11,6 +11,7 @@ from server.agent.tools.dependencies import CoachAgentToolDependencies
 from server.agent.tools.schemas import (
     CurrentTrainingCycleOutput,
     EmptyToolInput,
+    PlannedSession,
     TodayWorkoutOutput,
     WorkoutDateInput,
     TrainingCycleBlockRead,
@@ -68,34 +69,35 @@ class GetTodayWorkoutTool(AgentTool):
             )
         workout = workouts[0]
         training_type = workout.main_type_normalized.value
-        is_rest = workout.main_type_normalized == WorkoutMainTypeNormalized.rest
-        limitations = []
-        if len(workouts) > 1:
-            limitations.append(
-                _notice(
-                    "ADDITIONAL_TODAY_SESSIONS_OMITTED",
-                    f"精简结果中省略了另外 {len(workouts) - 1} 项今日计划训练。",
-                )
+        is_rest = all(w.main_type_normalized == WorkoutMainTypeNormalized.rest for w in workouts)
+        sessions = [
+            PlannedSession(
+                session_index=getattr(w, "session_index", None) or index,
+                training_type=w.main_type_normalized.value,
+                title=_clean(w.planned_content, 160),
+                distance_or_duration_target=(
+                    f"{float(w.planned_distance_km):.2f} km" if w.planned_distance_km is not None else None
+                ),
+                pace_target=_clean(w.target_pace_text, 160),
             )
+            for index, w in enumerate(workouts, 1)
+        ]
+        limitations = []
         limitations.append(
             _notice(
                 "STRUCTURED_SEGMENTS_UNAVAILABLE",
-                "当前训练计划以文本保存训练内容，系统不会推测或虚构结构化训练分段。",
+                "本次课表摘要未展开结构化分段。",
             )
-        )
-        distance_target = (
-            f"{float(workout.planned_distance_km):.2f} km"
-            if workout.planned_distance_km is not None
-            else None
         )
         log = workout.workout_log
         return TodayWorkoutOutput(
+            sessions=sessions,
             data_status=TrainingDataStatus.AVAILABLE,
             workout_status="REST_DAY" if is_rest else "PLANNED",
             date=today,
             training_type=training_type,
             title=_clean(workout.planned_content, 160),
-            distance_or_duration_target=distance_target,
+            distance_or_duration_target=sessions[0].distance_or_duration_target,
             pace_target=_clean(workout.target_pace_text, 160),
             heart_rate_target=None,
             segments=[],

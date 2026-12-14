@@ -17,9 +17,145 @@ def render_distance_fact(context):
         return "目前没有足够完整的已入库训练记录来确认这个区间的跑量，不能按 0 公里算。"
     answer = f'{data["range_start"]} 至 {data["range_end"]}，已入库且有距离的训练记录合计 {value:g} 公里。'
     freshness = data.get("freshness") or {}
-    if freshness.get("data_freshness") in {"STALE", "UNKNOWN"}:
+    if freshness.get("data_freshness") != "FRESH":
         answer += " 这不是设备已同步到最新的证明。"
     return answer
+
+
+def render_actual_workout_fact(context) -> str:
+    """Describe the requested day's stored execution, never its planned type."""
+    data = context.recent_training or {}
+    profile = context.analysis_profile or {}
+    day = profile.get("start_date")
+    if (not day or day != profile.get("end_date") or day != data.get("range_start")
+            or day != data.get("range_end") or data.get("data_status") == "UNKNOWN"):
+        return "暂时无法读取这一天的实际训练记录，不能确认跑了什么。"
+
+    freshness = data.get("freshness") or {}
+    summary = data.get("summary") or {}
+    unresolved = summary.get("unresolved_activity_count", 0)
+    stored = [row for row in data.get("items", []) if row.get("date") == day]
+    if not stored:
+        if unresolved:
+            return f"{day} 尚无已确认的实际训练记录；有设备活动待关联或导入，不能判断为没跑。"
+        if data.get("data_status") == "NOT_FOUND" and freshness.get("data_freshness") != "FRESH":
+            return f"{day} 暂无已入库的实际训练记录，设备同步新鲜度未确认，不能判断为没跑。"
+        if data.get("data_status") == "NOT_FOUND":
+            return f"{day} 暂无已入库的实际训练记录；这不等于确认当天没跑。"
+        return f"{day} 的实际训练明细不完整，暂时无法确认跑了什么。"
+
+    lines = [f"{day} 的已入库实际训练："]
+    for row in stored:
+        actual_type = row.get("actual_training_type")
+        confirmed = row.get("actual_type_confirmation") in {"USER_CONFIRMED", "PROVIDER_DECLARED"}
+        label = actual_type if confirmed and actual_type and actual_type.lower() != "unknown" else "训练类型未确认"
+        distance = positive(row.get("distance_km"))
+        pace = positive(row.get("average_pace_seconds_per_km"))
+        parts = [label]
+        if distance is not None:
+            parts.append(f"{distance:g} 公里")
+        if pace is not None:
+            minutes, seconds = divmod(int(pace), 60)
+            parts.append(f"均配 {minutes}:{seconds:02d}/km")
+        duration = positive(row.get("duration_seconds"))
+        if duration is not None:
+            hours, remainder = divmod(int(duration), 3600)
+            minutes, seconds = divmod(remainder, 60)
+            parts.append(f"用时 {hours}:{minutes:02d}:{seconds:02d}")
+        heart_rate = positive(row.get("average_heart_rate"))
+        if heart_rate is not None:
+            parts.append(f"平均心率 {heart_rate:g} bpm")
+        lines.append("- " + "；".join(parts))
+    if not data.get("details_complete") or (summary.get("total_sessions") or 0) > len(stored):
+        lines.append("这里只列出已读取的部分训练记录。")
+    if unresolved:
+        lines.append("另有设备活动待关联或导入。")
+    if freshness.get("data_freshness") != "FRESH":
+        lines.append("设备同步新鲜度未确认，可能还有活动未入库。")
+    return "\n".join(lines)
+
+
+def render_plan_fact(context) -> str:
+    plan = context.today_workout or {}
+    day = (context.analysis_profile or {}).get("start_date")
+    if day != plan.get("date"):
+        return "暂时无法核对该日的正式课表。"
+    status = plan.get("workout_status")
+    sessions = plan.get("sessions") or []
+    if len(sessions) > 1:
+        lines = [f"{day} 的正式课表共 {len(sessions)} 堂："]
+        for item in sessions:
+            label = item.get("title") or ("休息" if item.get("training_type") == "rest" else "已安排训练")
+            parts = [label, item.get("distance_or_duration_target"), item.get("pace_target")]
+            lines.append(f"- 第 {item['session_index']} 堂：" + "；".join(x for x in parts if x))
+        return "\n".join(lines)
+    if status == "PLANNED":
+        details = [plan.get(x) for x in ("distance_or_duration_target", "pace_target", "heart_rate_target")]
+        title = plan.get("title") or plan.get("training_type") or "已安排训练"
+        return f"{day} 的正式课表：{'；'.join([title, *(x for x in details if x)])}。"
+    if status == "REST_DAY":
+        return f"{day} 的正式课表安排为休息日；这不表示当天没有实际训练。"
+    if status in {"NO_PLAN", "CYCLE_NOT_ACTIVE"}:
+        return f"{day} 没有可用的正式课表。"
+    return f"暂时无法核对 {day} 的正式课表。"
+
+
+def _period_total(data):
+    summary = data.get("summary") or {}
+    if data.get("data_status") in {"UNKNOWN", "NOT_FOUND"} or not data.get("range_start") or not data.get("range_end"):
+        return None
+    if any("total_distance_km" in issue.get("affected_metrics", ()) and
+           issue.get("code") not in {"TRAINING_DETAILS_TRUNCATED", "UNRESOLVED_ACTIVITIES"}
+           for issue in data.get("fact_issues") or []):
+        return None
+    return positive(summary.get("total_distance_km"))
+
+
+def render_period_review(context) -> str:
+    data = context.recent_training or {}
+    profile = context.analysis_profile or {}
+    start, end = profile.get("start_date"), profile.get("end_date")
+    if not start or (start, end) != (data.get("range_start"), data.get("range_end")):
+        return "暂时无法核对所问区间的训练量与关键课。"
+    total = _period_total(data)
+    if total is None:
+        return f"{start} 至 {end}：没有足够的已入库距离证据确认跑量，不能当作 0 公里。"
+    summary = data.get("summary") or {}
+    count = summary.get("total_sessions")
+    lines = [f"{start} 至 {end}：已入库且有距离的训练记录合计 {total:g} 公里。"]
+    if isinstance(count, int):
+        lines.append(f"该窗口共有 {count} 堂已记录训练，不等同于设备活动条数。")
+    if profile.get("comparison_requested"):
+        earlier = profile.get("comparison_period") or {}
+        base = _period_total(earlier)
+        if base is None:
+            lines.append("此前等长区间缺少可核对总量，暂不比较。")
+        elif any((item.get("summary") or {}).get("unresolved_activity_count")
+                 or (item.get("freshness") or {}).get("data_freshness") != "FRESH"
+                 for item in (data, earlier)):
+            lines.append(f"此前 {earlier['range_start']} 至 {earlier['range_end']} 已记录 {base:g} 公里；"
+                         "存在待关联活动或同步状态未确认，不判断完整跑量变化。")
+        else:
+            delta = total - base
+            lines.append(f"此前 {earlier['range_start']} 至 {earlier['range_end']} 已记录 {base:g} 公里；"
+                         f"本期已记录跑量差值为 {delta:+.2f} 公里。")
+    key = summary.get("completed_key_sessions")
+    if isinstance(key, int) and summary.get("key_session_count_status") == "COMPLETE":
+        lines.append(f"按已记录的实际训练分类，关键课 {key} 堂。")
+    elif isinstance(key, int) and key > 0:
+        lines.append(f"目前识别出 {key} 堂关键课；实际分类不全，不能确认完整次数。")
+    else:
+        lines.append("关键课次数尚无法确认；未识别到关键课不等于没有做强度训练。")
+    candidates = [(item.get("date"), positive(item.get("distance_km")))
+                  for item in (data.get("review_candidates") or [])[:3]]
+    visible = [f"{day} {km:g} 公里" for day, km in candidates if day and km is not None]
+    if visible:
+        lines.append("建议优先回看：" + "、".join(visible) + "。这是复盘候选，不是强度判定。")
+    if summary.get("unresolved_activity_count"):
+        lines.append("另有设备活动待关联，未计入上面的已入库跑量。")
+    if (data.get("freshness") or {}).get("data_freshness") != "FRESH":
+        lines.append("同步新鲜度未确认；以上以已入库记录为准。")
+    return "\n\n".join(lines)
 
 
 def render_available_workouts(context, *, chinese: bool) -> str | None:

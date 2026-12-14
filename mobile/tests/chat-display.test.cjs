@@ -2,7 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { Utf8Chunks, SseProbe } = require('../.test-build/services/chat/stream-parser');
 const { ChatService } = require('../.test-build/services/chat/service');
-const { metric, duration, pace, effort, dateOffset, weekStart, sourceLabel, messageStatus, connectionStatus } = require('../.test-build/utils/display');
+const { metric, duration, pace, effort, dateOffset, weekStart, sourceLabel, messageStatus, emptyMessageText, connectionStatus } = require('../.test-build/utils/display');
 const { markdownBlocks } = require('../.test-build/utils/markdown');
 const bytes = text => Uint8Array.from(Buffer.from(text)).buffer;
 test('UTF-8 Chinese survives every byte boundary', () => {
@@ -70,6 +70,12 @@ test('date windows follow the supplied server day and calendar week', () => {
   assert.equal(weekStart('2026-06-21'), '2026-06-15');
   assert.equal(dateOffset('2026-03-01', -1), '2026-02-28');
   assert.equal(pace(299.9), '5:00/km');
+});
+test('empty assistant content does not confuse terminal messages with pending', () => {
+  assert.match(emptyMessageText('pending'), /正在处理/);
+  assert.match(emptyMessageText('FAILED'), /重新提问/);
+  assert.match(emptyMessageText('cancelled'), /已取消/);
+  assert.match(emptyMessageText('completed'), /刷新聊天记录/);
 });
 test('Markdown stays text, including untrusted HTML and long content', () => {
   const blocks = markdownBlocks('# 标题\n- 项目\n```\n<script>not executed</script>\n```');

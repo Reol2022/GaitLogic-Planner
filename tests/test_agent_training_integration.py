@@ -33,8 +33,8 @@ def _compile_big_integer_as_integer(_type, _compiler, **_kwargs):
     return "INTEGER"
 
 
-def make_database():
-    engine = create_engine("sqlite:///:memory:", future=True)
+def make_database(url="sqlite:///:memory:"):
+    engine = create_engine(url, future=True)
     mysql_only_defaults = []
     for table in Base.metadata.tables.values():
         for column in table.columns:
@@ -218,3 +218,29 @@ def test_recent_training_uses_actual_date_and_excludes_unstarted_plan_logs() -> 
         assert result.data["summary"]["planned_sessions_due"] == 2
         assert result.data["summary"]["completed_planned_sessions"] == 1
         assert result.data["summary"]["completion_rate"] == 0.5
+
+
+def test_recent_review_candidates_include_earlier_sessions_beyond_the_visible_page():
+    _engine, factory = make_database()
+    with factory() as db:
+        cycle = TrainingCycle(user_id=901, name="synthetic cycle",
+                              start_date=date(2026, 6, 1), end_date=date(2026, 6, 30))
+        db.add(cycle)
+        db.flush()
+        for day in range(1, 23):
+            db.add(WorkoutLog(
+                user_id=901, cycle_id=cycle.id, activity_date=date(2026, 6, day),
+                status_normalized=WorkoutStatusNormalized.completed_normal,
+                actual_distance_km=24 if day == 1 else 5, workout_type="easy", source_type="manual",
+            ))
+        db.commit()
+        registry = build_coach_agent_tool_registry(CoachAgentToolDependencies.from_session(db))
+        result = registry.invoke("get_recent_training",
+            {"start_date": "2026-06-01", "end_date": "2026-06-22", "limit": 20},
+            agent_context(901, AgentIntent.PERSONAL_TRAINING_ANALYSIS))
+        assert result.status == AgentToolStatus.SUCCEEDED
+        assert len(result.data["items"]) == 20
+        assert result.data["summary"]["total_sessions"] == 22
+        assert result.data["summary"]["total_distance_km"] == 129
+        assert all(row["date"] != "2026-06-01" for row in result.data["items"])
+        assert result.data["review_candidates"][0]["date"] == "2026-06-01"

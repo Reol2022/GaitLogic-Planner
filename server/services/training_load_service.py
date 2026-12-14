@@ -239,6 +239,15 @@ def get_recent_training_read(
         for log, workout in rows
         if workout is not None and log.activity_date is not None and workout.workout_date != log.activity_date
     )
+    # Choose from the complete owned window, not just the visible recent page.
+    # Unclassified long sessions are inspectable candidates, not inferred key sessions.
+    review_candidates = sorted(
+        (item for item in sessions if item.is_key_session or (
+            item.distance_km is not None and item.distance_km > 0
+        )),
+        key=lambda item: (item.is_key_session, item.distance_km or 0, item.date, item.record_ref or ""),
+        reverse=True,
+    )[:3]
     return RecentTrainingRead(
         as_of_date=resolved_end,
         start_date=resolved_start,
@@ -257,6 +266,7 @@ def get_recent_training_read(
         unresolved_activity_count=unresolved,
         duplicate_candidate_count=max(0, duplicates),
         cross_date_association_count=cross_date,
+        review_candidates=[item.model_copy(update={"brief_review": None}) for item in review_candidates],
     )
 
 

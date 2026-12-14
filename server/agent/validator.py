@@ -382,7 +382,15 @@ class AgentResponseValidator:
             item for item in context.tool_results if item.status != AgentToolStatus.SUCCEEDED
         ]
         if failed_results:
-            if not output.warnings and not output.limitations:
+            # A recent-training review can report verified volume without
+            # a Runner State verdict. Keep failure checks for required facts,
+            # non-period tasks and any answer making a risk assessment.
+            optional_period_failure = (
+                context.analysis_task == "PERIOD_ANALYSIS"
+                and output.risk_level == AgentRiskLevel.UNKNOWN
+                and all(item.tool_name in {"get_runner_state", "get_workout_detail"} for item in failed_results)
+            )
+            if not optional_period_failure and not output.warnings and not output.limitations:
                 reject(AgentErrorCode.AGENT_VALIDATION_FAILED, "TOOL_FAILURE_NOTICE_MISSING")
             if any(re.search(pattern, text, re.IGNORECASE) for pattern in _FALSE_TOOL_SUCCESS_PATTERNS):
                 reject(AgentErrorCode.AGENT_VALIDATION_FAILED, "FALSE_TOOL_SUCCESS")

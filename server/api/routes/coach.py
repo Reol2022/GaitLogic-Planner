@@ -1,3 +1,5 @@
+from datetime import date
+from uuid import UUID
 from fastapi import APIRouter, BackgroundTasks, Depends, Query, Response, status
 from sqlalchemy.orm import Session
 from starlette.responses import StreamingResponse
@@ -22,8 +24,74 @@ from server.observability.factory import get_configured_tracer
 from server.services.coach_agent_query_service import CoachAgentQueryService
 from server.services.coach_conversation_service import CoachConversationService
 from server.services.coach_sse import stream_coach_turn
+from server.services import gilo_automation
+from server.schemas.training_plan_write import ApproveWorkoutProposal
 
 router = APIRouter(prefix="/coach", tags=["coach agent"])
+
+
+@router.get("/automation")
+def automation_settings(response: Response, db: Session = Depends(get_db),
+                        current_user: UserAccount = Depends(get_current_user)):
+    response.headers["Cache-Control"] = "no-store"
+    return gilo_automation.capabilities(db, current_user.id)
+
+
+@router.put("/automation")
+def configure_automation(payload: gilo_automation.PermissionsInput, response: Response,
+                         db: Session = Depends(get_db), current_user: UserAccount = Depends(get_current_user)):
+    result = gilo_automation.configure(db, current_user.id, payload)
+    db.commit()
+    response.headers["Cache-Control"] = "no-store"
+    return result
+
+
+@router.get("/post-run")
+def post_run_cards(response: Response, db: Session = Depends(get_db),
+                   current_user: UserAccount = Depends(get_current_user)):
+    response.headers["Cache-Control"] = "no-store"
+    return gilo_automation.post_run_cards(db, current_user.id)
+
+
+@router.put("/automation/reviews")
+def configure_post_run(payload: gilo_automation.ReviewPreferenceInput, response: Response,
+                       db: Session = Depends(get_db), current_user: UserAccount = Depends(get_current_user)):
+    result = gilo_automation.configure_reviews(db, current_user.id, payload.enabled)
+    db.commit()
+    response.headers["Cache-Control"] = "no-store"
+    return result
+
+
+@router.post("/plan-actions")
+def plan_action(payload: gilo_automation.ActionInput, response: Response,
+                db: Session = Depends(get_db), current_user: UserAccount = Depends(get_current_user)):
+    result = gilo_automation.actions(db, current_user.id, payload)
+    db.commit()
+    response.headers["Cache-Control"] = "no-store"
+    return result
+
+
+@router.get("/plan-actions/calendar")
+def plan_action_targets(day: date, response: Response, db: Session = Depends(get_db),
+                        current_user: UserAccount = Depends(get_current_user)):
+    response.headers["Cache-Control"] = "no-store"
+    return gilo_automation.targets(db, current_user.id, day)
+
+
+@router.post("/plan-actions/{proposal_ref}/confirm")
+def confirm_plan_action(proposal_ref: UUID, payload: ApproveWorkoutProposal, response: Response,
+                        db: Session = Depends(get_db), current_user: UserAccount = Depends(get_current_user)):
+    result = gilo_automation.confirm(db, current_user.id, str(proposal_ref), payload.content_hash)
+    db.commit()
+    response.headers["Cache-Control"] = "no-store"
+    return result
+
+
+@router.post("/plan-actions/resolve-command")
+def resolve_gilo_command(payload: gilo_automation.CommandInput, response: Response,
+                         db: Session = Depends(get_db), current_user: UserAccount = Depends(get_current_user)):
+    response.headers["Cache-Control"] = "no-store"
+    return gilo_automation.resolve_command(db, current_user.id, payload.text)
 
 
 @router.post(

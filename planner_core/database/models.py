@@ -1963,6 +1963,22 @@ class AIPlanCoachPreference(IdMixin, TimestampMixin, Base):
     user: Mapped[UserAccount] = relationship(back_populates="ai_coach_preference")
 
 
+class GiloAutomationPreference(TimestampMixin, Base):
+    __tablename__ = "gilo_automation_preference"
+    __table_args__ = MYSQL_TABLE_ARGS
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("user_account.id", ondelete="CASCADE"), primary_key=True)
+    review_enabled_at: Mapped[datetime | None] = mapped_column(DateTime)
+    plan_mode: Mapped[str] = mapped_column(String(24), nullable=False, default="DISABLED", server_default="DISABLED")
+    cycle_id: Mapped[int | None] = mapped_column(ForeignKey("training_cycles.id", ondelete="SET NULL"))
+    through_date: Mapped[date | None] = mapped_column(Date)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime)
+    allow_create: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    allow_update: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    max_operations: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    grant_version: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+
 class RunnerMemoryPreference(TimestampMixin, Base):
     __tablename__ = "runner_memory_preference"
     __table_args__ = MYSQL_TABLE_ARGS
