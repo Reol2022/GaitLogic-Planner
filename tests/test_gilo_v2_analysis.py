@@ -44,6 +44,13 @@ def metrics(result):
 
 @pytest.mark.parametrize("query,kind,first_tool", [
     ("分析我今天训练", "TODAY_WORKOUT_ANALYSIS", "get_recent_training"),
+    ("评价我今天的4×2km阈值训练。", "TODAY_WORKOUT_ANALYSIS", "get_recent_training"),
+    ("我今天跑了多少公里啊？", "FACT_QUERY", "get_recent_training"),
+    ("今天跑多少公里啊？", "FACT_QUERY", "get_recent_training"),
+    ("总结我最近一周的训练。", "PERIOD_ANALYSIS", "get_recent_training"),
+    ("总结最近7天训练", "PERIOD_ANALYSIS", "get_recent_training"),
+    ("根据此前训练记录比较两堂质量课。", "CLARIFY_ACTIVITY", None),
+    ("比较两堂质量课 workout_log:701 workout_log:702", "ACTIVITY_ANALYSIS", None),
     ("分析昨天的长距离", "TODAY_WORKOUT_ANALYSIS", "get_recent_training"),
     ("分析2026-11-25训练", "TODAY_WORKOUT_ANALYSIS", "get_recent_training"),
     ("今天我跑了多少公里？", "FACT_QUERY", "get_recent_training"),
@@ -65,6 +72,31 @@ def test_task_routes_to_the_appropriate_first_fact(query, kind, first_tool):
     if kind in {"TODAY_WORKOUT_ANALYSIS", "FACT_QUERY", "PERIOD_ANALYSIS"}:
         assert "today_workout" not in policy.required_fact_set
         assert not policy.requires_knowledge_retrieval
+
+
+def test_two_session_comparison_continues_after_the_user_supplies_both_refs():
+    question = "根据此前训练记录比较两堂质量课。"
+    reply = "workout_log:701 和 workout_log:702"
+    assert resolve_analysis_task(reply, NOW) is None
+    task = resolve_analysis_task(reply, NOW, [SimpleNamespace(role="user", content=question)])
+    assert task.kind == "ACTIVITY_ANALYSIS"
+    assert task.refs == ("workout_log:701", "workout_log:702")
+
+
+def test_next_week_draft_reads_actual_30_days_and_the_following_calendar_week():
+    query = "根据最近一个月的训练制定下周计划。"
+    task = resolve_analysis_task(query, NOW)
+    assert task.kind == "NEXT_WEEK_DRAFT"
+    assert CoachTaskClassifier.classify(query) == AgentIntent.PLAN_ADJUSTMENT_ANALYSIS
+    policy = resolve_required_facts_policy(
+        intent=AgentIntent.PLAN_ADJUSTMENT_ANALYSIS, message=query, current_time=NOW, task=task,
+    )
+    args = dict(policy.tool_preloads)
+    assert args["get_recent_training"]["start_date"] == "2026-10-29"
+    assert args["get_recent_training"]["end_date"] == "2026-11-27"
+    assert args["get_training_plan_window"] == {"start_date": "2026-11-30", "end_date": "2026-12-06"}
+    assert {"get_runner_state", "get_current_training_cycle"} <= args.keys()
+    assert not policy.requires_knowledge_retrieval
 
 
 def test_compound_advice_and_followup_uses_only_stable_recent_user_reference():
@@ -471,8 +503,8 @@ def test_linked_activity_facts_have_scoped_quantities_and_survive_fallback():
     assert _focused_claim_errors("external_activity:703：实际 11 公里。", context) == ["UNSUPPORTED_FOCUSED_QUANTITY"]
     assert _focused_claim_errors("external_activity:704：实际 3 公里。", context) == ["UNSUPPORTED_FOCUSED_QUANTITY"]
     answer = render_available_workouts(context, chinese=True)
-    assert "活动 external_activity:703：距离 3 km；用时 1200 s" in answer
-    assert "活动 external_activity:704：距离 11 km；用时 3000 s" in answer
+    assert "活动 external_activity:703：距离 3 km；用时 20:00" in answer
+    assert "活动 external_activity:704：距离 11 km；用时 50:00" in answer
     assert "不能按顺序判定热身、主课或放松" in answer
     assert _focused_claim_errors("external_activity:704：用时 1200 秒。", context) == ["UNSUPPORTED_SCOPED_DURATION"]
 

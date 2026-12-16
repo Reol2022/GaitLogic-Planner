@@ -365,6 +365,9 @@ class CoachAgentQueryService:
             "FACT_QUERY", "PLAN_FACT", "CLARIFY_ACTIVITY", "CLARIFY_PERIOD", "CLARIFY_PLAN",
         }:
             provider_status = "NOT_CALLED"
+        elif (usage.status == "NOT_CALLED"
+              and usage.safe_error_code == AgentErrorCode.AGENT_CONTEXT_BUDGET_EXCEEDED.value):
+            provider_status = "NOT_CALLED"
         elif initial_provider_status == "SUCCEEDED":
             # Provider delivery and Agent validation are independent.  A HTTP
             # 200 structured response that fails the validator must remain a
@@ -434,12 +437,18 @@ class CoachAgentQueryService:
                       if context_has_tool_failure else []),
                 ][:20]
             )
+            answer = agent_response.answer
+            conflict = (context.today_review or {}).get("reported_plan_conflict") if context else None
+            if conflict and answer:
+                # The model's qualitative TODAY contract forbids numeric targets.
+                # Render the compared distances only from the validated table and plan.
+                answer = f"{conflict}\n\n{answer}"
             return CoachQueryResponse(
                 request_id=agent_response.request_id,
                 trace_id=agent_response.trace_id,
                 status="SUCCEEDED",
                 intent=agent_response.intent,
-                answer=agent_response.answer,
+                answer=answer,
                 summary=agent_response.summary,
                 risk_level=agent_response.risk_level,
                 today_recommendation=agent_response.today_recommendation,

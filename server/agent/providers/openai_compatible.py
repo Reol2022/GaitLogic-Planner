@@ -17,7 +17,8 @@ from server.agent.errors import AgentErrorCode
 from server.agent.gateway import AgentExecutionState, AgentLLMGateway
 from server.agent.model_contract import canonical_transcript, context_budget, estimated_payload_tokens, model_capabilities, observed_usage
 from server.model_tasks import TaskModelProfile, coach_intent_model_profile
-from server.agent.knowledge_references import build_knowledge_reference_catalog
+from server.agent.knowledge_references import KNOWLEDGE_TOOL_NAME, build_knowledge_reference_catalog
+from server.agent.training_context_builder import CONTEXT_FIELD_BY_TOOL
 from server.agent.providers.errors import AgentProviderError
 from server.agent.reliability import provider_failure_category
 from server.agent.providers.schemas import (
@@ -39,6 +40,7 @@ from server.agent.today_recommendation import (
     build_evidence_catalog,
     build_authoritative_today_facts,
     materialize_evidence_references,
+    effective_today_decision,
 )
 from server.provider_reliability import (
     ProviderCallReliability,
@@ -101,6 +103,10 @@ def provider_context_payload(context: AgentContext) -> dict[str, Any]:
         mode="json",
         exclude={"user_id", "request_id", "tool_results", "stored_history"},
     )
+    if context.today_review:
+        payload["today_review"]["effective_decision"] = effective_today_decision(context)
+    else:
+        payload.pop("today_review", None)
     # Do not add placeholders to legacy messages.
     for message in payload.get("conversation_context", []):
         if message.get("occurred_at") is None:
@@ -118,18 +124,24 @@ def provider_context_payload(context: AgentContext) -> dict[str, Any]:
         )
     else:
         payload.pop("runner_memory", None)
+
+    def tool_payload(item):
+        # Keep receipts, errors and any distinct result (including multiple
+        # activity reads). Only exact copies of canonical fields are redundant.
+        field = CONTEXT_FIELD_BY_TOOL.get(item.tool_name)
+        if item.status.value == "SUCCEEDED" and item.data is not None:
+            if field and item.data == getattr(context, field):
+                return None
+            if item.tool_name == KNOWLEDGE_TOOL_NAME:
+                # The ranked reference catalog below carries every excerpt.
+                return {k: v for k, v in item.data.items() if k != "results"}
+        return item.data
+
     payload["tool_results"] = [
         {
             "tool_name": item.tool_name,
             "status": item.status.value,
-            # Focused tasks already carry the recent-training contract at top
-            # level. Keep receipt/errors but do not send a second copy.
-            "data": None if (
-                context.analysis_task and context.recent_training is not None
-                and item.tool_name == "get_recent_training"
-                and item.status.value == "SUCCEEDED"
-                and item.data == context.recent_training
-            ) else item.data,
+            "data": tool_payload(item),
             "safe_error_code": item.safe_error_code.value if item.safe_error_code else None,
             "warnings": [warning.model_dump(mode="json") for warning in item.warnings],
         }
@@ -157,6 +169,43 @@ def provider_context_payload(context: AgentContext) -> dict[str, Any]:
         for reference_id, item in knowledge_catalog.items.items()
     ]
     return _redact_tree(payload)
+
+
+def _fit_history(messages: list[dict], *, tools, response_format, limit: int) -> tuple[list[dict], int]:
+    """Fit complete recent turns. Never slice the request, facts or native tool exchanges."""
+    if len(messages) < 2 or messages[1].get("role") != "user":
+        return messages, 0
+    try:
+        body = json.loads(messages[1]["content"])
+        context = body["context"]
+        history = context["conversation_context"]
+    except (KeyError, TypeError, ValueError):
+        return messages, 0
+    if not isinstance(history, list) or not history:
+        return messages, 0
+    starts = [i for i, turn in enumerate(history) if isinstance(turn, dict) and turn.get("role") == "user"]
+    if not starts:
+        return messages, 0
+    # Keep at least the latest user correction. If a very long assistant answer
+    # is itself too large, the user's message still anchors the follow-up.
+    def candidate(turns):
+        context["conversation_context"] = turns
+        context["history_partial"] = True
+        row = dict(messages[1], content=json.dumps(body, ensure_ascii=False, separators=(",", ":")))
+        return [messages[0], row, *messages[2:]]
+
+    best = candidate([history[starts[-1]]])
+    kept = 1
+    low, high = 0, len(starts) - 1
+    while low <= high:
+        mid = (low + high) // 2
+        turns = history[starts[mid]:]
+        attempt = candidate(turns)
+        if estimated_payload_tokens({"messages": attempt, "tools": tools, "response_format": response_format}) <= limit:
+            best, kept, high = attempt, len(turns), mid - 1
+        else:
+            low = mid + 1
+    return best, len(history) - kept
 
 
 def provider_tool_schema(definition: AgentToolDefinition) -> dict[str, Any]:
@@ -304,7 +353,19 @@ class OpenAICompatibleAgentGateway(AgentLLMGateway):
         if capabilities.supports_json_mode is False:
             response_format = None
         wire_tokens = estimated_payload_tokens({"messages": messages, "tools": tools, "response_format": response_format})
-        self.last_budget = {"model_context_window": capabilities.context_window,
+        omitted = 0
+        if wire_tokens > budget.input_limit:
+            messages, omitted = _fit_history(messages, tools=tools, response_format=response_format, limit=budget.input_limit)
+            wire_tokens = estimated_payload_tokens({"messages": messages, "tools": tools, "response_format": response_format})
+        # On small windows preserve core facts before sacrificing unused
+        # generation headroom. Never exceed the operator ceiling or consume
+        # the tool/safety reserves, and keep enough room for structured JSON.
+        if budget.input_limit < wire_tokens <= self.settings.coach_context_hard_tokens:
+            remaining = capabilities.context_window - budget.tool_reserve - budget.safety_margin - wire_tokens
+            if (4096 if profile.thinking_enabled else 2048) <= remaining < budget.output_reserve:
+                budget = context_budget(self.settings, capabilities, remaining, tools=bool(tools))
+        self.last_budget = {"model_context_window": capabilities.context_window, "omitted_history_messages": omitted,
+                            "model_output_budget": budget.output_reserve,
                             "model_input_budget": budget.input_limit, "estimated_wire_tokens": wire_tokens,
                             "estimated_system_tokens": estimated_payload_tokens([row.get("content") for row in messages if row.get("role") == "system"]),
                             "estimated_tool_schema_tokens": estimated_payload_tokens(tools),
@@ -521,10 +582,10 @@ class OpenAICompatibleAgentGateway(AgentLLMGateway):
         ]
 
     @staticmethod
-    def _assistant_turn(message: Any, execution_state: AgentExecutionState) -> dict[str, Any]:
+    def _assistant_turn(message: Any, *, thinking: bool) -> dict[str, Any]:
         turn: dict[str, Any] = {"role": "assistant", "content": getattr(message, "content", None)}
         reasoning = getattr(message, "reasoning_content", None)
-        if isinstance(reasoning, str):
+        if thinking and isinstance(reasoning, str):
             turn["reasoning_content"] = reasoning
         native_calls = getattr(message, "tool_calls", None) or []
         if native_calls:
@@ -635,6 +696,10 @@ class OpenAICompatibleAgentGateway(AgentLLMGateway):
                     },
                 ]
             )
+        elif state.messages[0]["role"] == "system":
+            # Safe-narrative retries reuse verified tool exchanges, but must
+            # actually receive the stricter instructions from the orchestrator.
+            state.messages[0]["content"] = system_instructions
         self._sync_tool_results(state, context)
         messages = state.messages
         safe_tools = [provider_tool_schema(tool) for tool in sorted(tools, key=lambda tool: tool.name) if tool.read_only]
@@ -679,13 +744,13 @@ class OpenAICompatibleAgentGateway(AgentLLMGateway):
                     "finish_reason": finish_reason,
                     "reasoning_length": len(reasoning_text),
                     "content_length": len(content_text),
-                    "max_output_tokens": profile.tokens_for_attempt(attempt),
+                    "max_output_tokens": self.last_budget["model_output_budget"],
                     "retry_count": attempt,
                     "format_repair_count": int(format_repair_attempted),
                     "provider_response_received": True,
                 }
                 if output.tool_calls:
-                    assistant_turn = self._assistant_turn(response.choices[0].message, state)
+                    assistant_turn = self._assistant_turn(response.choices[0].message, thinking=profile.thinking_enabled)
                     native_calls = assistant_turn.get("tool_calls", [])
                     for invocation, native in zip(output.tool_calls, native_calls, strict=True):
                         state.provider_call_ids[invocation.tool_call_id] = native["id"]
@@ -723,6 +788,7 @@ class OpenAICompatibleAgentGateway(AgentLLMGateway):
             except TurnCancelled:
                 raise
             except AgentProviderError as exc:
+                preflight_blocked = exc.code == AgentErrorCode.AGENT_CONTEXT_BUDGET_EXCEEDED
                 self.last_response_metadata = {
                     "task_type": profile.task_type.value,
                     "model_profile": profile.profile_name,
@@ -735,7 +801,7 @@ class OpenAICompatibleAgentGateway(AgentLLMGateway):
                     "failure_category": exc.category.value,
                     "retry_count": attempt,
                     "format_repair_count": int(format_repair_attempted),
-                    "provider_response_received": True,
+                    "provider_response_received": not preflight_blocked,
                 }
                 failure = provider_failure(exc.category)
                 if (
@@ -776,11 +842,12 @@ class OpenAICompatibleAgentGateway(AgentLLMGateway):
                     policy.wait(attempt=attempt, sleeper=self._sleeper)
                     continue
                 duration = (perf_counter() - started) * 1000
-                self.last_usage = AgentProviderUsage(
-                    duration_ms=duration,
-                    status="FAILED",
-                    safe_error_code=exc.code.value,
-                )
+                if not (preflight_blocked and tool_round > 1):
+                    self.last_usage = AgentProviderUsage(
+                        duration_ms=duration,
+                        status="NOT_CALLED" if preflight_blocked and attempt == 0 else "FAILED",
+                        safe_error_code=exc.code.value,
+                    )
                 self.last_reliability = ProviderCallReliability(
                     attempts=attempt + 1,
                     max_attempts=policy.max_attempts,

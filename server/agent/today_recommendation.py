@@ -4,6 +4,8 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
+from server.agent.coach_analysis_task import is_history_control_message, is_non_owner_training_subject, rechecks_run
+from server.agent.training_date_range import parse_race_context
 from server.agent.enums import AgentRiskLevel
 from server.agent.errors import AgentErrorCode
 from server.agent.schemas import (
@@ -52,6 +54,106 @@ def canonical_today_decision(evaluation: dict[str, Any] | None) -> str:
         }
         return "REST_OR_RECOVERY" if "rest_recommended" in actions else "CONSIDER_ADJUSTMENT"
     return "UNKNOWN"
+
+
+def today_review(context: AgentContext, message: str) -> dict | None:
+    """User reports can require reconsideration, never authorize training or overwrite logs."""
+    now = context.current_time
+    cancelled = re.compile(r"取消|不比了|不参赛|不跑了|改期|延期")
+    race = None if cancelled.search(message) else parse_race_context(message, now)
+    race_mentioned = not cancelled.search(message) and bool(re.search(r"赛前|要比赛|参加比赛|有比赛|要跑(?:全马|半马)|race day", message, re.I))
+    if not race and not race_mentioned and not cancelled.search(message):
+        for turn in reversed(context.conversation_context[-6:]):
+            if turn.role != "user" or is_non_owner_training_subject(turn.content) or is_history_control_message(turn.content):
+                continue
+            if cancelled.search(turn.content):
+                break
+            stamp = turn.occurred_at
+            if not stamp or not stamp.tzinfo:
+                continue
+            race = parse_race_context(turn.content, stamp.astimezone(now.tzinfo))
+            if race:
+                break
+    review = {}
+    if race and 0 <= (race.race_date - now.date()).days <= 14:
+        review["user_reported_race_date"] = race.race_date.isoformat()
+    elif race_mentioned and not race:
+        review["race_date_unconfirmed"] = True
+    if rechecks_run(message):
+        review["recheck_requested"] = True
+    if re.search(r"(?:昨天|昨日|前一天|刚刚|刚跑)(?![^，。！？]{0,8}(?:没|未|取消))[^，。！？]{0,24}(?:强度|间歇|阈值|长距离|比赛)", message):
+        review["reported_recent_effort"] = True
+    if re.search(r"(?:明天|后天|(?:本|这)?周[一二三四五六日天])(?:还|也|会|有|要|准备|打算|安排|计划)[^，。！？]{0,24}(?:递增|长距离|间歇|阈值)", message):
+        review["reported_upcoming_session"] = True
+    return review or None
+
+
+_KM_TARGET = re.compile(r"(\d{1,3}(?:\.\d+)?)(?:\s*[-–—~至]\s*(\d{1,3}(?:\.\d+)?))?\s*(?:km|公里)", re.I)
+
+
+def reported_plan_conflict(context: AgentContext) -> str | None:
+    """Compare a single dated formal workout with a clearly labelled weekly table."""
+    today = context.current_time.date()
+    plan = context.today_workout or {}
+    if (not context.stored_history or plan.get("workout_status") != "PLANNED"
+            or plan.get("date") != today.isoformat() or len(plan.get("sessions") or []) != 1):
+        return None
+    target = _KM_TARGET.fullmatch(plan.get("distance_or_duration_target") or "")
+    if not target or target[2]:
+        return None
+    day_label = "周" + "一二三四五六日"[today.weekday()]
+    for turn in reversed(context.conversation_context):
+        if turn.role != "user" or not turn.occurred_at or not turn.occurred_at.tzinfo:
+            continue
+        day = turn.occurred_at.astimezone(context.current_time.tzinfo).date()
+        if day > today or day.isocalendar()[:2] != today.isocalendar()[:2]:
+            continue
+        if is_non_owner_training_subject(turn.content) or is_history_control_message(turn.content):
+            continue
+        if not re.search(r"(?:本周|这周)[^\n]{0,12}(?:计划|课表)", turn.content):
+            continue
+        rows = [row.strip().strip("|").strip() for row in turn.content.splitlines()]
+        header = next((row for row in rows if "日期" in row and "跑量" in row), None)
+        if not header:
+            continue
+        columns = re.split(r"[\t|]+", header)
+        fields = [i for i, name in enumerate(columns) if name.strip() == "跑量"]
+        matches = [re.split(r"[\t|]+", row) for row in rows if row.startswith(day_label)]
+        if len(fields) != 1 or len(matches) != 1 or len(matches[0]) != len(columns) or matches[0][0].strip() != day_label:
+            return None
+        report = _KM_TARGET.fullmatch(matches[0][fields[0]].strip())
+        if not report:
+            return None
+        low, high = float(report[1]), float(report[2] or report[1])
+        if low > high or low <= float(target[1]) <= high:
+            return None
+        distance = f"{low:g}–{high:g}" if low != high else f"{low:g}"
+        return f"你之前贴的周计划里，{day_label}是 {distance} 公里，正式课表是 {float(target[1]):g} 公里。两份安排不一致。"
+    return None
+
+
+def effective_today_decision(context: AgentContext) -> str:
+    decision = canonical_today_decision(context.today_evaluation)
+    if (context.today_review and decision in {"PROCEED", "PROCEED_WITH_CAUTION"}
+            and (context.today_workout or {}).get("workout_status") == "PLANNED"):
+        return "CONSIDER_ADJUSTMENT"
+    return decision
+
+
+def review_headline(context: AgentContext, chinese: bool) -> str:
+    review = context.today_review or {}
+    if not chinese:
+        return "Reassess today's target against your reported schedule and recovery before committing to the full distance."
+    reasons = []
+    if review.get("reported_recent_effort"):
+        reasons.append("你提到前一次训练负荷较大")
+    if review.get("reported_upcoming_session"):
+        reasons.append("你还提到接下来有关键课")
+    if review.get("user_reported_race_date") or review.get("race_date_unconfirmed"):
+        race_date = review.get("user_reported_race_date")
+        reasons.append(f"你提到的比赛按日历推算在 {race_date}，还需核对赛期" if race_date else "比赛日期还需核对")
+    lead = "，".join(reasons) + "。" if reasons else ""
+    return lead + "不建议把今天的课表距离当成必须完成的目标。先核对近期负荷和恢复情况，再决定是否缩短或休息。"
 
 
 def contextual_evidence(context: AgentContext) -> list[str]:
@@ -155,7 +257,7 @@ def build_authoritative_today_facts(
     """Build every deterministic TODAY field from validated server context."""
 
     evaluation = context.today_evaluation or {}
-    decision = canonical_today_decision(evaluation)
+    decision = effective_today_decision(context)
     planned_value = (context.today_workout or {}).get("workout_status")
     planned_status = (
         planned_value
@@ -255,7 +357,9 @@ def build_authoritative_today_facts(
         recommendation=AgentTodayRecommendation(
             decision=decision,
             planned_workout_status=planned_status,
-            headline=headline_map[decision],
+            headline=(review_headline(context, chinese) if context.today_review and planned_status == "PLANNED"
+                      and decision == "CONSIDER_ADJUSTMENT"
+                      else headline_map[decision]),
             key_evidence=evidence,
             data_quality=quality,
         ),
@@ -287,7 +391,14 @@ class TodayRecommendationValidator:
         if recommendation is None:
             return [AgentErrorCode.AGENT_MODEL_OUTPUT_INVALID]
         errors: list[AgentErrorCode] = []
-        expected_decision = canonical_today_decision(context.today_evaluation)
+        expected_decision = effective_today_decision(context)
+        if context.today_review and expected_decision not in {"PROCEED", "PROCEED_WITH_CAUTION"}:
+            for clause in re.split(r"[。！？；，,\n]", (output.answer or "") + "\n" + (output.summary or "")):
+                if re.search(r"不建议|不能|不要|无需|不必|不宜|不应|不确定|不需要|不适合|avoid|do not", clause, re.I):
+                    continue
+                if re.search(r"按(?:照)?原?计划(?:照常)?(?:执行|跑)|照跑|照常跑|(?:应该|可以|建议|必须).{0,5}跑满|proceed (?:as planned|with)", clause, re.I):
+                    errors.append(AgentErrorCode.AGENT_VALIDATION_FAILED)
+                    break
         planned_status = str((context.today_workout or {}).get("workout_status") or "UNKNOWN")
         if recommendation.decision != expected_decision:
             errors.append(AgentErrorCode.AGENT_VALIDATION_FAILED)

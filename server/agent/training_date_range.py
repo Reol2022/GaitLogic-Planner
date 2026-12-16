@@ -49,7 +49,9 @@ def parse_training_date_range(message: str, current_time: datetime) -> TrainingD
     if any(marker in text for marker in ("上周", "last week")):
         monday = today - timedelta(days=today.weekday())
         return TrainingDateRange(monday - timedelta(days=7), monday - timedelta(days=1), "PREVIOUS_CALENDAR_WEEK", "上一个完整自然周")
-    if any(marker in text for marker in ("最近7天", "近7天", "过去7天", "last 7 days")):
+    if re.search(r"(?:最近|近|过去)\s*(?:一个月|1个月|30\s*天)|last 30 days", text):
+        return TrainingDateRange(today - timedelta(days=29), today, "ROLLING_30_DAYS", "最近 30 天")
+    if re.search(r"(?:最近|近|过去)\s*7\s*天|last 7 days", text):
         return TrainingDateRange(today - timedelta(days=6), today, "ROLLING_7_DAYS", "最近 7 天")
     if any(marker in text for marker in ("最近28天", "近28天", "最近四周", "近四周", "last 28 days")):
         return TrainingDateRange(today - timedelta(days=27), today, "ROLLING_28_DAYS", "最近 28 天")
@@ -73,6 +75,16 @@ def parse_race_context(message: str, current_time: datetime) -> RaceContext | No
     if not any(marker in text for marker in ("比赛", "半马", "马拉松", "race")):
         return None
     today = current_time.date()
+    weekday = re.search(
+        r"(本|这|下)(?:周|星期)([一二三四五六日天])(?=[^，。！？,]{0,12}(?:比赛|半马|全马|马拉松))", text
+    )
+    if weekday:
+        index = "一二三四五六日".index(weekday[2].replace("天", "日"))
+        offset = 7 if weekday[1] == "下" else 0
+        target = today + timedelta(days=offset + index - today.weekday())
+        if target >= today:
+            return RaceContext(target, "USER_RELATIVE_DATE")
+        return None
     relative = re.search(r"(?:还有|剩余)?\s*(\d{1,2}|一|两|二|三|四|五|六|七|八)\s*周(?:后)?", text)
     if relative:
         raw = relative.group(1)

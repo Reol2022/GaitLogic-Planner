@@ -160,6 +160,23 @@ def resolve_required_facts_policy(
                                        preloads, "never", ("workout_detail", "runner_state", "training_knowledge"))
         if intent == AgentIntent.PERSONAL_TRAINING_ANALYSIS and task.kind == "PERIOD_ANALYSIS":
             return RequiredFactsPolicy(intent, ("recent_training",), (recent, ("get_runner_state", {})), "never", ("runner_state",))
+        if intent == AgentIntent.PLAN_ADJUSTMENT_ANALYSIS and task.kind == "NEXT_WEEK_DRAFT":
+            today = current_time.date()
+            next_monday = today + timedelta(days=7 - today.weekday())
+            next_sunday = next_monday + timedelta(days=6)
+            return RequiredFactsPolicy(
+                intent, ("recent_training", "runner_state", "current_cycle", "plan_window"),
+                (
+                    recent,
+                    ("get_runner_state", {}),
+                    ("get_current_training_cycle", {}),
+                    ("get_training_plan_window", {
+                        "start_date": next_monday.isoformat(),
+                        "end_date": next_sunday.isoformat(),
+                    }),
+                ),
+                "never",
+            )
         if intent == AgentIntent.PLAN_ADJUSTMENT_ANALYSIS and task.kind in {"PLAN_REVIEW", "PLAN_COMPLIANCE", "TRAINING_ADVICE"}:
             if task.kind == "TRAINING_ADVICE":
                 target = current_time.date() + timedelta(days=1)

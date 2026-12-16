@@ -301,7 +301,7 @@ def main():
     settings = Settings(
         _env_file=None, COACH_AGENT_ENABLED=True, COACH_AGENT_API_KEY=key or "synthetic-offline",
         COACH_AGENT_BASE_URL="https://api.deepseek.com/v1", COACH_AGENT_MODEL=model,
-        COACH_AGENT_THINKING_MODE="disabled", COACH_AGENT_RESPONSE_FORMAT_MODE="json_object",
+        COACH_AGENT_THINKING_MODE="disabled", GILO_THINKING_MODE="disabled", COACH_AGENT_RESPONSE_FORMAT_MODE="json_object",
         COACH_AGENT_MAX_RETRIES=0, COACH_AGENT_MAX_OUTPUT_TOKENS=tokens,
         COACH_CHAT_FAST_MODEL=model, COACH_CHAT_FAST_MAX_OUTPUT_TOKENS=tokens,
         COACH_FACT_QUERY_MODEL=model, COACH_FACT_QUERY_MAX_OUTPUT_TOKENS=tokens,

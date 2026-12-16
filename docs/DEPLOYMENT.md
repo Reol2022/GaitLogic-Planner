@@ -670,25 +670,25 @@ COACH_AGENT_MAX_RETRIES=1
 COACH_AGENT_MAX_OUTPUT_TOKENS=2000
 ```
 
-`COACH_AGENT_THINKING_MODE` 只允许：
+### Gilo 对话思考模式（待发布）
 
-- `unset`：默认值，不附加 Provider 专用请求字段，保持通用 OpenAI-compatible 行为；
-- `disabled`：请求增加受控的 `thinking: {"type": "disabled"}`，用于 DeepSeek V4 非思考模式兼容；
-- `enabled`：配置值保留，但 v0.11.0 会在网络调用前安全拒绝。当前工具链不会读取或回传 `reasoning_content`，因此不支持 DeepSeek 思考模式的多轮工具调用。
-
-`COACH_AGENT_RESPONSE_FORMAT_MODE` 只允许：
-
-- `json_schema`：默认值，向支持 JSON Schema Response Format 的端点发送现有严格 `AgentModelOutput` Schema；
-- `json_object`：用于不支持最终 JSON Schema Response Format、但支持 JSON Output 的兼容端点。Provider 只保证返回 JSON，服务端仍会执行严格 Pydantic Schema 校验和 Deterministic Validator。
-
-DeepSeek-compatible 的非思考模式部署可显式配置：
+DeepSeek Flash 可单独开启 Gilo 训练分析、今日建议和计划讨论的思考模式。以下配置保留其他工作流的非思考设置。
 
 ```env
+COACH_AGENT_BASE_URL=https://api.deepseek.com/v1
+COACH_AGENT_MODEL=deepseek-v4-flash
 COACH_AGENT_THINKING_MODE=disabled
+GILO_THINKING_MODE=enabled
 COACH_AGENT_RESPONSE_FORMAT_MODE=json_object
+COACH_ANALYSIS_REASONING_EFFORT=high
+COACH_ANALYSIS_MAX_OUTPUT_TOKENS=8192
 ```
 
-系统不会根据 Base URL 或模型名自动探测模式，也不会在 HTTP 400 后自动切换响应格式。配置错误会进入安全降级；当前版本不支持完整的 DeepSeek thinking 工具链。
+- `GILO_THINKING_MODE` 可选 `enabled`、`disabled` 或 `inherit`。旧环境缺少该项时沿用共享设置。回退时设为 `disabled` 并重启后端。闲聊、通用问答和简单事实查询保持轻量模式。
+- `COACH_AGENT_THINKING_MODE` 控制共享任务。现有分析、周复盘和课表设计配置在 `enabled` 或 `unset` 时启用思考，在 `disabled` 时关闭。Gilo 对话开关不改变独立周复盘和 AI 课表生成。计划讨论仍按 `PLAN_DESIGN_MODEL` 或 `AI_MODEL` / `DEEPSEEK_MODEL` 选模型。
+- Gilo 仅在一次请求内保留模型工具调用轮次，按原顺序回传 `reasoning_content`、工具调用和对应结果。下一条用户消息通过用户消息内的历史摘要或对话文本提供上下文，不重放旧的原生 assistant 消息。推理内容不进入对话存储、进度事件或日志。
+- `COACH_PROVIDER_DIALECT=openai_generic` 不发送 DeepSeek 专用参数。官方 Flash 使用 `json_object`，其他支持结构化输出的端点可配置 `json_schema`。服务端继续校验 JSON、事实引用与安全边界。
+- 思考和最终 JSON 共用输出额度。请求过大时优先缩减旧对话，并为最终回答保留输出空间。仍超过硬上限会在本地停止。启用后关注首字延迟、推理 token 用量、截断和降级率。接口约定见 [DeepSeek 思考模式](https://api-docs.deepseek.com/zh-cn/guides/thinking_mode/)。
 
 不提供任意 `extra_body` JSON 配置。生产环境禁止 localhost、私网和包含用户名或密码的 Provider URL；只有 development 环境可通过显式开关允许本地 Provider。API Key 不得进入前端、日志、截图或版本库。
 

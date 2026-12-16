@@ -20,12 +20,13 @@ from server.agent.enums import (
     AgentTraceStatus,
 )
 from server.agent.knowledge_references import KNOWLEDGE_TOOL_NAME
+from server.agent.today_recommendation import reported_plan_conflict, today_review
 from server.agent.required_facts_policy import resolve_required_facts_policy
 from server.agent.registry import AgentToolRegistry
 from server.agent.schemas import AgentContext, AgentContextSeed, AgentNotice, AgentRequest
 from server.agent.trace import AgentTrace
 
-_FIELD_BY_TOOL = {
+CONTEXT_FIELD_BY_TOOL = {
     "get_workout_detail": "workout_detail",
     "get_runner_state": "runner_state",
     "get_runner_state_history": "runner_state_history",
@@ -57,7 +58,7 @@ def merge_agent_tool_results(context: AgentContext, new_results: list) -> AgentC
         if result.tool_name == "get_training_rules":
             values["applicable_rules"] = list(result.data.get("rules", []))
         else:
-            field = _FIELD_BY_TOOL.get(result.tool_name)
+            field = CONTEXT_FIELD_BY_TOOL.get(result.tool_name)
             if field:
                 values[field] = result.data
     values["tool_results"] = [*context.tool_results, *new_results]
@@ -117,6 +118,18 @@ class AgentTrainingContextBuilder(AgentContextBuilder):
         available_tools = {
             definition.name for definition in self.registry.list_tools(request.intent)
         }
+        if request.intent.value == "TODAY_RECOMMENDATION":
+            review = today_review(context, request.message)
+            if review:
+                context = context.model_copy(update={"today_review": review})
+                # Use the remaining read budget on concrete plans before general knowledge.
+                if review.get("reported_upcoming_session") and "get_training_plan_window" in available_tools:
+                    today = context.current_time.date()
+                    preloads.append(("get_training_plan_window", {
+                        "start_date": today.isoformat(), "end_date": (today + timedelta(days=6)).isoformat(),
+                    }))
+                if ("user_reported_race_date" in review or "race_date_unconfirmed" in review) and "get_current_training_cycle" in available_tools:
+                    preloads.append(("get_current_training_cycle", {}))
         if request.historical_recall and "get_current_training_cycle" in available_tools:
             if not any(name == "get_current_training_cycle" for name, _ in preloads):
                 preloads.insert(0, ("get_current_training_cycle", {}))
@@ -131,6 +144,12 @@ class AgentTrainingContextBuilder(AgentContextBuilder):
         for name, arguments in preloads[:preload_limit]:
             result = self._invoke(name, arguments, context, trace)
             context = merge_agent_tool_results(context, [result])
+        if request.intent.value == "TODAY_RECOMMENDATION":
+            conflict = reported_plan_conflict(context)
+            if conflict:
+                context = context.model_copy(update={
+                    "today_review": {**(context.today_review or {}), "reported_plan_conflict": conflict},
+                })
         if focused and task.kind == "PERIOD_ANALYSIS":
             if (task.comparison_window and len(context.tool_results) < self.limits.max_tool_calls
                     and self.limits.max_same_tool_calls >= 2):

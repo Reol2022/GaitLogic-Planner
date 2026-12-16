@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from server.model_tasks import coach_intent_model_profile
+
 from datetime import datetime, timezone
 from enum import IntEnum
 from pathlib import Path
@@ -90,7 +92,7 @@ class CoachRagReadinessService:
             coach_enabled=self.settings.coach_agent_enabled,
             knowledge_enabled=self.settings.coach_agent_knowledge_retrieval_enabled,
             chat_provider=self.settings.coach_agent_provider,
-            thinking_mode=self.settings.coach_agent_thinking_mode,
+            thinking_mode=("enabled" if coach_intent_model_profile(self.settings, "TODAY_RECOMMENDATION").thinking_enabled else "disabled"),
             response_format_mode=self.settings.coach_agent_response_format_mode,
             embedding_provider=self.settings.knowledge_embedding_provider,
             embedding_dimensions=self.settings.knowledge_embedding_dimensions,
@@ -198,15 +200,6 @@ class CoachRagReadinessService:
         )
         if not embedding_enabled and not is_bm25_only:
             return self._report(ReadinessExitCode.CONFIG_INCOMPLETE)
-        if self.settings.coach_agent_thinking_mode == "enabled":
-            self._check(
-                "thinking_mode",
-                False,
-                "THINKING_MODE_UNSUPPORTED",
-            )
-            return self._report(
-                ReadinessExitCode.PROVIDER_CONFIGURATION_INVALID
-            )
         self._check("thinking_mode", True, "THINKING_MODE_SAFE")
         if self.settings.knowledge_retrieval_strategy == "rerank":
             reranker_ready = bool(

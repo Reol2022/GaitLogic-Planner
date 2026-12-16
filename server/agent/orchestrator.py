@@ -79,7 +79,7 @@ _ERROR_MESSAGES = {
     AgentErrorCode.AGENT_PROVIDER_RATE_LIMITED: "模型解释请求过于频繁，请稍后再试。",
     AgentErrorCode.AGENT_CONTEXT_BUDGET_EXCEEDED: "本轮上下文超过模型预算，已停止模型请求。",
     AgentErrorCode.AGENT_MEMORY_CONTEXT_CHANGED: "生成期间长期记忆已变更，本次仅保留可独立核验的训练事实。",
-    AgentErrorCode.AGENT_VALIDATION_FAILED: "模型回答未通过安全校验。",
+    AgentErrorCode.AGENT_VALIDATION_FAILED: "模型解读未通过事实或安全校验，本次仅展示可核对的信息。",
     AgentErrorCode.AGENT_CALL_LIMIT_EXCEEDED: "本次教练请求已达到调用次数上限。",
     AgentErrorCode.AGENT_INTERNAL_ERROR: "教练服务未能安全完成本次请求。",
 }
@@ -460,6 +460,7 @@ class GaitLogicCoachAgent:
         context: AgentContext,
         trace: AgentTrace,
         final_retry: bool = False,
+        allow_tools: bool = True,
         execution_state: AgentExecutionState | None = None,
     ) -> AgentModelOutput:
         handle = active_trace_handle()
@@ -469,6 +470,7 @@ class GaitLogicCoachAgent:
                 context=context,
                 trace=trace,
                 final_retry=final_retry,
+                allow_tools=allow_tools,
                 execution_state=execution_state,
             )
         with self.tracer.span(
@@ -483,6 +485,7 @@ class GaitLogicCoachAgent:
                     context=context,
                     trace=trace,
                     final_retry=final_retry,
+                    allow_tools=allow_tools,
                     execution_state=execution_state,
                 )
             except Exception:
@@ -535,6 +538,7 @@ class GaitLogicCoachAgent:
         context: AgentContext,
         trace: AgentTrace,
         final_retry: bool = False,
+        allow_tools: bool = True,
         execution_state: AgentExecutionState | None = None,
     ) -> AgentModelOutput:
         check_turn_cancelled()
@@ -555,24 +559,25 @@ class GaitLogicCoachAgent:
             "get_runner_state_history",
             "get_training_data_quality",
         }.issubset(completed_tool_names)
-        if context.analysis_task is not None or request.intent == AgentIntent.TODAY_RECOMMENDATION or (
-            request.intent == AgentIntent.EXPLAIN_RUNNER_STATE
-            and explain_context_complete
-        ):
-            # TODAY and a fully preloaded Runner State explanation are
-            # narrative generations over deterministic facts. Additional
-            # model-initiated tools cannot change those server-owned facts and
-            # make provider tool-call loops more likely.
-            tools = []
-        else:
+        narrative_only = (
+            final_retry
+            or context.analysis_task is not None
+            or request.intent == AgentIntent.TODAY_RECOMMENDATION
+            or (request.intent == AgentIntent.EXPLAIN_RUNNER_STATE and explain_context_complete)
+        )
+        tools = []
+        if allow_tools and not narrative_only:
+            attempts_by_name = Counter(result.tool_name for result in context.tool_results)
             tools = [
                 definition
                 for definition in self.registry.list_capabilities(request.intent)
                 if definition.name not in completed_tool_names
+                and attempts_by_name[definition.name] < self.limits.max_same_tool_calls
             ]
         try:
             output = self.gateway.generate(
                 system_instructions=build_coach_agent_system_prompt(
+                    intent=request.intent,
                     final_retry=final_retry,
                     retry_intent=request.intent if final_retry else None,
                 ),
@@ -875,7 +880,7 @@ class GaitLogicCoachAgent:
         if (context.analysis_task in {"FACT_QUERY", "PLAN_FACT", "CLARIFY_ACTIVITY", "CLARIFY_PERIOD", "CLARIFY_PLAN"}
                 or (context.analysis_profile or {}).get("comparison_requested")):
             if context.analysis_task == "CLARIFY_ACTIVITY":
-                answer = "你说的是哪一次活动或哪一组？告诉我日期或活动记录，我再对照实际分段。"
+                answer = "请提供要分析的训练日期、活动记录或组次。要比较两堂课，请提供两条活动记录编号。"
             elif context.analysis_task == "CLARIFY_PERIOD":
                 answer = "你想看这个区间的总跑量、关键课，还是比较两个等长区间？"
             elif context.analysis_task == "CLARIFY_PLAN":
@@ -917,11 +922,17 @@ class GaitLogicCoachAgent:
         failed_results: list[AgentToolResult] = []
 
         for model_round in range(self.limits.max_model_calls):
+            allow_tools = (
+                total_tool_calls < self.limits.max_tool_calls
+                and tool_rounds < self.limits.max_tool_rounds
+                and model_round + 1 < self.limits.max_model_calls
+            )
             try:
                 output = self._call_model(
                     request=request,
                     context=context,
                     trace=trace,
+                    allow_tools=allow_tools,
                     execution_state=execution_state,
                 )
             except TurnCancelled:

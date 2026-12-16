@@ -27,7 +27,7 @@ _INTENTS = (
 
 _LIMITATION_MESSAGES_ZH = {
     'load_risk_is_not_recovery_clearance': '训练规则风险不等于恢复充分，也不代表适合继续强度训练。',
-    'actual_intensity_evidence_incomplete': '实际训练强度分类证据不完整，不能据此认定近期没有强度训练。',
+    'actual_intensity_evidence_incomplete': '部分已完成训练缺少实际类型。关键课与高强度次数仅统计已识别的记录。',
     "intensity_distance_uses_main_workout_type": "强度距离按训练主类型统计。",
     "composite_workout_intensity_segments_not_split": "复合训练暂时无法可靠拆分强度分段。",
     "high_intensity_composite_segments_use_main_workout_type": "复合训练的高强度判断使用主训练类型。",

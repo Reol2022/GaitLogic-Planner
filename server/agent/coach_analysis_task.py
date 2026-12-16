@@ -6,9 +6,9 @@ import re
 from server.agent.training_date_range import TrainingDateRange, parse_training_date_range
 
 _REF = re.compile(r"(?<![\w:])(?:workout_log|external_activity):[1-9][0-9]{0,17}(?![\w:])")
-_ANALYSIS = re.compile(r"分析|复盘|怎么样|表现|掉速|分段|analyse|analyze|review", re.I)
+_ANALYSIS = re.compile(r"分析|复盘|评价|评估|总结|怎么样|表现|掉速|分段|analyse|analyze|review|evaluate|summari[sz]e", re.I)
 _EXECUTION = re.compile(r"训练|跑[步了得量]|轻松跑|节奏跑|间歇|阈值|长距离|活动|半马|全马|马拉松|比赛|workout|run|race", re.I)
-_DISTANCE = re.compile(r"^(?:请|帮我|告诉我|查一下|我想知道|我| )*(?:今天|今日|昨天|昨日|本周|这周|上周|本月|这个月|上月|上个月|最近\s*(?:7|28)\s*天)(?:我|一共|总共|实际|的| )*(?:(?:跑|训练)了多少(?:公里)?|跑量(?:是多少|多少)?|里程(?:是多少|多少)?)[？?。！! ]*$")
+_DISTANCE = re.compile(r"^(?:请|帮我|告诉我|查一下|我想知道|我| )*(?:今天|今日|昨天|昨日|本周|这周|上周|本月|这个月|上月|上个月|最近\s*(?:7|28)\s*天)(?:我|一共|总共|实际|的| )*(?:(?:跑|训练)了?多少(?:公里)?|跑量(?:是多少|多少)?|里程(?:是多少|多少)?)[啊呀呢吗]?[？?。！! ]*$")
 _ACTUAL_WORKOUT = re.compile(
     r"^(?:(?:我是说|我问的是)[，,：:]?)?(?:请|帮我|告诉我|查一下|我想知道|我)*"
     r"(?:今天|今日|昨天|昨日)(?:我|实际|具体)*(?:(?:跑|练)(?:了|的是?)(?:什么|啥|哪些)(?:内容|训练)?|"
@@ -23,14 +23,25 @@ _PLAN_FOLLOWUP = re.compile(
     r"(?:那么?|所以|我是说)?[，,：:]?(?:我的|你说的)?(?:原定?|正式)?(?:训练)?(?:计划|课表)"
     r"(?:具体)?(?:是(?:什么|啥)|怎么安排的?|有哪些|呢)[啊呀呢吗]?[？?。！!]*"
 )
+_PAIR_COMPARISON = re.compile(r"(?:比较|对比).{0,16}(?:两|2)(?:堂|次|节)(?:质量课|训练|活动)")
 _WINDOW_COMPARE = re.compile(r"(?:最近|近)([1-4一二两三四])周(?:和|与|对比|相比)(?:前|此前)([1-4一二两三四])周")
 _ADVICE = re.compile(r"(?:明天|下次|下一次|tomorrow).{0,12}(?:怎么|如何|该|建议|安排|how|should)", re.I)
 _PERSONAL_SCOPE = re.compile(r"我|今天|今日|昨天|昨日|本周|这周|上周|本月|上月|这个月|上个月|最近|过去|\bmy\b|today|yesterday|this week|last week|20\d{2}-", re.I)
 _LINKED_ACTIVITY_LIST = re.compile(r"列出|列一下|逐条|分别|list|enumerate", re.I)
 _THIRD_PERSON_SUBJECT = re.compile(
-    r"^(?:(?:请|帮我|分析|看看|假如|假设|如果|一下)[：:，,\s]*)*(?:我朋友|我的朋友|我队友|我的队友|另一位跑者|某位跑者|朋友的训练|my friend|my teammate)",
+    r"^(?:(?:请|帮我|分析|复盘|评价|评估|总结|看看|假如|假设|如果|一下)[：:，,\s]*|\b(?:please|analyse|analyze|review|evaluate|summari[sz]e)\b\s*)*(?:我朋友|我的朋友|我队友|我的队友|另一位跑者|某位跑者|朋友的训练|my friend|my teammate)",
     re.I,
 )
+
+
+_RECHECK_RUN = re.compile(
+    r"(?:真的|确定|还要|还该|还能|有必要|一定|必须|到底|要不要|该不该|是否)[^，。！？]{0,10}(?:跑|练|照做|执行)"
+    r"|(?:跑|练).{0,12}(?:太多|太长|合适吗|合理吗|有必要吗)"
+)
+
+
+def rechecks_run(message: str) -> bool:
+    return bool(_RECHECK_RUN.search(message))
 
 
 def is_non_owner_training_subject(message: str) -> bool:
@@ -45,7 +56,7 @@ def is_history_control_message(message: str) -> bool:
     ))
 FOCUSED_ANALYSIS_KINDS = frozenset({
     "TODAY_WORKOUT_ANALYSIS", "ACTIVITY_ANALYSIS", "PERIOD_ANALYSIS", "RACE_REVIEW",
-    "CLARIFY_ACTIVITY", "PLAN_REVIEW", "PLAN_COMPLIANCE", "TRAINING_ADVICE",
+    "CLARIFY_ACTIVITY", "PLAN_REVIEW", "PLAN_COMPLIANCE", "TRAINING_ADVICE", "NEXT_WEEK_DRAFT",
 })
 
 
@@ -64,7 +75,17 @@ class AnalysisTask:
 
 def resolve_analysis_task(message: str, now: datetime, history=()) -> AnalysisTask | None:
     text = message.strip()
+    if is_non_owner_training_subject(text):
+        return None
     compact = re.sub(r"\s+", "", text)
+    if history and re.fullmatch(r"(?:再|请|帮我)?(?:分析|复盘|评价)(?:一下|下)?[？?。！!]*", compact):
+        prior = next((turn for turn in reversed(history[-6:]) if turn.role == "user"), None)
+        if prior and not is_history_control_message(prior.content):
+            stamp = getattr(prior, "occurred_at", None)
+            anchor = stamp.astimezone(now.tzinfo) if stamp and stamp.tzinfo and now.tzinfo else now
+            task = resolve_analysis_task(prior.content, anchor)
+            if task and task.kind in {"ACTIVITY_ANALYSIS", "TODAY_WORKOUT_ANALYSIS", "RACE_REVIEW"}:
+                return task
     if _DISTANCE.fullmatch(compact):
         return AnalysisTask("FACT_QUERY", parse_training_date_range(compact, now), distance_only=True)
     if _ACTUAL_WORKOUT.fullmatch(compact):
@@ -122,6 +143,13 @@ def resolve_analysis_task(message: str, now: datetime, history=()) -> AnalysisTa
         return AnalysisTask("CLARIFY_PERIOD", parse_training_date_range(compact, now))
     refs = tuple(dict.fromkeys(_REF.findall(text)))
     window = parse_training_date_range(text, now)
+    if (
+        not refs
+        and re.search(r"根据|基于|结合", text)
+        and re.search(r"最近|过去|近[一1四4]|上个?月|本月", text)
+        and re.search(r"(?:制定|拟定|草拟|安排|生成)下周(?:的)?(?:训练|计划|课表)", compact)
+    ):
+        return AnalysisTask("NEXT_WEEK_DRAFT", window)
     if not refs and re.search(r"20\d{2}-\d{2}-\d{2}", text) and window.kind == "ROLLING_28_DAYS" and _ANALYSIS.search(text):
         return AnalysisTask("CLARIFY_ACTIVITY", window)
     linked_inventory = bool(
@@ -130,6 +158,16 @@ def resolve_analysis_task(message: str, now: datetime, history=()) -> AnalysisTa
         and re.search(r"活动|activit", text, re.I)
         and _LINKED_ACTIVITY_LIST.search(text)
     )
+    if _PAIR_COMPARISON.search(text):
+        if len(refs) != 2:
+            return AnalysisTask("CLARIFY_ACTIVITY", window)
+        return AnalysisTask("ACTIVITY_ANALYSIS", window, refs, bool(_ADVICE.search(text)))
+    if len(refs) == 2 and re.search(r"比较|对比|compare", text, re.I):
+        return AnalysisTask("ACTIVITY_ANALYSIS", window, refs, bool(_ADVICE.search(text)))
+    if len(refs) == 2 and re.fullmatch(r"[\s、，,。；;和与]+", _REF.sub("", text)):
+        previous = next((turn.content for turn in reversed(history[-6:]) if turn.role == "user"), "")
+        if _PAIR_COMPARISON.search(previous) and not is_non_owner_training_subject(previous):
+            return AnalysisTask("ACTIVITY_ANALYSIS", window, refs)
     actual = linked_inventory or bool(_ANALYSIS.search(text) and (refs or (
         _PERSONAL_SCOPE.search(text) and (_EXECUTION.search(text) or window.kind == "CURRENT_CALENDAR_WEEK")
     )))

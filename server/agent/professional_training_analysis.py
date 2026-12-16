@@ -158,6 +158,33 @@ def render_period_review(context) -> str:
     return "\n\n".join(lines)
 
 
+def _clock_time(seconds):
+    minutes, seconds = divmod(round(seconds), 60)
+    if minutes < 60:
+        return f"{minutes}:{seconds:02d}"
+    return f"{minutes // 60}:{minutes % 60:02d}:{seconds:02d}"
+
+
+def _linked_pace_summary(children):
+    # Only compare like distances within a single log. These remain separate
+    # device activities and cannot establish a repetition count or their roles.
+    groups = {}
+    for child in children:
+        values = {metric["metric_id"]: metric["value"] for metric in child["metrics"]}
+        km = positive(values.get("distance_km"))
+        pace = positive(values.get("average_pace_seconds_per_km"))
+        if km and pace and km >= 1:
+            groups.setdefault(round(km, 1), []).append(pace)
+    if not groups:
+        return None
+    distance, paces = max(groups.items(), key=lambda item: len(item[1]))
+    if len(paces) < 2:
+        return None
+    return (f"其中 {len(paces)} 条活动各约 {distance:g} 公里，"
+            f"平均配速在 {_clock_time(min(paces))}–{_clock_time(max(paces))}/km 之间，"
+            f"最快和最慢相差约 {round(max(paces) - min(paces))} 秒/公里。")
+
+
 def render_available_workouts(context, *, chinese: bool) -> str | None:
     lines = []
     for item in analysis_scopes(context):
@@ -175,7 +202,13 @@ def render_available_workouts(context, *, chinese: bool) -> str | None:
             ("work_pace", "主训练综合配速" if chinese else "Combined work pace", "s/km"),
         ):
             if key in values:
-                details.append(f"{metric_name} {values[key]:g} {unit}".strip())
+                value = values[key]
+                if chinese and unit in {"s", "s/km"}:
+                    details.append(f"{metric_name} {_clock_time(value)}" + ("/km" if unit == "s/km" else ""))
+                else:
+                    if chinese and unit == "km" and value >= 0.01:
+                        value = round(value, 2)
+                    details.append(f"{metric_name} {value:g} {unit}".strip())
         if not details:
             continue
         half = values.get("second_minus_first_half_pace")
@@ -199,7 +232,11 @@ def render_available_workouts(context, *, chinese: bool) -> str | None:
                 lines.append(f'- {label} {item["date"]}：' + "；".join(parts))
     if not lines:
         return None
-    lead = "可确认的实际训练表现：" if chinese else "Available recorded workout facts:"
+    lead = "已记录的训练详情" if chinese else "Available recorded workout facts:"
+    if chinese and len(context.training_analysis) == 1:
+        comparison = _linked_pace_summary(context.training_analysis[0].get("linked_activity_summaries", []))
+        if comparison:
+            lead = comparison + "这些记录可以比较配速，但无法单独确认组间恢复或计划完成度。\n\n" + lead
     tail = ("仅依据已入库的记录；不能据此确认未记录的分段、恢复程度或训练效果。"
             if chinese else "These are stored facts, not proof of unrecorded splits, recovery, or fitness changes.")
     if any(item.get("linked_activity_summaries") for item in context.training_analysis):

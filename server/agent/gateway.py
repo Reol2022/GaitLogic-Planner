@@ -14,7 +14,7 @@ from server.agent.trace import AgentTrace
 class AgentExecutionState:
     """One HTTP request's native Provider conversation; never persisted."""
 
-    messages: list[dict[str, Any]] = field(default_factory=list)
+    messages: list[dict[str, Any]] = field(default_factory=list, repr=False)
     provider_call_ids: dict[UUID, str] = field(default_factory=dict)
     sent_tool_result_ids: set[UUID] = field(default_factory=set)
 

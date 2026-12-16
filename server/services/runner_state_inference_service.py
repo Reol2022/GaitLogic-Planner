@@ -32,7 +32,7 @@ from server.services.runner_state_service import (
     _completion_rate,
     _deduplicate_log_rows,
     _effective_date,
-    _effective_type,
+    _actual_type,
     _valid_nonnegative,
     _window_metrics,
 )
@@ -82,7 +82,7 @@ def _valid_completed_rows(
             continue
         if log.status_normalized not in COMPLETED_STATUSES or log.status_normalized in REST_STATUSES:
             continue
-        if _effective_type(*row).value == "rest":
+        if _actual_type(log).value == "rest":
             continue
         if _valid_nonnegative(log.actual_distance_km) is None and _valid_nonnegative(log.actual_duration_seconds) is None:
             continue
@@ -125,7 +125,7 @@ def _high_intensity_dates(
         day = _effective_date(*row)
         if day is None or not start <= day <= end or log.status_normalized not in COMPLETED_STATUSES:
             continue
-        if _effective_type(*row).value in HIGH_INTENSITY_TYPES:
+        if _actual_type(log).value in HIGH_INTENSITY_TYPES:
             dates.append(day)
     return dates
 

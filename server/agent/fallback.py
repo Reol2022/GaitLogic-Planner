@@ -63,12 +63,18 @@ class DeterministicCoachFallback:
                 user_message=message,
             )
             recommendation = facts.recommendation
+            if recommendation.decision == "PROCEED":
+                # A rules-only fallback can report the check, but cannot clear a session.
+                recommendation = recommendation.model_copy(update={
+                    "headline": ("规则检查未触发调整提醒。模型未能评估你补充的情况，无法确认今天是否适合完成全部计划。"
+                                 if chinese else "No rule triggered an adjustment. Your current readiness remains unconfirmed.")
+                })
             risk = facts.risk_level
             warnings = facts.warnings
             authoritative_limitations = facts.limitations
             if chinese:
                 day = context.current_time.date().isoformat()
-                answer = render_plan_fact(context, target_day=day)
+                answer = (context.today_review or {}).get("reported_plan_conflict") or render_plan_fact(context, target_day=day)
                 if (recommendation.decision not in {"PROCEED", "PROCEED_WITH_CAUTION"}
                         or (recommendation.planned_workout_status == "PLANNED"
                             and (context.today_workout or {}).get("date") == day)):

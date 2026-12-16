@@ -15,7 +15,6 @@ from server.agent.tools.schemas import (
     TrainingRulesOutput,
     TrainingRuleSummaryRead,
 )
-from server.services.weekly_review_stats_service import local_today
 
 _SCOPE_MAP = {
     "TODAY": "daily_adjustment",
@@ -98,7 +97,7 @@ class EvaluateTodayWorkoutTool(AgentTool):
 
     def execute(self, arguments: EmptyToolInput, context: AgentContext) -> TodayEvaluationOutput:
         del arguments
-        response = self.dependencies.evaluate_today(context.user_id, local_today())
+        response = self.dependencies.evaluate_today(context.user_id, context.current_time.date())
         if response.data_limited:
             data_status = TrainingDataStatus.UNKNOWN
             decision = "UNKNOWN"

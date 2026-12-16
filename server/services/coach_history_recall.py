@@ -8,7 +8,7 @@ from server.agent.coach_analysis_task import is_non_owner_training_subject
 from server.agent.model_contract import context_budget
 from server.services.conversation_context_builder import ApproximateTokenEstimator
 
-_HISTORICAL = re.compile(r"还记得|上个月(?:讨论|聊)|我们(?:以前|之前)(?:聊|讨论|定)|(?:此前|之前|上次|上一次)(?:讨论|聊|给|为什么|定)|上周(?:你|我们)|prior discussion|what did we discuss", re.I)
+_HISTORICAL = re.compile(r"还记得|我(?:此前|之前|上次)(?:告诉过?你|跟你说过?).{0,32}(?:什么|哪)|上个月(?:讨论|聊)|我们(?:以前|之前)(?:聊|讨论|定)|(?:此前|之前|上次|上一次)(?:讨论|聊|给|为什么|定)|上周(?:你|我们)|prior discussion|what did we discuss", re.I)
 _TOPICS = re.compile(r"半马|全马|马拉松|阈值|间歇|长跑|长距离|轻松跑|休息|目标|建议|课表|计划|调整|训练|配速")
 _CURRENT = re.compile(r"当前|现在|最新|正式|数据库|今天|实际|比较|相比|compare|current", re.I)
 

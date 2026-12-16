@@ -149,6 +149,20 @@ def test_completed_context_tools_are_not_reoffered_to_model() -> None:
         }
     )
 
+    gateway = MockAgentLLMGateway(direct_output())
+    agent = GaitLogicCoachAgent(
+        gateway=gateway,
+        registry=make_registry(MetricTool()),
+    )
+
+    agent._call_model_untraced(
+        request=request,
+        context=completed_context,
+        trace=AgentTrace(request_id=request.request_id),
+    )
+
+    assert gateway.exposed_tool_names == [[]]
+
 
 def today_output(answer: str) -> AgentModelOutput:
     return AgentModelOutput(
@@ -165,19 +179,38 @@ def today_output(answer: str) -> AgentModelOutput:
             data_quality="AVAILABLE",
         ),
     )
-    gateway = MockAgentLLMGateway(direct_output())
-    agent = GaitLogicCoachAgent(
-        gateway=gateway,
-        registry=make_registry(MetricTool()),
-    )
 
-    agent._call_model_untraced(
-        request=request,
-        context=completed_context,
-        trace=AgentTrace(request_id=request.request_id),
-    )
 
-    assert gateway.exposed_tool_names == [[]]
+def test_failed_preload_can_only_be_retried_with_budget_left():
+    class ContextWithFailedPreload(AgentContextBuilder):
+        def build(self, request, seed=None, *, trace=None):
+            context = super().build(request, seed)
+            return context.model_copy(update={"tool_results": [
+                AgentToolResult(
+                    tool_call_id=AgentToolInvocation(tool_name="read_exploding_metric", arguments={"value": 1}).tool_call_id,
+                    tool_name="read_exploding_metric",
+                    status=AgentToolStatus.FAILED,
+                ),
+            ]})
+
+    for max_calls, max_same, expected in [
+        (1, 2, []),
+        (2, 1, ["read_other_metric"]),
+        (2, 2, ["read_exploding_metric", "read_other_metric"]),
+    ]:
+        output = direct_output().model_copy(update={
+            "limitations": [AgentNotice(code="DATA_LIMITED", message="部分虚构证据暂不可用。")],
+        })
+        gateway = MockAgentLLMGateway(output)
+        agent = GaitLogicCoachAgent(
+            gateway=gateway,
+            registry=make_registry(ExplodingTool(), OtherMetricTool()),
+            limits=AgentLimits(max_tool_calls=max_calls, max_same_tool_calls=max_same),
+            context_builder=ContextWithFailedPreload(),
+        )
+
+        assert agent.run(make_request()).status == AgentRunStatus.SUCCEEDED
+        assert gateway.exposed_tool_names == [expected]
 
 
 def test_today_never_offers_model_initiated_tools() -> None:
@@ -317,6 +350,23 @@ def test_tool_augmented_answer_uses_exactly_two_model_calls() -> None:
     }
 
 
+def test_last_tool_round_leaves_a_narrative_only_model_call():
+    call = AgentToolInvocation(tool_name="read_metric", arguments={"value": 4})
+    gateway = MockAgentLLMGateway([
+        AgentModelOutput(intent=AgentIntent.EXPLAIN_RUNNER_STATE, tool_calls=[call]),
+        direct_output(),
+    ])
+    agent = GaitLogicCoachAgent(
+        gateway=gateway,
+        registry=make_registry(MetricTool(), OtherMetricTool()),
+        limits=AgentLimits(max_tool_rounds=1),
+    )
+
+    assert agent.run(make_request()).status == AgentRunStatus.SUCCEEDED
+    assert set(gateway.exposed_tool_names[0]) == {"read_metric", "read_other_metric"}
+    assert gateway.exposed_tool_names[1] == []
+
+
 def test_multiple_tools_execute_once_each_before_final_answer() -> None:
     calls = [
         AgentToolInvocation(tool_name="read_metric", arguments={"value": 2}),
@@ -379,6 +429,7 @@ def test_one_model_call_configuration_rejects_tool_loop() -> None:
     response = agent.run(make_request())
 
     assert response.status == AgentRunStatus.REJECTED
+    assert gateway.exposed_tool_names == [[]]
     assert gateway.call_count == 1
 
 

@@ -214,6 +214,7 @@ class GetTrainingPlanWindowTool(AgentTool):
     input_model = TrainingPlanWindowInput
     output_model = TrainingPlanWindowOutput
     allowed_intents = (
+        AgentIntent.TODAY_RECOMMENDATION,
         AgentIntent.PERSONAL_TRAINING_ANALYSIS,
         AgentIntent.PLAN_ADJUSTMENT_ANALYSIS,
     )

@@ -76,6 +76,9 @@ _NUMBER_WITH_TRAINING_UNIT = re.compile(
 _OBSERVED_QUANTITY = re.compile(
     r"(?<![\d.])([0-9]+(?:\.[0-9]+)?)\s*(公里|km(?!/)|bpm|次/分)", re.I
 )
+_OBSERVED_PACE = re.compile(
+    r"(?<![\d.:])(?:(\d{1,2})[:：]([0-5]\d)|(\d{2,4}(?:\.\d+)?)\s*(?:s|秒))\s*/\s*(?:km|公里)", re.I
+)
 _SCOPED_DURATION = re.compile(r"(?:用时|耗时|时长|duration|elapsed time)\s*[：:=约 ]*([0-9]+(?:\.[0-9]+)?)\s*(秒|s\b|分钟|min\b)", re.I)
 _ANSWER_REF = re.compile(r"(?:workout_log|external_activity):[1-9][0-9]{0,17}")
 
@@ -87,6 +90,19 @@ def _focused_claim_errors(text: str, context: AgentContext) -> list[str]:
     metric_ids: set[str] = set()
     work_counts: set[int] = set()
     scoped: dict[str, dict[str, set[float]]] = {}
+    paces: set[float] = set()
+    average_paces: set[float] = set()
+
+    def scope_for(ref):
+        return scoped.setdefault(ref, {"km": set(), "bpm": set(), "s": set(), "pace": set(), "avg": set()})
+
+    def add_pace(value, bucket, *, average=False):
+        if type(value) in (int, float) and value > 0:
+            bucket["pace"].add(value)
+            paces.add(value)
+            if average:
+                bucket["avg"].add(value)
+                average_paces.add(value)
 
     def numeric(value, target):
         if type(value) in (int, float):
@@ -99,7 +115,8 @@ def _focused_claim_errors(text: str, context: AgentContext) -> list[str]:
         if isinstance(item.get("record_ref"), str):
             ref = item["record_ref"]
             refs.add(ref)
-            bucket = scoped.setdefault(ref, {"km": set(), "bpm": set(), "s": set()})
+            bucket = scope_for(ref)
+            add_pace(item.get("average_pace_seconds_per_km"), bucket, average=True)
             numeric(item.get("distance_km"), bucket["km"])
             numeric(item.get("average_heart_rate"), bucket["bpm"])
             numeric(item.get("duration_seconds"), bucket["s"])
@@ -108,11 +125,15 @@ def _focused_claim_errors(text: str, context: AgentContext) -> list[str]:
         numeric((recent.get("summary") or {}).get("total_distance_km"), volumes)
     for report in analysis_scopes(context):
         refs.add(report["source_ref"])
-        bucket = scoped.setdefault(report["source_ref"], {"km": set(), "bpm": set(), "s": set()})
+        bucket = scope_for(report["source_ref"])
         for item in report["metrics"]:
             metric_ids.add(item["metric_id"])
             if item["metric_id"] == "work_segment_count":
                 work_counts.add(item["value"])
+            if item["metric_id"] in {"average_pace_seconds_per_km", "timer_pace"}:
+                add_pace(item["value"], bucket, average=True)
+            elif item["metric_id"] in {"work_pace", "fastest_work_split_pace", "slowest_work_split_pace"}:
+                add_pace(item["value"], bucket)
             if item["unit"] == "km":
                 numeric(item["value"], volumes)
                 numeric(item["value"], bucket["km"])
@@ -125,6 +146,7 @@ def _focused_claim_errors(text: str, context: AgentContext) -> list[str]:
             elif item["metric_id"] in {"duration_seconds", "timer_time_seconds", "elapsed_time_seconds", "moving_time_seconds"}:
                 numeric(item["value"], bucket["s"])
         for row in report["segments"]:
+            add_pace(row.get("pace_s_per_km"), bucket)
             numeric(row["distance_m"] / 1000, volumes)
             numeric(row["heart_rate_bpm"], hearts)
             numeric(row["distance_m"] / 1000, bucket["km"])
@@ -140,16 +162,29 @@ def _focused_claim_errors(text: str, context: AgentContext) -> list[str]:
     if any(int(value) not in work_counts for value in claimed_repetitions):
         errors.append("UNSUPPORTED_WORK_REPETITIONS")
     # Narrow factual anchors only. Free-form prescriptions are not treated as observed quantities.
-    for line in text.splitlines():
+    for line in re.split(r"[。！？!?\n]|(?<!\d)\.\s+|[，,；;](?=\s*(?:建议|下次|明天|可考虑))", text):
         line_refs = set(_ANSWER_REF.findall(line))
-        if not line_refs and not re.search(r"跑了|实际|实测|平均心率|avg heart rate|recorded", line, re.I):
+        observed = re.search(r"跑了|实际|实测|平均心率|总里程|总距离|本次距离|均配|平均配速|avg heart rate|recorded", line, re.I)
+        suggestion = re.match(r"[\s*\-]*(?:建议|下次|明天|可考虑|计划目标|原计划|正式课表)", line)
+        if not line_refs and not observed and (suggestion or not re.search(r"这次|本次|主训练|配速为|用时", line)):
             continue
         scope = scoped.get(next(iter(line_refs))) if len(line_refs) == 1 else None
         ambiguous = sum(ref.startswith("external_activity:") for ref in line_refs) > 1
+        for match in _OBSERVED_PACE.finditer(line):
+            pace = int(match[1]) * 60 + int(match[2]) if match[1] else float(match[3])
+            average = re.search(r"平均配速|均配|average pace", line[:match.start()], re.I)
+            allowed = (scope["avg" if average else "pace"] if scope is not None
+                       else average_paces if average else paces)
+            if ambiguous or not any(abs(pace - value) <= 0.5 for value in allowed):
+                errors.append("UNSUPPORTED_FOCUSED_PACE")
         for match in _OBSERVED_QUANTITY.finditer(line):
             heart = match.group(2).lower() in {"bpm", "次/分"}
             permitted = scope["bpm" if heart else "km"] if scope is not None else (hearts if heart else volumes)
-            if ambiguous or round(float(match.group(1)), 2) not in permitted:
+            value = float(match[1])
+            approximate = not heart and re.search(r"约\s*$", line[:match.start()])
+            rounding = 0.5 * 10 ** -len(match[1].partition(".")[2])
+            if ambiguous or (round(value, 2) not in permitted and not (
+                    approximate and any(abs(value - known) <= rounding for known in permitted))):
                 errors.append("UNSUPPORTED_FOCUSED_QUANTITY")
         if scope is not None:
             for match in _SCOPED_DURATION.finditer(line):

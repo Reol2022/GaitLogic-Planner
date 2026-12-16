@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import Enum
 from typing import Literal
 
@@ -53,7 +53,6 @@ def task_model_profile(settings: Settings, task_type: ModelTaskType) -> TaskMode
         ModelTaskType.COACH_DEEP_ANALYSIS: settings.coach_deep_analysis_model,
     }
     if task_type in optional_roles:
-        from dataclasses import replace
         base = task_model_profile(settings, ModelTaskType.COACH_ANALYSIS if task_type == ModelTaskType.COACH_DEEP_ANALYSIS else ModelTaskType.COACH_CHAT_FAST)
         return replace(base, task_type=task_type, model=optional_roles[task_type] or base.model)
     if task_type == ModelTaskType.COACH_CHAT_FAST:
@@ -144,6 +143,11 @@ def coach_intent_model_profile(settings: Settings, intent: object) -> TaskModelP
         return task_model_profile(settings, ModelTaskType.COACH_CHAT_FAST)
     if value in {"PERSONAL_TRAINING_FACT_QUERY", "PERSONAL_TRAINING_STATUS"}:
         return task_model_profile(settings, ModelTaskType.COACH_FACT_QUERY)
-    if value == "PLAN_ADJUSTMENT_ANALYSIS":
-        return task_model_profile(settings, ModelTaskType.PLAN_DESIGN)
-    return task_model_profile(settings, ModelTaskType.COACH_ANALYSIS)
+    task = ModelTaskType.PLAN_DESIGN if value == "PLAN_ADJUSTMENT_ANALYSIS" else ModelTaskType.COACH_ANALYSIS
+    profile = task_model_profile(settings, task)
+    # Chat overrides never affect scheduled reviews, plan generation or extraction.
+    if settings.coach_provider_dialect == "openai_generic":
+        return replace(profile, thinking_enabled=False, reasoning_effort=None)
+    if settings.gilo_thinking_mode != "inherit" and value != "WEEKLY_REVIEW":
+        return replace(profile, thinking_enabled=settings.gilo_thinking_mode == "enabled")
+    return profile

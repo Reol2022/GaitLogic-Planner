@@ -2,7 +2,7 @@ from __future__ import annotations
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from server.agent.coach_analysis_task import FOCUSED_ANALYSIS_KINDS, resolve_analysis_task
+from server.agent.coach_analysis_task import FOCUSED_ANALYSIS_KINDS, is_non_owner_training_subject, rechecks_run, resolve_analysis_task
 from server.agent.enums import AgentIntent
 from server.agent.schemas import AgentConversationMessage
 
@@ -15,7 +15,7 @@ class CoachTaskClassifier:
     """
 
     _TODAY_MARKERS = ("today", "今天", "今日", "今天跑", "该不该跑")
-    _STATE_MARKERS = ("runner state", "training state", "跑者状态", "训练状态")
+    _STATE_MARKERS = ("runner state", "training state", "跑者状态", "训练状态", "我的竞技状态", "我目前的竞技状态", "我现在的竞技状态")
     _GREETING_MARKERS = ("你好", "您好", "嗨", "哈喽", "hello", "hi", "hey", "谢谢", "再见")
     _PERSONAL_MARKERS = (
         "我的训练", "我最近", "我的跑量", "我的计划", "读取我的", "训练数据",
@@ -55,6 +55,8 @@ class CoachTaskClassifier:
         conversation_summary: str | None = None,
     ) -> AgentIntent:
         normalized = message.strip().lower()
+        if is_non_owner_training_subject(normalized):
+            return AgentIntent.CASUAL_CONVERSATION
         if any(marker in normalized for marker in cls._STATUS_MARKERS):
             return AgentIntent.PERSONAL_TRAINING_STATUS
         if any(marker in normalized for marker in cls._STATE_MARKERS):
@@ -63,7 +65,7 @@ class CoachTaskClassifier:
         if task is not None:
             if task.kind in {"FACT_QUERY", "PLAN_FACT", "CLARIFY_PERIOD", "CLARIFY_PLAN"}:
                 return AgentIntent.PERSONAL_TRAINING_FACT_QUERY
-            if task.kind in {"PLAN_REVIEW", "PLAN_COMPLIANCE", "TRAINING_ADVICE"}:
+            if task.kind in {"PLAN_REVIEW", "PLAN_COMPLIANCE", "TRAINING_ADVICE", "NEXT_WEEK_DRAFT"}:
                 return AgentIntent.PLAN_ADJUSTMENT_ANALYSIS
             if task.kind in FOCUSED_ANALYSIS_KINDS:
                 return AgentIntent.PERSONAL_TRAINING_ANALYSIS
@@ -75,6 +77,10 @@ class CoachTaskClassifier:
             and any(marker in normalized for marker in ("今天", "今日", "昨天", "训练", "跑步", "workout_log:", "external_activity:"))
             and not any(marker in normalized for marker in ("该怎么", "应该怎么", "计划怎么", "今天该", "今天应该"))):
             return AgentIntent.PERSONAL_TRAINING_ANALYSIS
+        if rechecks_run(normalized) and not any(word in normalized for word in ("明天", "后天", "下周", "昨天")):
+            previous = next((turn.content for turn in reversed(conversation_context or []) if turn.role == "user"), "")
+            if not is_non_owner_training_subject(previous) and any(word in previous for word in cls._TODAY_MARKERS):
+                return AgentIntent.TODAY_RECOMMENDATION
         if any(marker in normalized for marker in cls._TODAY_MARKERS):
             return AgentIntent.TODAY_RECOMMENDATION
         if normalized.rstrip("!！。.?？") in cls._GREETING_MARKERS:

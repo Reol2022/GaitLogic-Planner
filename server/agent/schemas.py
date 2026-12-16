@@ -137,6 +137,7 @@ class AgentContextSeed(AgentContractModel):
 
 
 class AgentContext(AgentContractModel):
+    today_review: dict[str, JsonValue] | None = None
     stored_history: bool = False
     historical_recall: str | None = Field(default=None, max_length=1600)
     runner_memory: list[dict[str, JsonValue]] = Field(default_factory=list, max_length=4)

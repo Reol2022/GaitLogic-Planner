@@ -85,11 +85,11 @@ def test_raw_nested_split_storage_does_not_keep_credentials_or_gps():
     assert _desensitize_payload({'nested':[[{'api_token':'PRIVATE','distance':600}]]}) == {'nested':[[{'distance':600}]]}
 
 
-def test_actual_confirmed_type_overrides_a_different_plan_type():
-    from server.services.runner_state_service import _effective_type
+def test_actual_confirmed_type_is_retained():
+    from server.services.runner_state_service import _actual_type
     from planner_core.enums import WorkoutMainTypeNormalized
     log=Row(workout_type='interval_speed',source_type='manual',field_sources_json={'workout_type':'manual'},actual_distance_km=12)
-    assert _effective_type(log,Row(main_type_normalized=WorkoutMainTypeNormalized.easy)) == WorkoutMainTypeNormalized.interval_speed
+    assert _actual_type(log) == WorkoutMainTypeNormalized.interval_speed
 
 
 def test_long_and_short_work_repetitions_require_each_individual_lap():

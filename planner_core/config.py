@@ -265,6 +265,9 @@ class Settings(BaseSettings):
         default="unset",
         validation_alias="COACH_AGENT_THINKING_MODE",
     )
+    gilo_thinking_mode: Literal["inherit", "disabled", "enabled"] = Field(
+        default="inherit", validation_alias="GILO_THINKING_MODE"
+    )
     coach_agent_response_format_mode: Literal["json_schema", "json_object"] = Field(
         default="json_schema",
         validation_alias="COACH_AGENT_RESPONSE_FORMAT_MODE",

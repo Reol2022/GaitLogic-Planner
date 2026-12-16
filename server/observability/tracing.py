@@ -111,6 +111,8 @@ SAFE_METADATA_KEYS = frozenset(
         "context_token_count",
         "model_context_window",
         "model_input_budget",
+        "model_output_budget",
+        "omitted_history_messages",
         "estimated_wire_tokens",
         "estimated_system_tokens",
         "estimated_tool_schema_tokens",

@@ -208,7 +208,9 @@ def test_intensity_uses_existing_main_types_and_tracks_composite_limitation():
     assert snapshot.intensity.easy_distance_7d_km == 5
     assert snapshot.intensity.moderate_distance_7d_km == 28
     assert snapshot.intensity.hard_distance_7d_km == 10
-    assert snapshot.intensity.hard_distance_ratio_7d == round(10 / 46, 4)
+    assert snapshot.intensity.hard_distance_ratio_7d is None
+    classified_only = _snapshot(rows[:-1], planned[:-1])
+    assert classified_only.intensity.hard_distance_ratio_7d == round(10 / 43, 4)
     assert snapshot.intensity.quality_sessions_7d == 2
     assert snapshot.intensity.long_run_distance_7d_km == 20
     assert snapshot.intensity.days_since_last_quality_session == 2
@@ -266,3 +268,17 @@ def test_goal_uses_only_structured_cycle_fields_and_strict_time_parsing():
     assert snapshot.goal_context.race_date == AS_OF + timedelta(days=70)
     assert snapshot.goal_context.target_time_seconds == 12600
     assert snapshot.goal_context.weeks_remaining == 10
+
+
+def test_partial_intensity_preserves_known_distance_without_reporting_full_ratio():
+    known, known_plan = _row(1, AS_OF, workout_type=WorkoutMainTypeNormalized.tempo, distance=4)
+    unknown, unknown_plan = _row(2, AS_OF - timedelta(days=8), distance=6)
+    unknown[0].workout_type = None
+    snapshot = _snapshot([known, unknown], [known_plan, unknown_plan])
+
+    assert snapshot.recent_training.distance_28d_km == 10
+    assert snapshot.intensity.hard_distance_7d_km == snapshot.intensity.hard_distance_28d_km == 4
+    assert snapshot.intensity.hard_distance_ratio_7d == 1
+    assert snapshot.intensity.hard_distance_ratio_28d is None
+    assert snapshot.intensity.quality_sessions_28d == 1
+    assert "actual_intensity_evidence_incomplete" in snapshot.data_quality.limitations

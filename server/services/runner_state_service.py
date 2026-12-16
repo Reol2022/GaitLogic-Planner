@@ -4,13 +4,12 @@ import logging
 import re
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
-from decimal import Decimal
 from statistics import mean
 from server.integrations.activity_provider.self_evaluation import effective_log_rpe
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import and_, func, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy import func, or_, select
+from sqlalchemy.orm import Session, load_only
 
 from planner_core.database.models import DailyRecoveryCheckin, PlannedWorkout, TrainingCycle, UserAccount, WorkoutLog
 from planner_core.enums import PlannedWorkoutLifecycleStatus, WorkoutMainTypeNormalized
@@ -30,6 +29,9 @@ from server.schemas.runner_state import (
 from server.schemas.training_cycle import TrainingCycleLifecycleRead
 from server.services.native_training_load_service import read_native_activity_load
 from server.services import training_cycle_lifecycle_service
+from server.services.training_fact_policy import actual_training_type
+from server.services.training_fact_policy import recorded_date as _effective_date
+from server.services.training_fact_policy import recorded_distance as _valid_nonnegative
 from server.services.training_load_service import EASY_TYPES, MODERATE_TYPES, _query_logs
 from server.services.weekly_review_stats_service import APP_TIMEZONE, COMPLETED_STATUSES, REST_STATUSES
 from server.common.exceptions import NotFoundError
@@ -77,40 +79,23 @@ class _WindowMetrics:
     invalid_duration_count: int
     composite_type_count: int
     unclassified_distance_count: int
+    unknown_actual_type_count: int
 
 
 def _rounded_sum(values: list[float], digits: int) -> float | None:
     return round(sum(values), digits) if values else None
 
 
-def _valid_nonnegative(value: Decimal | int | float | None) -> float | None:
-    from server.services.training_fact_policy import recorded_distance
-    return recorded_distance(value)
-
-
-def _effective_date(log: WorkoutLog, workout: PlannedWorkout | None) -> date | None:
-    from server.services.training_fact_policy import recorded_date
-    return recorded_date(log, workout)
-
-
-def _effective_type(log: WorkoutLog, workout: PlannedWorkout | None) -> WorkoutMainTypeNormalized:
-    from server.services.training_fact_policy import actual_training_type
+def _actual_type(log: WorkoutLog) -> WorkoutMainTypeNormalized:
     actual = actual_training_type(log)
-    if actual and actual != 'unknown':
-        try:
-            return WorkoutMainTypeNormalized(actual)
-        except ValueError:
-            pass
-    if workout is not None:
-        value = workout.main_type_normalized
-        return value if isinstance(value, WorkoutMainTypeNormalized) else WorkoutMainTypeNormalized(value)
-    if isinstance(log.workout_type, WorkoutMainTypeNormalized):
-        return log.workout_type
+    if actual is None:
+        return WorkoutMainTypeNormalized.unknown
+    if isinstance(actual, WorkoutMainTypeNormalized):
+        return actual
     try:
-        return WorkoutMainTypeNormalized(str(log.workout_type).strip().lower())
+        return WorkoutMainTypeNormalized(actual.strip().lower())
     except ValueError:
-        pass
-    return normalize_workout_main_type(log.workout_type)
+        return normalize_workout_main_type(actual)
 
 
 def _deduplicate_log_rows(
@@ -138,7 +123,7 @@ def _window_metrics(
     # A plan label cannot erase a completed record (including zero/unknown distance).
     # Explicit recorded rest/cancelled statuses remain excluded.
     non_rest_rows = [row for row in window_rows if row[0].status_normalized not in REST_STATUSES and
-                     (_effective_type(*row) != WorkoutMainTypeNormalized.rest or
+                     (_actual_type(row[0]) != WorkoutMainTypeNormalized.rest or
                       row[0].status_normalized in COMPLETED_STATUSES)]
     completed = [row for row in non_rest_rows if row[0].status_normalized in COMPLETED_STATUSES]
 
@@ -165,9 +150,12 @@ def _window_metrics(
     composite_types = 0
     unclassified_distance = 0
     quality_sessions = 0
+    unknown_actual_types = 0
 
-    for log, workout in completed:
-        workout_type = _effective_type(log, workout)
+    for log, _ in completed:
+        workout_type = _actual_type(log)
+        if workout_type == WorkoutMainTypeNormalized.unknown:
+            unknown_actual_types += 1
         distance = _valid_nonnegative(log.actual_distance_km)
         duration_seconds = _valid_nonnegative(log.actual_duration_seconds)
         if log.actual_distance_km is not None and distance is None:
@@ -206,7 +194,10 @@ def _window_metrics(
     completed_count = len(completed)
     total_distance = _rounded_sum(distances, 2)
     hard_distance = _rounded_sum(hard, 2)
-    hard_ratio = round(hard_distance / total_distance, 4) if hard_distance is not None and total_distance and total_distance > 0 else None
+    hard_ratio = None
+    if (hard_distance is not None and total_distance and not unknown_actual_types
+            and len(distances) == completed_count):
+        hard_ratio = round(hard_distance / total_distance, 4)
     return _WindowMetrics(
         distance_km=total_distance,
         duration_minutes=_rounded_sum(durations, 1),
@@ -231,6 +222,7 @@ def _window_metrics(
         invalid_duration_count=invalid_duration,
         composite_type_count=composite_types,
         unclassified_distance_count=unclassified_distance,
+        unknown_actual_type_count=unknown_actual_types,
     )
 
 
@@ -367,7 +359,11 @@ def build_runner_state_snapshot(
         "heart_rate": metrics_28d.heart_rate_coverage > 0,
         "planned_workouts": metrics_28d.planned_sessions > 0,
         "goal_context": cycle is not None,
-        "intensity_classification": metrics_28d.distance_km is not None and metrics_28d.unclassified_distance_count == 0,
+        "intensity_classification": (
+            metrics_28d.distance_km is not None
+            and metrics_28d.unclassified_distance_count == 0
+            and metrics_28d.unknown_actual_type_count == 0
+        ),
     }
     if metrics_28d.completed_sessions:
         completeness_parts = [
@@ -384,10 +380,8 @@ def build_runner_state_snapshot(
 
     limitations: set[str] = {"intensity_distance_uses_main_workout_type",
         "load_risk_is_not_recovery_clearance"}
-    from server.services.training_fact_policy import actual_training_type
-    if any(actual_training_type(log) in {None, 'unknown'} for log, _ in rows):
-        limitations.add('actual_intensity_evidence_incomplete')
-        availability['intensity_classification'] = False
+    if metrics_28d.unknown_actual_type_count:
+        limitations.add("actual_intensity_evidence_incomplete")
     if metrics_28d.completed_sessions == 0:
         limitations.add("no_completed_workouts_28d")
     for days, metrics in ((7, metrics_7d), (28, metrics_28d)):
@@ -516,20 +510,7 @@ class RunnerStateService:
                 .order_by(PlannedWorkout.workout_date, PlannedWorkout.session_index, PlannedWorkout.id)
             )
         )
-        last_quality_date = self.db.scalar(
-            select(func.max(func.coalesce(WorkoutLog.activity_date, PlannedWorkout.workout_date)))
-            .select_from(WorkoutLog)
-            .outerjoin(PlannedWorkout, PlannedWorkout.id == WorkoutLog.planned_workout_id)
-            .where(
-                WorkoutLog.user_id == current_user.id,
-                WorkoutLog.status_normalized.in_(COMPLETED_STATUSES),
-                func.coalesce(WorkoutLog.activity_date, PlannedWorkout.workout_date) <= window_end,
-                or_(
-                    PlannedWorkout.main_type_normalized.in_([WorkoutMainTypeNormalized(item) for item in KEY_WORKOUT_TYPES]),
-                    and_(PlannedWorkout.id.is_(None), WorkoutLog.workout_type.in_(KEY_WORKOUT_TYPES)),
-                ),
-            )
-        )
+        last_quality_date = self._last_recorded_quality_date(current_user.id, window_end)
         latest_recovery = self.db.scalar(
             select(DailyRecoveryCheckin)
             .where(
@@ -578,6 +559,34 @@ class RunnerStateService:
             snapshot.data_quality.data_quality_level.value,
         )
         return snapshot
+
+    def _last_recorded_quality_date(self, user_id: int, through: date) -> date | None:
+        activity_day = func.coalesce(WorkoutLog.activity_date, PlannedWorkout.workout_date)
+        query = (
+            select(WorkoutLog, activity_day)
+            .outerjoin(PlannedWorkout, PlannedWorkout.id == WorkoutLog.planned_workout_id)
+            .where(
+                WorkoutLog.user_id == user_id,
+                or_(PlannedWorkout.user_id == user_id, PlannedWorkout.id.is_(None)),
+                WorkoutLog.status_normalized.in_(COMPLETED_STATUSES),
+                WorkoutLog.workout_type.is_not(None),
+                activity_day <= through,
+            )
+            .options(load_only(
+                WorkoutLog.workout_type, WorkoutLog.source_type,
+                WorkoutLog.field_sources_json, WorkoutLog.actual_distance_km,
+            ))
+            .order_by(activity_day.desc())
+            .execution_options(yield_per=100)
+        )
+        candidates = self.db.execute(query)
+        try:
+            for log, day in candidates:
+                if _actual_type(log).value in KEY_WORKOUT_TYPES:
+                    return day
+        finally:
+            candidates.close()
+        return None
 
     def get_current_for_user_id(
         self,

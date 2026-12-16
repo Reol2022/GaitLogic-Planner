@@ -244,3 +244,75 @@ def test_recent_review_candidates_include_earlier_sessions_beyond_the_visible_pa
         assert result.data["summary"]["total_distance_km"] == 129
         assert all(row["date"] != "2026-06-01" for row in result.data["items"])
         assert result.data["review_candidates"][0]["date"] == "2026-06-01"
+
+
+def test_actual_intensity_is_independent_of_plan_type(monkeypatch):
+    from server.services.runner_intelligence_service import runner_intelligence
+
+    _engine, factory = make_database()
+    with factory() as db:
+        cycle = TrainingCycle(user_id=901, name="synthetic cycle", start_date=date(2026, 7, 1), end_date=date(2026, 7, 31))
+        db.add(cycle)
+        db.flush()
+        block = TrainingBlock(
+            user_id=901, cycle_id=cycle.id, block_name="synthetic week",
+            block_type=BlockType.week, sort_order=1,
+            start_date=date(2026, 7, 20), end_date=date(2026, 7, 26),
+        )
+        db.add(block)
+        db.flush()
+        plan = PlannedWorkout(
+            user_id=901, cycle_id=cycle.id, block_id=block.id,
+            workout_date=date(2026, 7, 20), session_index=1,
+            planned_content="synthetic session", sort_order=1,
+            main_type_normalized=WorkoutMainTypeNormalized.easy,
+        )
+        db.add(plan)
+        db.flush()
+        log = db.get(WorkoutLog, 9101)
+        log.planned_workout_id = plan.id
+        log.source_type = "garmin_sync"
+        log.workout_type = "tempo"  # A legacy synced label without actual-type provenance.
+        db.commit()
+
+        deps = CoachAgentToolDependencies.from_session(db)
+        monkeypatch.setattr(
+            CoachAgentToolDependencies, "current_runner_state",
+            lambda self, user_id: self.runner_state_service.get_current_for_user_id(user_id, generated_at=NOW),
+        )
+        registry = build_coach_agent_tool_registry(deps)
+
+        def read():
+            snapshot = deps.current_runner_state(901)
+            coach = registry.invoke("get_runner_state", {}, agent_context(901, AgentIntent.EXPLAIN_RUNNER_STATE))
+            assert coach.status == AgentToolStatus.SUCCEEDED
+            mcp = runner_intelligence(db, 901, as_of=NOW.date()).dimensions["intensity_load"]
+            return snapshot, coach.data, mcp.facts
+
+        for plan_type in (WorkoutMainTypeNormalized.easy, WorkoutMainTypeNormalized.interval_speed):
+            plan.main_type_normalized = plan_type
+            db.commit()
+            snapshot, coach, mcp = read()
+            assert snapshot.recent_training.distance_7d_km == coach["metrics"]["distance_7d_km"] == 8
+            assert snapshot.recent_training.duration_7d_minutes == 50
+            assert snapshot.derived_metrics.high_intensity_sessions_7d == 0
+            assert snapshot.intensity.hard_distance_7d_km is None
+            assert snapshot.intensity.quality_sessions_7d == snapshot.intensity.quality_sessions_28d == 0
+            assert coach["metrics"]["quality_sessions_7d"] == 0
+            assert coach["metrics"]["hard_distance_ratio_7d"] is None
+            assert coach["metrics"]["days_since_last_quality_session"] is None
+            assert "intensity_classification" in coach["data_quality"]["missing_fields"]
+            assert mcp["actual_type_counts"] == {}
+            assert mcp["classification_coverage"]["unclassified_sessions"] == 1
+
+        # Actual classification wins even if the original plan was easy.
+        plan.main_type_normalized = WorkoutMainTypeNormalized.easy
+        log.field_sources_json = {"workout_type": "manual"}
+        db.commit()
+        snapshot, coach, mcp = read()
+        assert snapshot.derived_metrics.high_intensity_sessions_7d == 1
+        assert snapshot.intensity.hard_distance_7d_km == 8
+        assert coach["metrics"]["quality_sessions_7d"] == 1
+        assert coach["metrics"]["hard_distance_ratio_7d"] == 1
+        assert coach["metrics"]["days_since_last_quality_session"] == 1
+        assert mcp["actual_type_counts"] == {"tempo": 1}

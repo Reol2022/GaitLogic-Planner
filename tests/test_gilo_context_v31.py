@@ -76,6 +76,20 @@ def test_current_goal_comparison_passes_original_separately_even_inside_raw_wind
     assert "88分钟" in Capture.seen[-1].historical_recall
 
 
+def test_natural_goal_recall_quotes_the_users_own_prior_statement():
+    with _session() as db:
+        service = CoachConversationService(db, coach_service_factory=FakeCoach)
+        topic = service.get_or_create_default(user_id=1)
+        service.send_message(user_id=1, conversation_id=topic.id, payload=CoachConversationMessageCreate(
+            client_turn_id="goal-source", message="我此前的半马目标是合成的88分钟。",
+        ))
+        result = service.send_message(user_id=1, conversation_id=topic.id, payload=CoachConversationMessageCreate(
+            client_turn_id="goal-recall", message="我之前告诉过你我的目标是什么？",
+        ))
+        assert result.response.provider_status == "NOT_CALLED"
+        assert "半马目标是合成的88分钟" in result.response.answer
+
+
 def _piece(*, content=None, calls=(), finish=None, usage=None):
     return NS(model="synthetic", usage=usage, choices=[NS(
         delta=NS(content=content, tool_calls=calls), finish_reason=finish,

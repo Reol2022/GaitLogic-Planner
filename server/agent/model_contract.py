@@ -32,7 +32,7 @@ def model_capabilities(settings, model: str) -> ModelCapabilities:
     host = urlparse(settings.coach_agent_base_url).hostname
     if host == "api.deepseek.com" and model in {"deepseek-flash", "deepseek-v4-flash"}:
         capability = ModelCapabilities(
-            "deepseek", model, "DeepSeek-V4.1-Flash-1017", 1_000_000, 384_000,
+            "deepseek", model, "DeepSeek-V4.1-Flash-1214", 1_000_000, 384_000,
             supports_tools=True, supports_json_mode=True, supports_reasoning=True,
             supports_streaming=True, supports_prompt_cache=True, supports_vision=False,
             usage_capabilities=("prompt", "completion", "cache_hit", "cache_miss", "reasoning"),

@@ -101,6 +101,25 @@ def service(monkeypatch, *, gateway=None, configured=None, deps=None, recorder=N
     )
 
 
+@pytest.mark.parametrize("question", [
+    "请评价我朋友今天的阈值训练。",
+    "请帮我复盘我的队友昨天的间歇。",
+    "Please evaluate my friend’s threshold session today.",
+])
+def test_third_person_analysis_does_not_use_account_data(monkeypatch, question):
+    deps = configured_dependencies()
+    gateway = MockAgentLLMGateway(model_output())
+
+    response = service(monkeypatch, gateway=gateway, deps=deps).query(
+        user_id=1301, payload=CoachQueryRequest(message=question),
+    )
+
+    assert response.provider_status == "NOT_CALLED"
+    assert response.tool_calls == []
+    assert gateway.call_count == 0
+    assert deps.seen_user_ids == []
+
+
 def test_service_builds_server_identity_and_returns_provider_success(monkeypatch) -> None:
     deps = configured_dependencies()
     result = service(monkeypatch, gateway=MockAgentLLMGateway(model_output()), deps=deps).query(
