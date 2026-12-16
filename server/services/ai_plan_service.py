@@ -37,7 +37,8 @@ from server.services.ai_coach_preference_service import (
     preference_to_prompt_dict,
 )
 from server.services.ai_plan_prompt import build_ai_plan_system_prompt, build_ai_plan_user_prompt
-from server.model_tasks import ModelTaskType, task_model_profile
+from server.model_tasks import generation_profile
+from server.provider_reliability import RetryPolicy, classify_provider_exception
 from server.services.ai_plan_context_service import build_plan_context
 from server.services.ai_plan_constraints import validate_plan_constraints
 from server.services.ai_plan_calendar import plan_calendar
@@ -165,8 +166,7 @@ def save_job(db: Session, user_id: int, model_name: str, prompt_hash: str, input
 
 
 def calculate_max_tokens(plan_weeks: int, runtime: EffectiveAISettings) -> int:
-    del plan_weeks, runtime
-    return task_model_profile(get_settings(), ModelTaskType.AI_PLAN_GENERATION).max_output_tokens
+    return generation_profile(get_settings(), plan_weeks, runtime.ai_timeout_seconds).max_output_tokens
 
 
 def call_ai_model(
@@ -174,6 +174,7 @@ def call_ai_model(
     user_prompt: str,
     plan_weeks: int,
     runtime: EffectiveAISettings,
+    attempt: int = 0,
 ) -> DeepSeekResult:
     if not runtime.ai_api_key:
         raise BadRequestError("AI_API_KEY is not configured.")
@@ -183,24 +184,22 @@ def call_ai_model(
     except ImportError as exc:
         raise BadRequestError("OpenAI-compatible SDK is not installed.") from exc
 
-    client = OpenAI(
-        api_key=runtime.ai_api_key,
-        base_url=runtime.ai_base_url,
-        timeout=runtime.ai_timeout_seconds,
-    )
-    profile = task_model_profile(get_settings(), ModelTaskType.AI_PLAN_GENERATION)
-    response = client.chat.completions.create(
-        model=runtime.ai_model,
-        messages=[
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user_prompt},
-        ],
-        temperature=runtime.temperature,
-        top_p=runtime.top_p,
-        max_tokens=calculate_max_tokens(plan_weeks, runtime),
-        response_format={"type": "json_object"},
-        extra_body={"thinking": {"type": "enabled" if profile.thinking_enabled else "disabled"}},
-    )
+    profile = generation_profile(get_settings(), plan_weeks, runtime.ai_timeout_seconds)
+    options = ({"reasoning_effort": profile.reasoning_effort} if profile.thinking_enabled
+               else {"temperature": runtime.temperature, "top_p": runtime.top_p})
+    with OpenAI(api_key=runtime.ai_api_key, base_url=runtime.ai_base_url,
+                timeout=profile.request_timeout_seconds, max_retries=0) as client:
+        response = client.chat.completions.create(
+            model=runtime.ai_model,
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
+            ],
+            max_tokens=profile.tokens_for_attempt(attempt),
+            response_format={"type": "json_object"},
+            extra_body={"thinking": {"type": "enabled" if profile.thinking_enabled else "disabled"}},
+            **options,
+        )
     choice = response.choices[0] if response.choices else None
     content = choice.message.content if choice else ""
     reasoning = getattr(choice.message, "reasoning_content", None) if choice else ""
@@ -387,9 +386,22 @@ def generate_validated_plan(system_prompt, user_prompt, payload, runtime, disabl
     """At most one schema retry. Safety/constraint violations never retry here."""
     results = []
     prompt = user_prompt
-    for attempt in range(2):
-        result = call_deepseek(system_prompt, prompt, payload.plan_weeks, runtime)
+    settings = get_settings()
+    policy = RetryPolicy(min(1, settings.provider_task_max_retries),
+                         settings.coach_agent_retry_initial_backoff_seconds,
+                         settings.coach_agent_retry_max_backoff_seconds)
+    for attempt in range(policy.max_attempts):
+        try:
+            result = call_deepseek(system_prompt, prompt, payload.plan_weeks, runtime, attempt)
+        except Exception as exc:
+            if not policy.can_retry(attempt=attempt, failure=classify_provider_exception(exc)):
+                raise
+            policy.wait(attempt=attempt)
+            continue
         results.append(result)
+        if (result.finish_reason == 'length' or not result.content.strip()) and attempt + 1 < policy.max_attempts:
+            prompt = user_prompt + '\n请重新返回完整紧凑的 JSON，缩短文字说明，保留每周全部课程、风险提示和约束。'
+            continue
         if result.finish_reason == 'length':
             raise AIPlanOutputError('OUTPUT_TRUNCATED', '模型输出达到长度上限，课表正文不完整；可缩短本次计划周数后再试')
         if not result.content.strip():
@@ -397,7 +409,7 @@ def generate_validated_plan(system_prompt, user_prompt, payload, runtime, disabl
         try:
             output = validate_generated_plan(result.content, payload, disabled_types)
         except AIPlanOutputError as exc:
-            retry = attempt == 0 and exc.category in {'OUTPUT_PARSE_FAILED', 'OUTPUT_SCHEMA_INVALID'}
+            retry = attempt + 1 < policy.max_attempts and exc.category in {'OUTPUT_PARSE_FAILED', 'OUTPUT_SCHEMA_INVALID'}
             logger.warning('ai_plan_output_validation category=%s attempt=%s retry=%s', exc.category, attempt + 1, retry)
             if not retry:
                 raise
@@ -470,6 +482,7 @@ def generate_ai_plan(db: Session, user_id: int, payload: AIPlanGenerateRequest) 
         "ai_coach_preference": preference_json,
         "ai_runtime_settings": {
             "model": runtime.ai_model,
+            "thinking_enabled": get_settings().coach_agent_thinking_mode == "enabled",
             "base_url": runtime.ai_base_url,
             "daily_limit": runtime.ai_plan_daily_limit,
             "cooldown_seconds": runtime.ai_plan_cooldown_seconds,

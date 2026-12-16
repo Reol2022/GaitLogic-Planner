@@ -187,7 +187,7 @@ def ai_output() -> str:
 
 
 def mock_deepseek(monkeypatch) -> None:
-    def fake_call(system_prompt: str, user_prompt: str, plan_weeks: int, runtime) -> DeepSeekResult:
+    def fake_call(system_prompt: str, user_prompt: str, plan_weeks: int, runtime, attempt=0) -> DeepSeekResult:
         return DeepSeekResult(content=ai_output(), input_tokens=100, output_tokens=200, total_tokens=300)
 
     monkeypatch.setattr("server.services.ai_plan_service.call_deepseek", fake_call)

@@ -124,14 +124,22 @@ def task_model_profile(settings: Settings, task_type: ModelTaskType) -> TaskMode
         profile_name="plan_reasoning",
         task_type=task_type,
         model=settings.ai_plan_generation_model or settings.deepseek_model,
-        # Generating a complete, structured multi-week plan already produces
-        # a large response.  Keep this request non-thinking so hidden
-        # reasoning cannot exhaust the response window or trigger retries.
-        thinking_enabled=False,
-        reasoning_effort=None,
+        thinking_enabled=settings.coach_agent_thinking_mode == "enabled",
+        reasoning_effort="high" if settings.coach_agent_thinking_mode == "enabled" else None,
         max_output_tokens=settings.ai_plan_generation_max_output_tokens,
-        request_timeout_seconds=settings.deepseek_timeout_seconds,
+        request_timeout_seconds=settings.ai_plan_generation_timeout_seconds or min(settings.deepseek_timeout_seconds, 270),
         **common,
+    )
+
+
+def generation_profile(settings: Settings, weeks: int, runtime_timeout: int) -> TaskModelProfile:
+    profile = task_model_profile(settings, ModelTaskType.AI_PLAN_GENERATION)
+    long_cycle = weeks >= 8 and profile.thinking_enabled
+    return replace(profile,
+        request_timeout_seconds=settings.ai_plan_generation_timeout_seconds or min(runtime_timeout, 270),
+        reasoning_effort="max" if long_cycle else profile.reasoning_effort,
+        max_output_tokens=profile.tokens_for_attempt(1) if long_cycle else profile.max_output_tokens,
+        max_retries=min(profile.max_retries, 1),
     )
 
 
@@ -140,7 +148,12 @@ def coach_intent_model_profile(settings: Settings, intent: object) -> TaskModelP
 
     value = str(getattr(intent, "value", intent))
     if value in {"CASUAL_CONVERSATION", "COACH_CAPABILITY_QUERY", "GENERAL_TRAINING_QUESTION"}:
-        return task_model_profile(settings, ModelTaskType.COACH_CHAT_FAST)
+        fast = task_model_profile(settings, ModelTaskType.COACH_CHAT_FAST)
+        enabled = (settings.gilo_thinking_mode == "enabled" or
+                   (settings.gilo_thinking_mode == "inherit" and settings.coach_agent_thinking_mode == "enabled"))
+        if value == "GENERAL_TRAINING_QUESTION" and enabled and settings.coach_provider_dialect != "openai_generic":
+            return replace(fast, thinking_enabled=True, reasoning_effort="low", max_output_tokens=4096)
+        return fast
     if value in {"PERSONAL_TRAINING_FACT_QUERY", "PERSONAL_TRAINING_STATUS"}:
         return task_model_profile(settings, ModelTaskType.COACH_FACT_QUERY)
     task = ModelTaskType.PLAN_DESIGN if value == "PLAN_ADJUSTMENT_ANALYSIS" else ModelTaskType.COACH_ANALYSIS

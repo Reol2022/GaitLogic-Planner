@@ -48,7 +48,10 @@ class Completions:
 
     def create(self, **kwargs):
         self.calls.append(kwargs)
-        return self.values.pop(0)
+        value = self.values.pop(0)
+        if isinstance(value, Exception):
+            raise value
+        return value
 
 
 class Client:
@@ -86,7 +89,7 @@ def test_weekly_profile_honours_thinking_policy_and_is_independent_from_ai_plan_
         ModelTaskType.WEEKLY_REVIEW_ANALYSIS,
     )
     assert enabled.thinking_enabled
-    assert not task_model_profile(
+    assert task_model_profile(
         settings(COACH_AGENT_THINKING_MODE="enabled"),
         ModelTaskType.AI_PLAN_GENERATION,
     ).thinking_enabled
@@ -105,8 +108,8 @@ def test_reasoning_only_length_is_retried_with_bounded_larger_budget():
     result = gateway.generate(profile=profile, schema=WeeklyReviewAnalysis, system_prompt="safe", input_payload={"fictional": True})
     assert result.value.overall_assessment == "ok"
     assert result.attempts == 2
-    assert [item["max_tokens"] for item in client.chat.completions.calls] == [16384, 24576]
-    assert [item["timeout"] for item in client.chat.completions.calls] == [300, 300]
+    assert [item["max_tokens"] for item in client.chat.completions.calls] == [20480, 30720]
+    assert [item["timeout"] for item in client.chat.completions.calls] == [190, 190]
     assert all(item["extra_body"] == {"thinking": {"type": "enabled"}} for item in client.chat.completions.calls)
     assert all(item["reasoning_effort"] == "high" for item in client.chat.completions.calls)
     assert all("temperature" not in item for item in client.chat.completions.calls)
@@ -171,3 +174,11 @@ def test_owned_sdk_client_is_released_after_task_call():
 
     assert client.closed is True
     assert gateway._client is None
+
+
+@pytest.mark.parametrize("bad", [TimeoutError(), response(content=""), response(content="{"), response(content="{}")])
+def test_weekly_one_retry_recovers(bad):
+    gateway, client = provider([bad, response(content=json.dumps(payload()))])
+    profile = task_model_profile(settings(COACH_AGENT_THINKING_MODE="enabled"), ModelTaskType.WEEKLY_REVIEW_ANALYSIS)
+    result = gateway.generate(profile=profile, schema=WeeklyReviewAnalysis, system_prompt="safe", input_payload={})
+    assert result.attempts == len(client.chat.completions.calls) == 2

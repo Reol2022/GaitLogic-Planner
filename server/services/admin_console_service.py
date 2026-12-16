@@ -84,7 +84,7 @@ def ai_state(db):
     for task in ModelTaskType:
         profile=task_model_profile(settings,task)
         profiles.append(dict(task=task.value,profile=profile.profile_name,model=config.model_name if task==ModelTaskType.AI_PLAN_GENERATION else profile.model,
-            thinking_enabled=profile.thinking_enabled,timeout_seconds=config.timeout_seconds if task==ModelTaskType.AI_PLAN_GENERATION else profile.request_timeout_seconds,source='database' if task==ModelTaskType.AI_PLAN_GENERATION and row else 'environment',editable=False))
+            thinking_enabled=profile.thinking_enabled,timeout_seconds=(settings.ai_plan_generation_timeout_seconds or min(config.timeout_seconds, 270)) if task==ModelTaskType.AI_PLAN_GENERATION else profile.request_timeout_seconds,source='database' if task==ModelTaskType.AI_PLAN_GENERATION and row else 'environment',editable=False))
     return dict(config=config.model_dump(),fingerprint=version,config_version=row.config_version if row else 0,initialized=row is not None,
         has_api_key=bool((row and row.deepseek_api_key) or settings.ai_api_key),
         source='database' if row else 'environment_defaults',profiles=profiles,

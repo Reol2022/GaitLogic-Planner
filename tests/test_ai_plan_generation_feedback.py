@@ -154,7 +154,7 @@ def test_truncation_and_empty_outputs_have_specific_errors(monkeypatch,result,ca
     def fake(*args):calls.append(1);return result
     monkeypatch.setattr(service,'call_deepseek',fake)
     with pytest.raises(service.AIPlanOutputError) as error:service.generate_validated_plan('s','u',request(),SimpleNamespace())
-    assert len(calls)==1 and error.value.category==category
+    assert len(calls)==2 and error.value.category==category
 
 
 def test_generation_orchestration_saves_partial_week_and_charges_only_success(monkeypatch):
@@ -181,3 +181,45 @@ def test_generation_orchestration_saves_partial_week_and_charges_only_success(mo
     data['weeks'][0]['workouts'][1]['date']='2026-11-15'
     with pytest.raises(service.AIPlanOutputError):service.generate_ai_plan(db,123,payload)
     assert len(saved)==1 and quota.used_count==1
+
+
+@pytest.mark.parametrize("weeks,effort,budgets", [(7, "high", [32768, 49152]), (8, "max", [49152, 65536])])
+def test_plan_sdk_budget_and_truncated_retry(monkeypatch, weeks, effort, budgets):
+    import openai
+    from planner_core.config import Settings
+    cfg = Settings(_env_file=None, COACH_AGENT_THINKING_MODE="enabled", AI_PLAN_GENERATION_TIMEOUT_SECONDS=260)
+    monkeypatch.setattr(service, "get_settings", lambda: cfg)
+    calls = []
+    class SDK:
+        def __init__(self, **opts):
+            assert opts["timeout"] == 260 and opts["max_retries"] == 0
+            self.chat = SimpleNamespace(completions=self)
+        def __enter__(self):
+            return self
+        def __exit__(self, *args):
+            pass
+        def create(self, **opts):
+            calls.append(opts)
+            msg = SimpleNamespace(content="{}" if len(calls)==2 else "", reasoning_content="private-marker")
+            return SimpleNamespace(choices=[SimpleNamespace(message=msg, finish_reason="length" if len(calls)==1 else "stop")])
+    monkeypatch.setattr(openai, "OpenAI", SDK)
+    monkeypatch.setattr(service, "validate_generated_plan", lambda *args: {})
+    runtime = SimpleNamespace(ai_api_key="fake", ai_base_url="https://example.invalid", ai_model="deepseek-v4-flash", ai_timeout_seconds=120)
+    service.generate_validated_plan("s", "u", SimpleNamespace(plan_weeks=weeks), runtime)
+    assert [c["max_tokens"] for c in calls] == budgets
+    assert all(c["extra_body"]["thinking"]["type"]=="enabled" and c["reasoning_effort"]==effort for c in calls)
+    assert all("temperature" not in c and "top_p" not in c for c in calls)
+    assert "private-marker" not in str(calls)
+
+
+def test_plan_timeout_and_truncation_share_retry_limit(monkeypatch):
+    calls = []
+    def fake(*args):
+        calls.append(args)
+        if len(calls)==1:
+            raise TimeoutError()
+        return service.DeepSeekResult(content="", finish_reason="length")
+    monkeypatch.setattr(service, "call_deepseek", fake)
+    with pytest.raises(service.AIPlanOutputError) as error:
+        service.generate_validated_plan("s", "u", request(), SimpleNamespace())
+    assert error.value.category=="OUTPUT_TRUNCATED" and len(calls)==2

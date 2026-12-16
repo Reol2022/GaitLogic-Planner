@@ -42,9 +42,10 @@ def test_chat_override_is_scoped():
     for intent in (AgentIntent.TODAY_RECOMMENDATION, AgentIntent.PERSONAL_TRAINING_ANALYSIS,
                    AgentIntent.PLAN_ADJUSTMENT_ANALYSIS):
         assert coach_intent_model_profile(cfg, intent).thinking_enabled
-    for intent in (AgentIntent.CASUAL_CONVERSATION, AgentIntent.PERSONAL_TRAINING_FACT_QUERY,
-                   AgentIntent.GENERAL_TRAINING_QUESTION):
+    for intent in (AgentIntent.CASUAL_CONVERSATION, AgentIntent.PERSONAL_TRAINING_FACT_QUERY):
         assert not coach_intent_model_profile(cfg, intent).thinking_enabled
+    general = coach_intent_model_profile(cfg, AgentIntent.GENERAL_TRAINING_QUESTION)
+    assert general.thinking_enabled and general.reasoning_effort == "low"
     for task in (ModelTaskType.PLAN_DESIGN, ModelTaskType.WEEKLY_REVIEW_ANALYSIS,
                  ModelTaskType.AI_PLAN_GENERATION):
         assert not task_model_profile(cfg, task).thinking_enabled

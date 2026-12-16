@@ -670,22 +670,32 @@ COACH_AGENT_MAX_RETRIES=1
 COACH_AGENT_MAX_OUTPUT_TOKENS=2000
 ```
 
-### Gilo 对话思考模式（待发布）
+### Gilo 与训练规划的思考模式
 
-DeepSeek Flash 可单独开启 Gilo 训练分析、今日建议和计划讨论的思考模式。以下配置保留其他工作流的非思考设置。
+DeepSeek Flash 的训练分析、周复盘与课表生成可按下列配置启用思考。
 
 ```env
 COACH_AGENT_BASE_URL=https://api.deepseek.com/v1
 COACH_AGENT_MODEL=deepseek-v4-flash
-COACH_AGENT_THINKING_MODE=disabled
+COACH_AGENT_THINKING_MODE=enabled
 GILO_THINKING_MODE=enabled
+WEEKLY_REVIEW_MAX_OUTPUT_TOKENS=20480
+WEEKLY_REVIEW_TIMEOUT_SECONDS=190
+PLAN_DESIGN_MAX_OUTPUT_TOKENS=24576
+PLAN_DESIGN_TIMEOUT_SECONDS=190
+AI_PLAN_GENERATION_MAX_OUTPUT_TOKENS=32768
+AI_PLAN_GENERATION_TIMEOUT_SECONDS=260
+PROVIDER_TASK_MAX_RETRIES=1
+PROVIDER_TASK_RETRY_TOKEN_MULTIPLIER=1.5
 COACH_AGENT_RESPONSE_FORMAT_MODE=json_object
 COACH_ANALYSIS_REASONING_EFFORT=high
 COACH_ANALYSIS_MAX_OUTPUT_TOKENS=8192
 ```
 
-- `GILO_THINKING_MODE` 可选 `enabled`、`disabled` 或 `inherit`。旧环境缺少该项时沿用共享设置。回退时设为 `disabled` 并重启后端。闲聊、通用问答和简单事实查询保持轻量模式。
-- `COACH_AGENT_THINKING_MODE` 控制共享任务。现有分析、周复盘和课表设计配置在 `enabled` 或 `unset` 时启用思考，在 `disabled` 时关闭。Gilo 对话开关不改变独立周复盘和 AI 课表生成。计划讨论仍按 `PLAN_DESIGN_MODEL` 或 `AI_MODEL` / `DEEPSEEK_MODEL` 选模型。
+- `GILO_THINKING_MODE` 可选 `enabled`、`disabled` 或 `inherit`。旧环境缺少该项时沿用共享设置。回退时设为 `disabled` 并重启后端。闲聊和简单事实查询关闭思考，启用后通用训练知识使用低强度思考。
+- `COACH_AGENT_THINKING_MODE` 控制共享任务。现有分析、周复盘和课表设计配置在 `enabled` 或 `unset` 时启用思考，在 `disabled` 时关闭。AI 课表生成仅在共享设置为 `enabled` 时开启思考。回退周复盘与课表生成时将共享设置改为 `disabled`，重启后端。
+- 默认按 8 周划分长周期。1 至 7 周使用 high，8 至 16 周使用 max 并将首次输出额度放大 1.5 倍。课表生成请求超时优先使用专用配置，缺省沿用管理端配置且单次最多 270 秒。课表生成的传输异常与格式修复共用一次重试，输出上限为 65536 tokens。训练安全和约束冲突直接终止。
+- 反向代理应仅为 `/api/ai-plan/generate` 设置 580 秒读取超时，为 `/api/weekly-reviews/generate`、`/api/weekly-reviews/graph` 和周复盘提案修订设置 860 秒。周复盘有两个模型阶段，各可重试一次。调整预算时同步核对前端等待时限。计划讨论仍按 `PLAN_DESIGN_MODEL` 或 `AI_MODEL` / `DEEPSEEK_MODEL` 选模型。
 - Gilo 仅在一次请求内保留模型工具调用轮次，按原顺序回传 `reasoning_content`、工具调用和对应结果。下一条用户消息通过用户消息内的历史摘要或对话文本提供上下文，不重放旧的原生 assistant 消息。推理内容不进入对话存储、进度事件或日志。
 - `COACH_PROVIDER_DIALECT=openai_generic` 不发送 DeepSeek 专用参数。官方 Flash 使用 `json_object`，其他支持结构化输出的端点可配置 `json_schema`。服务端继续校验 JSON、事实引用与安全边界。
 - 思考和最终 JSON 共用输出额度。请求过大时优先缩减旧对话，并为最终回答保留输出空间。仍超过硬上限会在本地停止。启用后关注首字延迟、推理 token 用量、截断和降级率。接口约定见 [DeepSeek 思考模式](https://api-docs.deepseek.com/zh-cn/guides/thinking_mode/)。

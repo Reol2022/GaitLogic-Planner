@@ -230,7 +230,12 @@ class StructuredTaskProvider:
                     )
                     span.set_status("FAILED", error_code=exc.category.value)
                     failure = provider_failure(exc.category)
-                    if policy.can_retry(attempt=attempt, failure=failure):
+                    repairable = exc.category in {
+                        ProviderFailureCategory.PROVIDER_INVALID_JSON,
+                        ProviderFailureCategory.PROVIDER_SCHEMA_ERROR,
+                        ProviderFailureCategory.PROVIDER_EMPTY_CONTENT,
+                    }
+                    if policy.can_retry(attempt=attempt, failure=failure) or (repairable and attempt + 1 < policy.max_attempts):
                         self._release_owned_client()
                         policy.wait(attempt=attempt, sleeper=self.sleeper)
                         continue

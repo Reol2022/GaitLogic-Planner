@@ -339,10 +339,10 @@ class Settings(BaseSettings):
         default=None, validation_alias="WEEKLY_REVIEW_MODEL"
     )
     weekly_review_max_output_tokens: int = Field(
-        default=16384, ge=1024, le=65536, validation_alias="WEEKLY_REVIEW_MAX_OUTPUT_TOKENS"
+        default=20480, ge=1024, le=65536, validation_alias="WEEKLY_REVIEW_MAX_OUTPUT_TOKENS"
     )
     weekly_review_timeout_seconds: int = Field(
-        default=300, ge=30, le=600, validation_alias="WEEKLY_REVIEW_TIMEOUT_SECONDS"
+        default=190, ge=30, le=600, validation_alias="WEEKLY_REVIEW_TIMEOUT_SECONDS"
     )
     weekly_review_reasoning_effort: Literal["low", "high", "max"] = Field(
         default="high", validation_alias="WEEKLY_REVIEW_REASONING_EFFORT"
@@ -351,10 +351,10 @@ class Settings(BaseSettings):
         default=None, validation_alias="PLAN_DESIGN_MODEL"
     )
     plan_design_max_output_tokens: int = Field(
-        default=16384, ge=1024, le=65536, validation_alias="PLAN_DESIGN_MAX_OUTPUT_TOKENS"
+        default=24576, ge=1024, le=65536, validation_alias="PLAN_DESIGN_MAX_OUTPUT_TOKENS"
     )
     plan_design_timeout_seconds: int = Field(
-        default=300, ge=30, le=600, validation_alias="PLAN_DESIGN_TIMEOUT_SECONDS"
+        default=190, ge=30, le=600, validation_alias="PLAN_DESIGN_TIMEOUT_SECONDS"
     )
     plan_design_reasoning_effort: Literal["low", "high", "max"] = Field(
         default="high", validation_alias="PLAN_DESIGN_REASONING_EFFORT"
@@ -363,10 +363,13 @@ class Settings(BaseSettings):
         default=None, validation_alias="AI_PLAN_GENERATION_MODEL"
     )
     ai_plan_generation_max_output_tokens: int = Field(
-        default=24000, ge=4096, le=65536, validation_alias="AI_PLAN_GENERATION_MAX_OUTPUT_TOKENS"
+        default=32768, ge=4096, le=65536, validation_alias="AI_PLAN_GENERATION_MAX_OUTPUT_TOKENS"
+    )
+    ai_plan_generation_timeout_seconds: int | None = Field(
+        default=None, ge=10, le=270, validation_alias="AI_PLAN_GENERATION_TIMEOUT_SECONDS"
     )
     provider_task_max_retries: int = Field(
-        default=2, ge=0, le=2, validation_alias="PROVIDER_TASK_MAX_RETRIES"
+        default=1, ge=0, le=2, validation_alias="PROVIDER_TASK_MAX_RETRIES"
     )
     provider_task_retry_token_multiplier: float = Field(
         default=1.5, ge=1.0, le=2.0, validation_alias="PROVIDER_TASK_RETRY_TOKEN_MULTIPLIER"
