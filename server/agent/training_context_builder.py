@@ -129,7 +129,7 @@ class AgentTrainingContextBuilder(AgentContextBuilder):
                         "start_date": today.isoformat(), "end_date": (today + timedelta(days=6)).isoformat(),
                     }))
                 if ("user_reported_race_date" in review or "race_date_unconfirmed" in review) and "get_current_training_cycle" in available_tools:
-                    preloads.append(("get_current_training_cycle", {}))
+                    preloads.insert(len(policy.tool_preloads), ("get_current_training_cycle", {}))
         if request.historical_recall and "get_current_training_cycle" in available_tools:
             if not any(name == "get_current_training_cycle" for name, _ in preloads):
                 preloads.insert(0, ("get_current_training_cycle", {}))
@@ -145,6 +145,15 @@ class AgentTrainingContextBuilder(AgentContextBuilder):
             result = self._invoke(name, arguments, context, trace)
             context = merge_agent_tool_results(context, [result])
         if request.intent.value == "TODAY_RECOMMENDATION":
+            cycle = context.current_cycle or {}
+            race_date = cycle.get("target_race_date") if cycle.get("is_active") else None
+            review = dict(context.today_review or {})
+            if race_date and review.get("race_date_unconfirmed"):
+                weekend = review.get("reported_race_weekend")
+                if weekend and race_date in weekend:
+                    review.pop("race_date_unconfirmed")
+                    review["confirmed_cycle_race_date"] = race_date
+                    context = context.model_copy(update={"today_review": review})
             conflict = reported_plan_conflict(context)
             if conflict:
                 context = context.model_copy(update={

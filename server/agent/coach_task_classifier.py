@@ -57,6 +57,11 @@ class CoachTaskClassifier:
         normalized = message.strip().lower()
         if is_non_owner_training_subject(normalized):
             return AgentIntent.CASUAL_CONVERSATION
+        # A style-only follow-up should keep the preceding daily task.
+        if normalized.strip("。，！!？? ") in {"不要废话", "别废话", "说重点", "直接说", "只说结论", "只要结论", "简短点", "为什么"}:
+            previous = next((t.content for t in reversed(conversation_context or []) if t.role == "user"), "")
+            if not is_non_owner_training_subject(previous) and any(m in previous for m in cls._TODAY_MARKERS):
+                return AgentIntent.TODAY_RECOMMENDATION
         if any(marker in normalized for marker in cls._STATUS_MARKERS):
             return AgentIntent.PERSONAL_TRAINING_STATUS
         if any(marker in normalized for marker in cls._STATE_MARKERS):

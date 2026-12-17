@@ -105,7 +105,7 @@ def test_daily_review_compacts_old_turns_and_retries_wrong_green_light(monkeypat
     result, gateway = ask(monkeypatch, 2, flash(coach_context_hard_tokens=32000), fake, long_history=True)
     assert result.status == "SUCCEEDED", result.limitations
     assert result.today_recommendation.decision == "CONSIDER_ADJUSTMENT"
-    assert "考虑缩短" in result.answer
+    assert result.answer.startswith("今天改跑短距离恢复跑")
     assert "周三是 10–12 公里，正式课表是 26 公里" in result.answer
     assert len(fake.completions.calls) == 2
     assert "final TODAY narrative retry" in fake.completions.calls[1]["messages"][0]["content"]
@@ -176,3 +176,68 @@ def test_linked_activity_comparison_and_scoped_paces():
     assert not _focused_claim_errors("external_activity:1 平均配速198 s/km。", context)
     for line in ("本次总里程为99公里。", "实际平均配速是2:30/km。", "external_activity:1 平均配速203 s/km。"):
         assert _focused_claim_errors(line, context)
+
+
+def test_weekend_followup_keeps_constraints_and_one_action(monkeypatch):
+    deps = configured_dependencies()
+    deps.cycle = NS(id=1, name="冬季", blocks=[], start_date=NOW.date(), actual_start_date=None,
+                    end_date=NOW.date()+timedelta(days=12), actual_end_date=None, goal="半马",
+                    target_race_date=NOW.date()+timedelta(days=11))
+    workout = deps.today[2][0]
+    workout.planned_distance_km = 26
+    workout.focus_note = "降级为 8 公里轻松跑。"
+    fake = FakeClient([daily_response("今天建议短距离恢复跑。" + "不追求目标距离。" * 8)])
+    cfg = flash(coach_context_hard_tokens=32000)
+    gateway = OpenAICompatibleAgentGateway(cfg, client_factory=lambda *_: fake)
+    svc = service(monkeypatch, deps=deps, gateway=gateway, configured=cfg)
+    svc.clock = lambda: NOW
+    result = svc.query(user_id=135, payload=StoredCoachQueryRequest(
+        message="所以说今天跑什么，你不要废话", conversation_context=[
+            turn("本周六有递增长距离，今天该跑什么"), turn("正式计划是长距离", "assistant"),
+            turn("我下周末有一个半马比赛，昨天跑了强度，所以你觉得今天该跑什么"),
+            turn("你下周日比赛", "assistant")]))
+    assert result.status == "SUCCEEDED", result.limitations
+    assert len(result.answer) <= 50 and "8 公里" in result.answer and "26" not in result.answer, result.answer
+    messages = fake.completions.calls[0]["messages"]
+    assert "Answer style DIRECT" in messages[0]["content"]
+    review = json.loads(messages[1]["content"])["context"]["today_review"]
+    assert review["reported_race_weekend"] == ["2026-12-26", "2026-12-27"]
+    assert review["confirmed_cycle_race_date"] == "2026-12-27" and "race_date_unconfirmed" not in review
+    assert review["reported_recent_effort"] and review["reported_upcoming_session"]
+    assert {"get_current_training_cycle", "get_training_plan_window"} <= {t.tool_name for t in result.tool_calls}
+
+
+def test_daily_memory_respects_corrections_and_midnight():
+    from server.agent.today_recommendation import today_review
+    ctx = NS(current_time=NOW, stored_history=True, conversation_context=[
+        turn("昨天跑了强度，本周六还有递增长距离，下周末半马")])
+    assert not today_review(ctx, "昨天没跑强度，周六长距离取消了，半马不比了")
+    ctx.conversation_context = [turn("昨天跑了强度", stamp=NOW - timedelta(days=1)), turn("昨天跑了强度", "assistant")]
+    assert not today_review(ctx, "今天跑什么")
+
+
+@pytest.mark.parametrize("note", ["降级为26公里", "降级为30km", "降级为8–10公里", "降级为8公里间歇",
+    "如果状态很好降级为8公里", "降级为6公里；降级为8公里"])
+def test_downgrade_rejects_ambiguous_or_unsafe_numbers(note):
+    from server.agent.today_recommendation import _verified_easy_target
+    plan = dict(sessions=[{}], training_type="easy", completion_status="not_started",
+                distance_or_duration_target="26 km", notes=note)
+    assert _verified_easy_target(plan, "CONSIDER_ADJUSTMENT") is None
+
+
+def test_daily_styles_and_safety_precedence():
+    from server.agent.coach_task_classifier import CoachTaskClassifier
+    from server.agent.today_recommendation import render_today_answer
+
+    assert CoachTaskClassifier.classify("不要废话", [turn("今天跑什么")]) == AgentIntent.TODAY_RECOMMENDATION
+    plan = dict(sessions=[{}], training_type="easy", completion_status="not_started", workout_status="PLANNED",
+                date=NOW.date().isoformat(), distance_or_duration_target="8 km", notes="降级为5km")
+    ctx = NS(current_time=NOW, today_evaluation={"decision": "passed", "risk_level": "LOW"},
+             today_review=None, today_workout=plan)
+    assert "8 公里" in render_today_answer(ctx, "今天跑什么，不要废话", "今天按计划轻松跑。")
+    ctx.today_review = {"reported_recent_effort": True}
+    assert "休息" in render_today_answer(ctx, "今天跑什么", "我建议今天休息。明天再考虑恢复跑。")
+    assert "公里" not in render_today_answer(ctx, "今天跑什么", "我建议今天休息。明天再考虑恢复跑。")
+    assert render_today_answer(ctx, "为什么", "详细说明" * 100) == "详细说明" * 100
+    ctx.today_evaluation["risk_level"] = "HIGH"
+    assert "休息" in render_today_answer(ctx, "直接说", "今天轻松跑。")

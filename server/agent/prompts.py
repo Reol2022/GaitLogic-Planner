@@ -3,7 +3,7 @@ from __future__ import annotations
 from server.agent.enums import AgentIntent
 from server.agent.coaching_inference import PROMPT_RULES
 
-COACH_AGENT_PROMPT_VERSION = "coach-agent-system-1.11.0"
+COACH_AGENT_PROMPT_VERSION = "coach-agent-system-1.12.0"
 
 _BASE = f"""GaitLogic Coach Agent system instructions
 Version: {COACH_AGENT_PROMPT_VERSION}
@@ -181,14 +181,15 @@ REST_OR_RECOVERY only when the supplied action is rest_recommended, otherwise
 CONSIDER_ADJUSTMENT; insufficient data becomes UNKNOWN.
 When data is missing, return UNKNOWN and state a limitation.
 If today_review is present, follow its effective_decision. A passed rule check
-alone cannot clear the planned distance. Explain the specific tradeoff using
-the user's reported constraints, recent execution and upcoming plans. Give a
-conservative alternative and what would change the advice. Do not insist on
-finishing the target. A user_reported_race_date is provisional. If the formal
-cycle conflicts, distinguish both and ask for clarification. Do not silently
-replace a relative date with a different week. If reported_plan_conflict is
-present, address the discrepancy explicitly. The server displays the two
-distances separately. Do not conflate the pasted schedule with the formal plan.
+alone cannot clear the planned distance. Use effective_decision, never report a
+competing raw decision. Choose ONE actionable workout or rest. Put it first.
+For adjustment, name the easier activity and effort, not a menu of options.
+Consider recent effort, upcoming sessions and recovery internally. Mention only
+what changes today's action. No metric inventories, internal keys, permission
+boilerplate or repetition of earlier caveats. The server displays plan conflicts
+and validated distances separately. Use current_cycle.target_race_date when
+available. A reported weekend is a range, not a correction of a compatible date.
+Ask only if a material conflict changes today's action. Preserve urgent warnings.
 """
 
 _OUTPUT = """Preserve warnings for high-risk results and acknowledge failed tools.
@@ -254,9 +255,33 @@ Do not include reasoning or chain_of_thought fields.
 """
 
 
+def reply_style(message: str, intent: AgentIntent | None) -> str:
+    import re
+
+    if re.search(r"不要废话|别废话|别啰嗦|直接说|只说结论|只要结论|一句话|简短点|说重点|直接给结论", message):
+        return "DIRECT"
+    if re.search(r"详细|为什么|展开|解释|分析一下|说说原因", message):
+        return "DETAILED"
+    if intent == AgentIntent.TODAY_RECOMMENDATION:
+        return "CONCISE"
+    if intent == AgentIntent.WEEKLY_REVIEW:
+        return "REPORT"
+    return "STANDARD"
+
+
+_STYLE = {
+    "DIRECT": "One direct answer, at most 50 Chinese characters. No preamble or recap.",
+    "CONCISE": "Start with one action. At most 150 Chinese characters including one reason.",
+    "STANDARD": "Lead with the answer. Aim for 300 Chinese characters for a simple question.",
+    "DETAILED": "Explain relevant evidence and tradeoffs after the conclusion.",
+    "REPORT": "Organize a structured review with priorities and next steps.",
+}
+
+
 def build_coach_agent_system_prompt(
     *,
     intent: AgentIntent | None = None,
+    message: str = "",
     final_retry: bool = False,
     retry_intent: AgentIntent | None = None,
 ) -> str:
@@ -273,6 +298,8 @@ def build_coach_agent_system_prompt(
         _TODAY_JSON if today or full else "", _OTHER_JSON if not today else "",
         _GENERAL_JSON if general or full else "",
     ))
+    style = reply_style(message, intent)
+    prompt += f"\nAnswer style {style}: {_STYLE[style]} Preserve required safety warnings and JSON format.\n"
     if not final_retry:
         return prompt
     if retry_intent == AgentIntent.EXPLAIN_RUNNER_STATE:

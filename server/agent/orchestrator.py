@@ -577,6 +577,7 @@ class GaitLogicCoachAgent:
         try:
             output = self.gateway.generate(
                 system_instructions=build_coach_agent_system_prompt(
+                    message=request.message,
                     intent=request.intent,
                     final_retry=final_retry,
                     retry_intent=request.intent if final_retry else None,

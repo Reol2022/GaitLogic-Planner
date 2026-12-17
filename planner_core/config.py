@@ -166,7 +166,7 @@ class Settings(BaseSettings):
         validation_alias="AGENT_MAX_TOOL_ROUNDS",
     )
     agent_max_tool_calls: int = Field(
-        default=6,
+        default=7,
         ge=0,
         le=20,
         validation_alias="AGENT_MAX_TOOL_CALLS",

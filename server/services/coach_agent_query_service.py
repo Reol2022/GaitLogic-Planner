@@ -23,6 +23,7 @@ from server.agent.schemas import AgentContext, AgentLimits, AgentNotice, AgentRe
 from server.agent.tools.dependencies import CoachAgentToolDependencies
 from server.agent.tools.factory import build_coach_agent_tool_registry
 from server.agent.tools.knowledge_tools import build_configured_knowledge_tool
+from server.agent.today_recommendation import render_today_answer
 from server.agent.training_context_builder import AgentTrainingContextBuilder
 from server.services.runner_memory import context_memory
 from server.agent.trace import AgentTrace
@@ -438,11 +439,8 @@ class CoachAgentQueryService:
                 ][:20]
             )
             answer = agent_response.answer
-            conflict = (context.today_review or {}).get("reported_plan_conflict") if context else None
-            if conflict and answer:
-                # The model's qualitative TODAY contract forbids numeric targets.
-                # Render the compared distances only from the validated table and plan.
-                answer = f"{conflict}\n\n{answer}"
+            if context and agent_response.intent == AgentIntent.TODAY_RECOMMENDATION and answer:
+                answer = render_today_answer(context, payload.message, answer)
             return CoachQueryResponse(
                 request_id=agent_response.request_id,
                 trace_id=agent_response.trace_id,
@@ -518,7 +516,8 @@ class CoachAgentQueryService:
             trace_id=agent_response.trace_id,
             status="DEGRADED",
             intent=intent,
-            answer=fallback.answer,
+            answer=(render_today_answer(context, payload.message, fallback.answer, degraded=True)
+                    if context and intent == AgentIntent.TODAY_RECOMMENDATION and fallback.answer else fallback.answer),
             summary=fallback.summary,
             risk_level=fallback.risk_level,
             today_recommendation=fallback.today_recommendation,
