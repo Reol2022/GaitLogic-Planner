@@ -34,6 +34,7 @@ def assess_plan_context(payload: AIPlanGenerateRequest, db: Session = Depends(ge
 
 
 def to_generate_response(draft) -> AIPlanGenerateResponse:
+    rows,validation = ai_plan_service.draft_prescriptions(draft)
     return AIPlanGenerateResponse(
         job_id=draft.job_id,
         draft_id=draft.id,
@@ -41,7 +42,8 @@ def to_generate_response(draft) -> AIPlanGenerateResponse:
         goal=draft.goal,
         summary=draft.summary,
         risk_notes=draft.risk_notes or [],
-        workouts=draft.workouts,
+        workouts=rows,
+        prescription_validation=validation,
     )
 
 
@@ -71,6 +73,7 @@ def get_ai_plan_draft(
 ):
     draft = ai_plan_service.get_draft(db, draft_id, current_user.id)
     result = AIPlanDraftDetail.model_validate(draft)
+    result.workouts,result.prescription_validation=ai_plan_service.draft_prescriptions(draft)
     saved_context = (draft.job.input_json or {}).get('plan_context') if draft.job and draft.job.user_id == current_user.id else None
     if saved_context:
         result.plan_context = PlanContextRead.model_validate(saved_context)

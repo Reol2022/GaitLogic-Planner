@@ -33,6 +33,7 @@ export function planPayload(values: Record<string, string>, daily: Record<string
   payload.daily_available_minutes = available;
   if (Object.keys(available).length === 7 && days.filter(day => !rests.includes(day) && available[day] > 0).length < Number(payload.available_training_days_per_week)) throw new Error('每日可用时间与训练天数冲突');
   if ((payload.recent_pb_distance == null) !== (payload.recent_pb_result == null)) throw new Error('PB 距离和成绩需同时填写或同时留空');
+  payload.require_structured_prescription = true;
   return payload;
 }
 export function planEnd(values: Record<string, string>): string {

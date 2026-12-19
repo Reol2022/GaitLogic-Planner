@@ -256,6 +256,18 @@
             />
           </div>
           <details v-if="currentDraft.plan_context" class="context-assessment"><summary>本次生成依据与约束</summary><p>生成时快照：{{ currentDraft.plan_context.as_of_date }}，不是最新恢复结论。</p><template v-if="currentDraft.plan_context.hard_constraints"><p>每周最多 {{ currentDraft.plan_context.hard_constraints.available_training_days_per_week }} 天；固定休息日：{{ currentDraft.plan_context.hard_constraints.fixed_rest_days.join('、') || '未指定' }}；双跑：{{ currentDraft.plan_context.hard_constraints.can_double_run ? '允许' : '不允许' }}。</p><p>每日时间上限：{{ JSON.stringify(currentDraft.plan_context.hard_constraints.daily_available_minutes) }} 分钟；禁用课型：{{ currentDraft.plan_context.hard_constraints.excluded_workout_types.join('、') || '未指定' }}。</p></template><p v-for="issue in currentDraft.plan_context.feasibility" :key="issue.code">{{ issue.message }}</p></details>
+          <details v-if="currentDraft.prescription_validation" class="context-assessment" open>
+            <summary>训练处方校验</summary>
+            <p>{{ currentDraft.prescription_validation.status === 'STRUCTURED_CHECKED'
+              ? '已校验结构化分段和数值，强度为计划区间。'
+              : '部分训练只有文字处方，分段和强度分布尚无法完整核对。' }}</p>
+            <p v-for="(week,index) in currentDraft.prescription_validation.weeks" :key="index">
+              {{ week.block_name || '第 ' + (index + 1) + ' 周' }} · {{ week.planned_distance_km }} km
+              {{ week.distance_kind === 'ESTIMATED' ? '（估算区间 ' + week.distance_bounds_km?.join('–') + ' km）' : week.distance_kind === 'UNKNOWN' ? '（分段待核对）' : '' }} ·
+              {{ week.training_days }} 天 / {{ week.training_sessions }} 次 ·
+              质量课分段 {{ week.planned_quality_distance_km === null ? '待核对' : week.planned_quality_distance_km + ' km' }}
+            </p>
+          </details>
           <div class="draft-actions">
             <el-button type="primary" :disabled="currentDraft.status !== 'draft' || applying" :loading="applying" @click="apply(currentDraft.id)">
               保存并启用
@@ -285,7 +297,7 @@
               <el-table-column prop="weekday" label="星期" width="70" />
               <el-table-column prop="planned_content" label="训练内容" min-width="220" show-overflow-tooltip />
               <el-table-column prop="focus_note" label="训练目的 / 执行提示" min-width="220" show-overflow-tooltip />
-              <el-table-column prop="planned_distance_km" label="km" width="70" />
+              <el-table-column label="km" width="110"><template #default="{ row }">{{ row.planned_distance_km ?? '—' }}{{ row.prescription_totals?.distance_m.kind === 'ESTIMATED' ? '（估算）' : '' }}</template></el-table-column>
               <el-table-column prop="main_type_raw" label="类型" width="80" />
               <el-table-column prop="target_pace_text" label="目标配速" width="130" show-overflow-tooltip />
             </el-table>
@@ -295,7 +307,7 @@
               <el-table :data="group.items" size="small">
                 <el-table-column prop="workout_date" label="日期" width="110" />
                 <el-table-column prop="planned_content" label="训练内容" min-width="260" show-overflow-tooltip />
-                <el-table-column prop="planned_distance_km" label="km" width="70" />
+                <el-table-column label="km" width="110"><template #default="{ row }">{{ row.planned_distance_km ?? '—' }}{{ row.prescription_totals?.distance_m.kind === 'ESTIMATED' ? '（估算）' : '' }}</template></el-table-column>
                 <el-table-column prop="main_type_raw" label="类型" width="80" />
               </el-table>
             </el-collapse-item>
@@ -430,7 +442,7 @@ async function acceptContextMileage(){
   try{await ElMessageBox.confirm('将覆盖表单中对应的跑量字段。每周训练天数、目标和其他约束不会改变，是否继续？','确认使用已记录跑量',{confirmButtonText:'采用统计值',cancelButtonText:'保留手动输入'});}catch{return;}
   Object.assign(form,values);acceptedValues.value=values;
 }
-function generationPayload():AIPlanGeneratePayload{const minutes:Record<string,number>={};for(const [day,value] of Object.entries(dailyMinutes))if(typeof value==='number')minutes[day]=value;return {...form,daily_available_minutes:minutes,recent_pb_distance:form.recent_pb_distance || null,recent_pb_result:form.recent_pb_result || null,injury_notes:form.injury_notes || null,training_preferences:form.training_preferences || null,target_race_name:form.target_race_name || null,target_race_date:form.target_race_date || null,target_result:form.target_result || null,long_run_preferred_day:form.long_run_preferred_day || null};}
+function generationPayload():AIPlanGeneratePayload{const minutes:Record<string,number>={};for(const [day,value] of Object.entries(dailyMinutes))if(typeof value==='number')minutes[day]=value;return {...form,require_structured_prescription:true,daily_available_minutes:minutes,recent_pb_distance:form.recent_pb_distance || null,recent_pb_result:form.recent_pb_result || null,injury_notes:form.injury_notes || null,training_preferences:form.training_preferences || null,target_race_name:form.target_race_name || null,target_race_date:form.target_race_date || null,target_result:form.target_result || null,long_run_preferred_day:form.long_run_preferred_day || null};}
 
 const quota = ref<AIPlanQuota | null>(null);
 const drafts = ref<AIPlanDraft[]>([]);

@@ -7,6 +7,8 @@ import re
 from planner_core.utils.excel_parse import normalize_workout_main_type
 from server.common.exceptions import BadRequestError
 from server.schemas.ai_plan import AIPlanGenerateRequest, WEEKDAYS
+from server.domain.structured_workout import WorkoutSpecification, validate_prescription_totals
+from pydantic import ValidationError
 from server.services.ai_plan_context_service import _seconds
 from server.services.ai_plan_calendar import plan_calendar
 
@@ -36,11 +38,19 @@ def validate_plan_constraints(output: dict, request: AIPlanGenerateRequest, disa
     disabled = {normalize_workout_main_type(value) for value in [*request.excluded_workout_types, *disabled_types]}
     by_day = defaultdict(list)
     high_dates = set()
+    threshold_sessions = defaultdict(int)
+    double_threshold_claims = set()
+    versioned = output.get('prescription_version') == '1.0'
+    if request.require_structured_prescription and not versioned:
+        reject('当前请求要求结构化训练处方版本 1.0。')
+    if output.get('prescription_version') not in (None, '1.0'):
+        reject('训练处方版本未知。')
     for week_index, week in enumerate(output['weeks']):
         if not week['workouts']:
             reject('不能返回空训练周。')
         training_days = set()
         total_km = 0.0
+        totals_for_week = []
         for workout in week['workouts']:
             try:
                 day = date.fromisoformat(workout['date'])
@@ -53,6 +63,41 @@ def validate_plan_constraints(output: dict, request: AIPlanGenerateRequest, disa
             if isinstance(km, bool) or not isinstance(km, (int, float)) or not isfinite(km) or not 0 <= km <= 100:
                 reject('训练距离必须是合理的有限非负数。')
             total_km += km
+            raw_structure = workout.get('structured_workout')
+            if kind == 'Rest' and raw_structure is not None:
+                reject('休息日不能包含跑步处方。')
+            if versioned and kind != 'Rest' and raw_structure is None:
+                reject('新版本非休息训练必须有结构化处方。')
+            if kind != 'Rest' and raw_structure is None:
+                totals_for_week.append(None)
+            if raw_structure is not None:
+                try:
+                    spec = WorkoutSpecification.model_validate(raw_structure)
+                    totals = validate_prescription_totals(spec,claimed_distance_km=km,
+                        claimed_duration_minutes=workout.get('planned_duration_minutes'),require_bounded_estimate=versioned)
+                except (ValidationError,ValueError,TypeError):
+                    reject('结构化热身、主课、恢复、放松、距离或时长不一致。')
+                if versioned and kind in {'REC','E','LSD','M'} and any(
+                    step.kind == 'RUN' and step.intensity_zone in {'T1','T2','I','R'}
+                    for step in spec.expanded_steps()
+                ):
+                    reject('轻松或稳态课的主课标签与质量分段冲突。')
+                if versioned and kind in {'T1','T2','I','R'} and not any(
+                    step.kind == 'RUN' and step.intensity_zone == kind for step in spec.expanded_steps()
+                ):
+                    reject('质量课缺少对应的明确主课强度区间。')
+                for claim in (workout.get('quality_distance_km'),workout.get('high_intensity_distance_km')):
+                    if claim is not None and (isinstance(claim,bool) or not isinstance(claim,(int,float)) or not isfinite(claim)
+                            or totals.quality_distance_m.kind != 'EXACT'
+                            or abs(claim*1000-totals.quality_distance_m.lower)>5):
+                        reject('质量课距离与主课分段不一致或不可确定。')
+                totals_for_week.append(totals)
+            elif 'quality_distance_km' in workout or 'high_intensity_distance_km' in workout:
+                reject('未提供完整分段时不能声明精确质量课距离。')
+            if kind in {'T1','T2'}:
+                threshold_sessions[day] += 1
+            if re.search(r'(?<!不)(?<!非)双阈值', str(workout.get('planned_content',''))) and not re.search(r'不(?:做|采用|安排|建议|进行)双阈值',str(workout.get('planned_content',''))):
+                double_threshold_claims.add(day)
             if kind == 'Rest':
                 if km != 0:
                     reject('休息日不能安排跑量。')
@@ -73,6 +118,40 @@ def validate_plan_constraints(output: dict, request: AIPlanGenerateRequest, disa
                 if duration is not None and (isinstance(duration,bool) or not isinstance(duration,(int,float)) or not isfinite(duration) or not 0 < duration <= 600):
                     reject('计划时长不合理。')
             by_day[day].append(workout)
+        if week.get('double_threshold_days') is not None:
+            try:
+                declared_days = {date.fromisoformat(value) for value in week['double_threshold_days']}
+            except (TypeError,ValueError):
+                reject('双阈值日期无效。')
+            if any(not start<=day<=end or (day-start).days//7!=week_index for day in declared_days):
+                reject('双阈值日期不属于本周。')
+            double_threshold_claims.update(declared_days)
+        claim_by_zone = week.get('intensity_distance_km')
+        if claim_by_zone is not None:
+            if (not isinstance(claim_by_zone,dict) or any(item is None for item in totals_for_week)
+                    or any(zone not in {'REC','E','M','T1','T2','I','R','REST','UNKNOWN'} for zone in claim_by_zone)):
+                reject('分段覆盖不完整或强度区间非法。')
+            for zone,value in claim_by_zone.items():
+                parts = [part.distance_m for item in totals_for_week for part in item.zones if part.zone==zone]
+                if (isinstance(value,bool) or not isinstance(value,(int,float)) or not isfinite(value)
+                        or any(part.kind!='EXACT' for part in parts)
+                        or abs(value*1000-sum(part.lower for part in parts))>5):
+                    reject('距离口径的强度分布与结构化分段不一致。')
+        time_claims = week.get('intensity_time_seconds')
+        if time_claims is not None:
+            if (not isinstance(time_claims,dict) or any(item is None for item in totals_for_week)
+                    or any(zone not in {'REC','E','M','T1','T2','I','R','REST','UNKNOWN'} for zone in time_claims)):
+                reject('分段覆盖不完整或时间口径区间非法。')
+            for zone,value in time_claims.items():
+                parts = [part.duration_s for item in totals_for_week for part in item.zones if part.zone==zone]
+                if (isinstance(value,bool) or not isinstance(value,(int,float)) or not isfinite(value)
+                        or any(part.kind!='EXACT' for part in parts)
+                        or abs(value-sum(part.lower for part in parts))>1):
+                    reject('时间口径的强度分布与结构化分段不一致。')
+        session_count = sum(item['main_type']!='Rest' for item in week['workouts'])
+        for field,actual in (('training_days',len(training_days)),('training_sessions',session_count)):
+            if field in week and (type(week[field]) is not int or week[field] != actual):
+                reject('训练天数或训练次数与明细不一致。')
         if len(training_days) > request.available_training_days_per_week:
             reject('超过每周可训练天数。')
         summary = week.get('planned_distance_km')
@@ -84,5 +163,7 @@ def validate_plan_constraints(output: dict, request: AIPlanGenerateRequest, disa
         budget = request.daily_available_minutes.get(WEEKDAYS[day.weekday()])
         if budget is not None and sum(item.get('planned_duration_minutes',0) or 0 for item in items if item['main_type']!='Rest') > budget:
             reject('超过每日可用训练时间。')
+    if any(threshold_sessions[day] != 2 for day in double_threshold_claims):
+        reject('双阈值安排必须是同一日两次明确阈值课。')
     if any(day + timedelta(days=1) in high_dates for day in high_dates):
         reject('跨周也不得连续两天安排高强度。')

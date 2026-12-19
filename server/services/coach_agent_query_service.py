@@ -27,9 +27,13 @@ from server.agent.tools.factory import build_coach_agent_tool_registry
 from server.agent.tools.knowledge_tools import build_configured_knowledge_tool
 from server.agent.today_recommendation import render_today_answer
 from server.services.coach_presentation import build_presentation
+from server.services.coaching_decision import build_coaching_decision
+from server.domain.training_science_policy import serious_symptom_report
+from server.schemas.coaching_decision import CoachingDecision
 from server.domain.decision_context import task_from_decision, verified_decision
 from server.agent.training_context_builder import AgentTrainingContextBuilder
 from server.services.runner_memory import context_memory
+from server.services.runner_ability_assessment import assess_runner_ability
 from server.agent.trace import AgentTrace
 from server.schemas.coach_agent import (
     CoachKnowledgeReferenceRead,
@@ -314,6 +318,19 @@ class CoachAgentQueryService:
             return self._rejected(request, intent)
 
         self.rate_limiter.check_and_consume(user_id)
+        if not is_non_owner_training_subject(payload.message) and serious_symptom_report(payload.message) and (
+                intent in {AgentIntent.TODAY_RECOMMENDATION,AgentIntent.PERSONAL_TRAINING_ANALYSIS,
+                           AgentIntent.PLAN_ADJUSTMENT_ANALYSIS,AgentIntent.PERSONAL_TRAINING_STATUS}
+                or any(marker in payload.message.lower() for marker in ("我","今天","跑步时","训练时","i have","my "))):
+            answer="先暂停跑步和强度训练，尽快寻求医疗评估。如果症状严重、持续或再次出现，请联系当地急救服务。"
+            warning=AgentNotice(code="USER_REPORTED_SERIOUS_SYMPTOM",message="用户报告需专业评估的症状，常规训练处方暂缓。")
+            return CoachQueryResponse(request_id=request.request_id,trace_id=AgentTrace(request_id=request.request_id).trace_id,
+                status="SUCCEEDED",intent=intent,answer=answer,risk_level=AgentRiskLevel.HIGH,
+                warnings=[warning],limitations=[AgentNotice(code="MEDICAL_ASSESSMENT_REQUIRED",message="当前不能确认适合训练。")],
+                coaching_decision=CoachingDecision(decision_type="TODAY_TRAINING" if intent==AgentIntent.TODAY_RECOMMENDATION else "PLAN_DISCUSSION",
+                    assessment={"risk_level":"HIGH","basis":"USER_REPORTED_SYMPTOM"},recommendations=[answer],
+                    warnings=[warning.message],uncertainties=["症状原因与训练适宜性未知。"],reevaluation_condition="完成专业评估后再讨论训练。"),
+                presentation=build_presentation(None,payload.message,answer,[warning],[]),provider_status="NOT_CALLED",generated_at=self.clock())
         limits = self._limits()
         if isinstance(payload, StoredCoachQueryRequest):
             # Public direct queries retain their compatibility envelope. Only
@@ -372,6 +389,8 @@ class CoachAgentQueryService:
             clock=self.clock,
             progress_callback=report_progress,
             pace_reference_reader=getattr(dependencies, "configured_pace_reference", None),
+            ability_reader=lambda owner, day: assess_runner_ability(self.db, owner, day,
+                configured=dependencies.configured_pace_reference(owner)),
             parallel_preload_reader=parallel_reader,
             parallel_workers=self.settings.agent_parallel_tool_workers,
             runner_memory_reader=(
@@ -495,6 +514,9 @@ class CoachAgentQueryService:
                 answer=answer,
                 presentation=build_presentation(context, payload.message, answer, warnings, knowledge_references),
                 decision_context=verified_decision(request.decision_context,context,"SUCCEEDED"),
+                coaching_decision=build_coaching_decision(context,answer=answer,summary=agent_response.summary,
+                    risk=agent_response.risk_level,warnings=warnings,limitations=limitations,
+                    references=knowledge_references,today=agent_response.today_recommendation),
                 summary=agent_response.summary,
                 risk_level=agent_response.risk_level,
                 today_recommendation=agent_response.today_recommendation,
@@ -559,13 +581,17 @@ class CoachAgentQueryService:
             }.values()
         )
         warnings, limitations = _deduplicate_notices(fallback.warnings, limitations)
+        fallback_answer=(render_today_answer(context,payload.message,fallback.answer,degraded=True)
+            if context and intent == AgentIntent.TODAY_RECOMMENDATION and fallback.answer else fallback.answer)
         return CoachQueryResponse(
             request_id=agent_response.request_id,
             trace_id=agent_response.trace_id,
             status="DEGRADED",
             intent=intent,
-            answer=(render_today_answer(context, payload.message, fallback.answer, degraded=True)
-                    if context and intent == AgentIntent.TODAY_RECOMMENDATION and fallback.answer else fallback.answer),
+            answer=fallback_answer,
+            coaching_decision=build_coaching_decision(context,answer=fallback_answer,summary=fallback.summary,
+                risk=fallback.risk_level,warnings=warnings,limitations=limitations,references=[],
+                today=fallback.today_recommendation),
             summary=fallback.summary,
             decision_context=request.decision_context,
             risk_level=fallback.risk_level,

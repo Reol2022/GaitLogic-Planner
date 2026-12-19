@@ -90,6 +90,9 @@ def assess_feasibility(payload: AIPlanGenerateRequest, facts: dict) -> list[Plan
     issues = []
     def issue(code, message, severity='warning'):
         issues.append(PlanContextIssue(code=code, message=message, severity=severity))
+    from server.domain.training_science_policy import serious_symptom_report
+    if serious_symptom_report(payload.injury_notes or ''):
+        issue('SERIOUS_SYMPTOM_REVIEW_REQUIRED','已填报需专业评估的症状，暂缓常规训练处方。请先停止训练并寻求医疗评估。','error')
     available = [day for day in WEEKDAYS if day not in payload.fixed_rest_days and payload.daily_available_minutes.get(day, 1) > 0]
     if len(available) < payload.available_training_days_per_week:
         issue('TRAINING_DAYS_CONFLICT', '可训练天数与固定休息日或每日时间冲突，请修改约束。', 'error')
@@ -146,6 +149,10 @@ def build_plan_context(db: Session, user_id: int, payload: AIPlanGenerateRequest
         profiles = list(db.scalars(select(PaceProfile).where(PaceProfile.user_id == user_id).order_by(PaceProfile.updated_at.desc()).limit(5)))
         facts['performances'] = [{'provenance': 'USER_REPORTED_SAVED_PROFILE', 'distance': item.race_distance.value,
                                   'result_seconds': item.race_result_seconds, 'updated_at': item.updated_at} for item in profiles]
+        from server.services.runner_ability_assessment import assess_runner_ability
+        configured = ({"source_ref": f"pace_profile:{profiles[0].id}", "vdot": float(profiles[0].vdot),
+                       "basis": "USER_CONFIGURED_NOT_CURRENT_VALIDATED"} if profiles else None)
+        facts["runner_ability"] = assess_runner_ability(db,user_id,end,configured=configured)
         sync = db.scalar(select(ExternalSyncJob).where(ExternalSyncJob.user_id == user_id, ExternalSyncJob.provider == 'garmin', ExternalSyncJob.status.in_(['succeeded','partially_succeeded'])).order_by(ExternalSyncJob.finished_at.desc()).limit(1))
         facts['last_sync_at'] = sync.finished_at if sync else None
         latest = db.scalar(select(ExternalSyncJob).where(ExternalSyncJob.user_id == user_id, ExternalSyncJob.provider == 'garmin').order_by(ExternalSyncJob.created_at.desc(), ExternalSyncJob.id.desc()).limit(1))
@@ -160,7 +167,7 @@ def build_plan_context(db: Session, user_id: int, payload: AIPlanGenerateRequest
             context.suggestions['recent_4w_avg_mileage_km'] = basis['recent_4w_avg_recorded_km']
     if payload:
         data = payload.model_dump(mode='json')
-        context.hard_constraints = {key: data[key] for key in ['target_distance','target_result','target_race_date','plan_start_date','plan_weeks','available_training_days_per_week','fixed_rest_days','daily_available_minutes','can_double_run','excluded_workout_types']}
+        context.hard_constraints = {key: data[key] for key in ['target_distance','target_result','target_race_date','plan_start_date','plan_weeks','available_training_days_per_week','fixed_rest_days','daily_available_minutes','can_double_run','excluded_workout_types','require_structured_prescription']}
         calendar = plan_calendar(payload.plan_start_date, payload.plan_weeks, payload.target_race_date)
         context.hard_constraints.update(plan_end_date=calendar.end.isoformat(), week_date_ranges=calendar.week_ranges)
         context.hard_constraints['excluded_workout_types'] = sorted(set(payload.excluded_workout_types + (context.soft_preferences.get('disabled_workout_types') or [])))
@@ -173,6 +180,13 @@ def build_plan_context(db: Session, user_id: int, payload: AIPlanGenerateRequest
                 'pace_difference_seconds_per_km':round((pb-target)/distance_km,2), 'not_a_success_probability':True}
         context.soft_preferences.update({'training_preferences': payload.training_preferences, 'long_run_preferred_day': payload.long_run_preferred_day, 'intensity_style': payload.intensity_style.value})
         context.feasibility = assess_feasibility(payload, facts)
+        from server.domain.training_science_policy import training_principles
+        preferred = context.soft_preferences.get("preferred_training_systems") or []
+        preference = " ".join([payload.training_preferences or "", *[str(value) for value in preferred]])
+        recovery_limited = bool((facts.get("runner_state") or {}).get("risk_flags")) or bool(
+            payload.injury_notes and payload.injury_notes.strip() not in {"无","没有","none","None"})
+        context.training_principles = training_principles(preference=preference,runner_level=payload.runner_level,
+            allow_double=payload.can_double_run,recovery_limited=recovery_limited)
     # Stable facts retain caching: no per-request wall-clock timestamp or random ID.
     context.fingerprint = hashlib.sha256(json.dumps(context.model_dump(mode='json', exclude={'fingerprint'}), ensure_ascii=False, sort_keys=True).encode()).hexdigest()
     return context

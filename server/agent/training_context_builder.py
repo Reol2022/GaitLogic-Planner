@@ -24,6 +24,7 @@ from server.agent.enums import (
 from server.agent.knowledge_references import KNOWLEDGE_TOOL_NAME
 from server.agent.today_recommendation import reported_plan_conflict, today_review
 from server.domain.decision_context import task_from_decision
+from server.domain.training_science_policy import science_topic
 from server.services.runner_memory_extraction import eligible as memory_statement
 from server.agent.required_facts_policy import resolve_required_facts_policy
 from server.agent.registry import AgentToolRegistry
@@ -79,6 +80,7 @@ class AgentTrainingContextBuilder(AgentContextBuilder):
         registry: AgentToolRegistry,
         progress_callback: Callable[[str, list[Any]], None] | None = None,
         pace_reference_reader: Callable[[int], dict | None] | None = None,
+        ability_reader: Callable[[int, date], dict] | None = None,
         runner_memory_reader: Callable[[int, date, tuple[str, ...]], list[dict]] | None = None,
         parallel_preload_reader: Callable | None = None,
         parallel_workers: int = 1,
@@ -88,6 +90,7 @@ class AgentTrainingContextBuilder(AgentContextBuilder):
         self.registry = registry
         self.progress_callback = progress_callback
         self.pace_reference_reader = pace_reference_reader
+        self.ability_reader = ability_reader
         self.runner_memory_reader = runner_memory_reader
         self.parallel_preload_reader = parallel_preload_reader
         self.parallel_workers = parallel_workers
@@ -292,8 +295,26 @@ class AgentTrainingContextBuilder(AgentContextBuilder):
                 profile["segment_selection"]="UNVERIFIED_WORK_ROLE"
                 context=context.model_copy(update={"analysis_task":"CLARIFY_ACTIVITY"})
             context=context.model_copy(update={"analysis_profile":profile})
+        topic = science_topic(request.message)
+        if (topic and request.intent.value in {"PERSONAL_TRAINING_ANALYSIS","PLAN_ADJUSTMENT_ANALYSIS"}
+                and KNOWLEDGE_TOOL_NAME in available_tools and len(context.tool_results)<self.limits.max_tool_calls
+                and not any(item.tool_name==KNOWLEDGE_TOOL_NAME for item in context.tool_results)):
+            # Personal facts and dependent details take priority. The knowledge
+            # query contains a controlled generic topic, never the user message.
+            result=self._invoke(KNOWLEDGE_TOOL_NAME,{"query":topic},context,trace)
+            context=merge_agent_tool_results(context,[result])
         if context.tool_results:
             self._report_progress("FACTS_READY", list(context.tool_results))
+        ability_needed = (request.intent.value in {"PERSONAL_TRAINING_ANALYSIS", "PLAN_ADJUSTMENT_ANALYSIS",
+                          "PERSONAL_TRAINING_STATUS", "EXPLAIN_RUNNER_STATE"}
+                          and re.search(r"VDOT|跑力|竞技能力|比赛能力|当前能力|历史最佳|PB|目标配速|成绩预测|能力评估|配速档案|配速区间", request.message, re.I))
+        if self.ability_reader is not None and ability_needed:
+            try:
+                ability = self.ability_reader(context.user_id, context.current_time.date())
+                context = context.model_copy(update={"runner_ability": ability})
+            except Exception:
+                context = context.model_copy(update={"missing_reasons": {**context.missing_reasons,
+                    "runner_ability": "ABILITY_EVIDENCE_UNAVAILABLE"}})
         bounded = self._bounded_context(context)
         state=context.decision_context
         if state and state.task_type=="RACE" and state.revision>1 and state.pending_constraints.get("race_distance"):

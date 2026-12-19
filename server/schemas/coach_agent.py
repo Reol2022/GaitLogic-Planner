@@ -80,6 +80,7 @@ class CoachTrainingFactContextRead(AgentContractModel):
 
 
 from server.schemas.coach_presentation import CoachPresentation
+from server.schemas.coaching_decision import CoachingDecision
 
 
 class CoachQueryResponse(AgentContractModel):
@@ -109,3 +110,4 @@ class CoachQueryResponse(AgentContractModel):
     generated_at: datetime
     presentation: CoachPresentation | None = None
     decision_context: DecisionContext | None = None
+    coaching_decision: CoachingDecision | None = None

@@ -247,6 +247,20 @@ def build_presentation(context, message, answer, warnings, references):
                         title="已读取的正式课表", evidence_ref=evidence[0].evidence_id,
                         source_kind="training_record", source_label="当日正式课表", range_start=day, range_end=day,
                         detail="该记录是计划证据；最终建议以正文及风险提示为准。"))
+        if context and context.runner_ability:
+            current = context.runner_ability.get("current_ability", {})
+            candidates = current.get("recent_observed_candidates") or []
+            training = context.runner_ability.get("training_ability",{}).get("configured_pace") or {}
+            selected = candidates[0] if candidates else training
+            if selected and selected.get("source_ref"):
+                observed = date_value(selected.get("observed_date"))
+                estimate = context.runner_ability.get("estimated_ability",{}).get("observed_candidate_range")
+                detail = ("近期设备比赛标签候选，尚无正式成绩证明。"
+                          + (f" 已记录活动计算区间约 {estimate[0]}–{estimate[1]}。" if estimate else "")
+                          if candidates else "用户保存的配置配速档案。尚未验证当前有效跑力。")
+                blocks.append(ResponseBlock(type="evidence_card",id="runner-ability-basis",
+                    title="跑力评估依据",evidence_ref=selected["source_ref"],source_kind="deterministic",
+                    source_label="已有跑力参考",range_start=observed,range_end=observed,detail=detail))
         try:
             catalog = build_knowledge_reference_catalog(context).items if context and references else {}
         except ValueError:
@@ -278,7 +292,8 @@ def build_presentation(context, message, answer, warnings, references):
 
 def attach_proposal(presentation, record, user_id):
     """Display an existing proposal snapshot; approval always re-reads it."""
-    from planner_core.adaptive_plan.schemas import PlanAdjustmentProposal
+    from planner_core.adaptive_plan.schemas import PlanAdjustmentProposal, proposal_expired
+    from datetime import datetime, timezone
     from pydantic import ValidationError
 
     if record is None or record.user_id != user_id or record.status != "pending_approval" or record.applied_at:
@@ -290,21 +305,27 @@ def attach_proposal(presentation, record, user_id):
         proposal = PlanAdjustmentProposal.model_validate({**payload, "user_id": user_id})
     except ValidationError:
         return presentation
-    if any(not proposal.week_start <= change.date <= proposal.week_end for change in proposal.changes):
+    if proposal_expired(proposal,datetime.now(timezone.utc)) or any(not proposal.week_start <= change.date <= proposal.week_end for change in proposal.changes):
         return presentation
     rows = []
+    reasons = []
     for change in proposal.changes:
         values = [metric("原计划", change.before.distance_km, "km"),
                   metric("草案", change.after.distance_km, "km")]
         values = [value for value in values if value is not None]
+        if change.before.distance_km is not None and change.after.distance_km is not None:
+            delta=round(change.after.distance_km-change.before.distance_km,2)
+            values.append(DisplayMetric(label="增加距离" if delta>=0 else "减少距离",value=abs(delta),unit="km"))
         if values:
             rows.append(DisplayRow(label=f"{change.date} · 计划 {change.plan_id}", metrics=values))
+        reasons.append(f"{change.date} {change.before.main_type} → {change.after.main_type}：{change.reason}")
     current = presentation or CoachPresentation()
     block = ResponseBlock(type="training_proposal", id=f"proposal-{record.id}",
         title="待核对训练调整草案", evidence_ref=f"proposal:{record.id}", source_kind="proposal",
         source_label="当前账户已有调整草案（只读快照）", range_start=proposal.week_start,
         range_end=proposal.week_end, rows=rows,
-        detail=f"版本 {record.revision}。打开正式复盘页面重新核对当前状态后再确认。")
+        detail=(f"版本 {record.revision}。修改范围 {len(proposal.changes)} 堂课。"
+                + " ".join(reasons[:4]) + "。打开正式复盘页面重新核对后再确认。")[:600])
     return current.model_copy(update={
         "blocks": [*current.blocks[:11], block],
         "actions": [PresentationAction(type="open_adaptive_proposal", proposal_id=record.id)],

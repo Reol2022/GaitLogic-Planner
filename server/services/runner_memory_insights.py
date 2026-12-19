@@ -101,7 +101,8 @@ def profile_sections(projected: dict, preferences: list[dict], run_times: dict) 
                              "descriptive_observation":projected["observation"]},
         "runner_ability":{"origin":"Computed","source":"configured_pace_profile",
                           "configured_pace":projected["configured_pace"],"current_verified_ability":None,
-                          "historical_verified_pb":None,"status":"CONFIGURED_INPUT_NOT_CURRENT_FITNESS"},
+                          "historical_verified_pb":None,"status":"CONFIGURED_INPUT_NOT_CURRENT_FITNESS",
+                          "assessment":projected.get("ability_assessment") },
     }
 
 
@@ -110,6 +111,8 @@ def project(db: Session, user_id: int, today: date) -> dict:
                for n in (7, 28)}
     rows = [item.model_dump(mode="json", exclude={"brief_review"}) for item in windows[28].items]
     configured = CoachAgentToolDependencies.from_session(db).configured_pace_reference(user_id)
+    from server.services.runner_ability_assessment import assess_runner_ability
+    ability = assess_runner_ability(db,user_id,today,configured=configured)
     formal = runner_memory.profile(db, user_id, today)
     cycle = formal["current_cycle"]
     if cycle:
@@ -129,6 +132,7 @@ def project(db: Session, user_id: int, today: date) -> dict:
         **formal,
         "as_of": today,
         "configured_pace": configured,
+        "ability_assessment": ability,
         "race_results": {"verified_pb": None, "recent_verified": None,
                          "basis": "USER_CONFIGURED_PACE_PROFILE_INPUT_NOT_PB",
                          "configured_inputs": [{"source_ref": f"pace_profile:{record.id}",

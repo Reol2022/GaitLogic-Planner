@@ -53,6 +53,7 @@ from server.agent.schemas import MAX_STORED_HISTORY_ITEMS
 from server.model_tasks import coach_intent_model_profile
 
 
+from server.schemas.coaching_decision import read_coaching_decision
 from server.schemas.coach_presentation import read_presentation
 from server.domain.decision_context import read_decision, resolve_decision
 from server.services.runner_memory_extraction import eligible as memory_statement, extract_after_turn
@@ -513,8 +514,11 @@ class CoachConversationService:
                             TrainingAdjustmentDraft.user_id == user_id,
                         ).execution_options(populate_existing=True))
                         response.presentation = attach_proposal(response.presentation, proposal, user_id)
+                        if (response.coaching_decision and proposal and response.presentation
+                                and any(action.proposal_id == proposal.id for action in response.presentation.actions)):
+                            response.coaching_decision=response.coaching_decision.model_copy(update={"proposal_ref":proposal_ref})
                         if response.decision_context:
-                            if proposal is None or proposal.status!="pending_approval" or proposal.applied_at:
+                            if proposal is None or proposal.status!="pending_approval" or proposal.applied_at or not (response.presentation and any(action.proposal_id == proposal.id for action in response.presentation.actions)):
                                 response.decision_context=response.decision_context.model_copy(update={
                                     "current_proposal_ref":None,"plan_version":None,
                                     "unresolved_questions":["原草案已不可用，请重新核对正式计划。"]})
@@ -1177,6 +1181,7 @@ class CoachConversationService:
             presentation=read_presentation(metadata.get("presentation")) if item.role == "assistant" else None,
             follow_up=metadata.get("follow_up") if item.role == "user" else None,
             decision_context=read_decision(metadata.get("decision_context"),datetime.now(timezone.utc)) if item.role=="assistant" else None,
+            coaching_decision=read_coaching_decision(metadata.get("coaching_decision")) if item.role=="assistant" else None,
             progress=CoachConversationService._progress_read(item),
         )
 

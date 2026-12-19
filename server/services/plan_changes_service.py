@@ -13,7 +13,7 @@ from planner_core.config import get_settings
 from planner_core.database.models import PlannedWorkout, ScheduledTemplateSource, TrainingBlock, TrainingCycle, TrainingPlanWriteProposal, WorkoutTemplate
 from planner_core.enums import BlockType, PlannedWorkoutLifecycleStatus, TrainingCycleStatus, WorkoutMainTypeNormalized
 from server.domain.review_thresholds import HIGH_INTENSITY_TYPES
-from server.domain.structured_workout import DistanceEnd, TimeEnd, WorkoutSpecification, preview
+from server.domain.structured_workout import DistanceEnd, TimeEnd, WorkoutSpecification, preview, prescription_totals
 from server.schemas.plan_changes import PlanChanges
 from server.schemas.training_plan_write import SingleWorkoutOperation
 from server.services import training_plan_write_service as plan
@@ -150,7 +150,14 @@ def _weekly(workouts):
         kind = w["main_type_normalized"]
         values["distance_km"].append(distance)
         values["duration_s"].append(duration)
-        if kind in HIGH_INTENSITY_TYPES:
+        spec = _structure(w)
+        if spec and any(step.intensity_zone is not None for step in spec.expanded_steps()):
+            bound = prescription_totals(spec).quality_distance_m
+            if bound.kind == 'EXACT':
+                values['quality_run_distance_km'].append(_metric('EXACT',bound.lower/1000))
+            else:
+                unknown_quality = True
+        elif kind in HIGH_INTENSITY_TYPES:
             spec = _structure(w)
             main = [s for s in spec.expanded_steps() if s.kind == "RUN"] if spec else []
             if main and all(isinstance(s.end, DistanceEnd) for s in main):

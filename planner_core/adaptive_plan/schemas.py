@@ -1,10 +1,10 @@
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from enum import Enum
 from uuid import UUID, uuid4
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_serializer, model_validator
 
 from planner_core.enums import PlanAdjustmentAction
 
@@ -27,6 +27,14 @@ class PlanValue(ProposalModel):
     distance_km: float | None = Field(default=None, ge=0)
     main_type: str = Field(min_length=1, max_length=64)
     target_pace_text: str | None = Field(default=None, max_length=255)
+    structured_workout: dict | None = None
+
+    @model_serializer(mode="wrap")
+    def serialize_plan(self, handler):
+        data = handler(self)
+        if self.structured_workout is None:
+            data.pop("structured_workout",None)
+        return data
 
 
 class ProposalCandidateChange(ProposalModel):
@@ -59,15 +67,30 @@ class PlanAdjustmentProposal(ProposalModel):
     warnings: list[str] = Field(default_factory=list, max_length=30)
     limitations: list[str] = Field(default_factory=list, max_length=30)
     created_at: datetime
+    expires_at: datetime | None = None
 
     @model_validator(mode="after")
     def validate_period_and_unique_plans(self) -> "PlanAdjustmentProposal":
         if self.week_start > self.week_end:
             raise ValueError("week_start must not be after week_end")
+        if any(not self.week_start <= item.date <= self.week_end for item in self.changes):
+            raise ValueError("proposal change outside the target period")
+        if self.expires_at is not None:
+            if self.expires_at.tzinfo is None:
+                raise ValueError("expiration requires timezone")
+            created = self.created_at if self.created_at.tzinfo else self.created_at.replace(tzinfo=timezone.utc)
+            if self.expires_at <= created:
+                raise ValueError("expiration must follow creation")
         ids = [item.plan_id for item in self.changes]
         if len(ids) != len(set(ids)):
             raise ValueError("a plan may only appear once in a proposal")
         return self
+
+
+def proposal_expired(proposal: PlanAdjustmentProposal, now: datetime) -> bool:
+    # Historic snapshots have no explicit expiration field. New proposals
+    # always include a bounded validity period, checked at display and apply.
+    return proposal.expires_at is not None and proposal.expires_at <= now
 
 
 class TargetPlanFact(ProposalModel):

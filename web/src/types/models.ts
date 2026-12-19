@@ -885,6 +885,23 @@ export interface AIPlanGeneratePayload {
   long_run_preferred_day?:string|null;
   excluded_workout_types?:string[];
   use_training_context?:boolean;
+  require_structured_prescription?:boolean;
+}
+
+export interface AIPlanPrescriptionValidation {
+  status: "STRUCTURED_CHECKED" | "PARTIAL_UNSTRUCTURED";
+  basis: string;
+  weeks: Array<{
+    block_name: string | null;
+    planned_distance_km: number;
+    training_days: number;
+    training_sessions: number;
+    structured_coverage: number;
+    distance_kind?: "EXACT" | "ESTIMATED" | "UNKNOWN";
+    distance_bounds_km?: [number,number] | null;
+    planned_quality_distance_km: number | null;
+    zone_totals?: Record<string, { distance_km: {kind: string; lower: number; upper: number} | null }>;
+  }>;
 }
 
 export interface AIPlanDraftWorkout {
@@ -900,6 +917,7 @@ export interface AIPlanDraftWorkout {
   main_type_normalized: WorkoutMainTypeNormalized;
   target_pace_text?: string | null;
   sort_order: number;
+  prescription_totals?: { distance_m: {kind: string; lower: number|null; upper: number|null} } | null;
 }
 
 export interface AIPlanDraft {
@@ -919,6 +937,7 @@ export interface AIPlanDraft {
   updated_at: string;
   workouts?: AIPlanDraftWorkout[];
   plan_context?:import('./planContext').PlanContext|null;
+  prescription_validation?: AIPlanPrescriptionValidation | null;
 }
 
 export interface AIPlanGenerateResult {
@@ -929,6 +948,7 @@ export interface AIPlanGenerateResult {
   summary?: string | null;
   risk_notes?: string[] | null;
   workouts: AIPlanDraftWorkout[];
+  prescription_validation?: AIPlanPrescriptionValidation | null;
 }
 
 export interface AIPlanQuota {

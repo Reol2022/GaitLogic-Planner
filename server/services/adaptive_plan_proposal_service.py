@@ -1,6 +1,8 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from pydantic import ValidationError
+from server.domain.structured_workout import WorkoutSpecification, validate_prescription_totals
 
 from planner_core.adaptive_plan.schemas import (
     PlanAdjustmentChange,
@@ -94,6 +96,7 @@ class AdaptivePlanProposalService:
             limitations.append("NO_RULE_VALIDATED_PLAN_CHANGE")
         proposal_start = min((item.workout_date for item in target_plans), default=weekly_facts.period.week_start)
         proposal_end = max((item.workout_date for item in target_plans), default=weekly_facts.period.week_end)
+        created = datetime.now(timezone.utc)
         return PlanAdjustmentProposal(
             user_id=user_id,
             week_start=proposal_start,
@@ -102,7 +105,8 @@ class AdaptivePlanProposalService:
             changes=changes,
             warnings=weekly_facts.classification.warnings,
             limitations=list(dict.fromkeys(limitations)),
-            created_at=datetime.now(timezone.utc),
+            created_at=created,
+            expires_at=created+timedelta(days=7),
         )
 
     @staticmethod
@@ -113,6 +117,14 @@ class AdaptivePlanProposalService:
     ) -> None:
         before = target.value
         after = candidate.after
+        if before.structured_workout and after.structured_workout is None and candidate.action != PlanAdjustmentAction.rest:
+            raise BadRequestError("Structured plan changes must preserve or explicitly replace the executable prescription.")
+        if after.structured_workout is not None:
+            try:
+                spec = WorkoutSpecification.model_validate(after.structured_workout)
+                validate_prescription_totals(spec, claimed_distance_km=after.distance_km)
+            except (ValidationError,ValueError,TypeError):
+                raise BadRequestError("Structured prescription conflicts with the proposed distance.") from None
         if candidate.action == PlanAdjustmentAction.keep and after != before:
             raise BadRequestError("Keep must preserve the original plan.")
         if candidate.action == PlanAdjustmentAction.reduce:
@@ -121,7 +133,7 @@ class AdaptivePlanProposalService:
             if after.distance_km > before.distance_km:
                 raise BadRequestError("A reduce action cannot increase distance.")
         if candidate.action == PlanAdjustmentAction.rest and (
-            after.distance_km not in {0, 0.0} or after.main_type != "rest"
+            after.distance_km not in {0, 0.0} or after.main_type != "rest" or after.structured_workout is not None
         ):
             raise BadRequestError("A rest action must use rest with zero distance.")
         fatigue = facts.runner_state_trend.fatigue_level

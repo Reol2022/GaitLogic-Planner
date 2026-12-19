@@ -475,6 +475,7 @@ def generate_langgraph_weekly_review(
                 distance_km=float(item.planned_distance_km) if item.planned_distance_km is not None else None,
                 main_type=item.main_type_normalized.value,
                 target_pace_text=item.target_pace_text,
+                    structured_workout=item.structured_workout,
             ),
             is_locked=item.is_locked,
             is_completed=bool(item.workout_log and item.workout_log.status_normalized in completed),

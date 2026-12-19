@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 from decimal import Decimal
+from datetime import datetime, timezone
+from server.domain.structured_workout import WorkoutSpecification,validate_prescription_totals
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
@@ -10,6 +12,7 @@ from planner_core.adaptive_plan.schemas import (
     PlanValue,
     ProposalCandidateChange,
     TargetPlanFact,
+    proposal_expired,
 )
 from planner_core.database.models import (
     AdaptivePlanVersionRecord,
@@ -43,6 +46,8 @@ def _snapshot(workout: PlannedWorkout) -> dict:
         "distance_km": float(workout.planned_distance_km) if workout.planned_distance_km is not None else None,
         "main_type": workout.main_type_normalized.value,
         "target_pace_text": workout.target_pace_text,
+        "structured_workout":workout.structured_workout,
+        "workout_schema_version":workout.workout_schema_version,
     }
 
 
@@ -97,6 +102,7 @@ class AdaptivePlanApprovalService:
                     distance_km=float(item.planned_distance_km) if item.planned_distance_km is not None else None,
                     main_type=item.main_type_normalized.value,
                     target_pace_text=item.target_pace_text,
+                    structured_workout=item.structured_workout,
                 ),
                 is_locked=item.is_locked,
                 is_completed=bool(item.workout_log and item.workout_log.status_normalized in COMPLETED),
@@ -225,6 +231,10 @@ class AdaptivePlanApprovalService:
             proposal = PlanAdjustmentProposal.model_validate(
                 {**record.adjustment_json, "user_id": user_id}
             )
+            if proposal_expired(proposal,datetime.now(timezone.utc)):
+                record.status = "invalidated"
+                db.commit()
+                raise BadRequestError("调整草案已过期，请重新评估。",error_code="PROPOSAL_EXPIRED")
             ids = [item.plan_id for item in proposal.changes]
             workouts = list(
                 db.scalars(
@@ -256,6 +266,19 @@ class AdaptivePlanApprovalService:
                         raise BadRequestError("Plan changed after proposal generation; approval is stale.")
                     if workout.is_locked or (workout.workout_log and workout.workout_log.status_normalized in COMPLETED):
                         raise BadRequestError("Locked or completed plans cannot be changed.")
+                    if (workout.workout_date != change.date
+                            or workout.structured_workout != change.before.structured_workout):
+                        raise BadRequestError("Plan changed after proposal generation; approval is stale.")
+                    structure = change.after.structured_workout
+                    if workout.structured_workout and structure is None and change.after.main_type != "rest":
+                        raise BadRequestError("Structured plan changes require an explicit executable prescription.")
+                    if structure is not None:
+                        try:
+                            spec = WorkoutSpecification.model_validate(structure)
+                            validate_prescription_totals(spec,claimed_distance_km=change.after.distance_km)
+                        except ValueError:
+                            raise BadRequestError("Structured prescription is invalid.") from None
+                        structure = spec.model_dump(mode="json")
                     before.append(_snapshot(workout))
                     workout.planned_content = change.after.content
                     workout.planned_distance_km = (
@@ -266,6 +289,8 @@ class AdaptivePlanApprovalService:
                     workout.main_type_normalized = WorkoutMainTypeNormalized(change.after.main_type)
                     workout.main_type_raw = change.after.main_type
                     workout.target_pace_text = change.after.target_pace_text
+                    workout.structured_workout = structure
+                    workout.workout_schema_version = 1 if structure else None
                     workout.plan_version += 1
                     after.append(_snapshot(workout))
             previous = db.scalar(

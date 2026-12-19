@@ -32,6 +32,19 @@ describe('AI plan date and failure feedback',()=>{
   expect(wrapper.find('.date-summary').classes()).toContain('invalid');
   vm.syncWeeksFromRace();await flushPromises();expect(wrapper.find('.date-summary').classes()).not.toContain('invalid');wrapper.unmount();
  });
+ it('renders checked prescription totals and keeps days distinct from sessions',async()=>{
+  const wrapper=render();await flushPromises();
+  const vm=wrapper.vm as unknown as {currentDraft:unknown};
+  vm.currentDraft={id:42,job_id:42,title:'合成训练草稿',status:'draft',created_at:'2026-12-19',updated_at:'2026-12-19',
+    workouts:[],prescription_validation:{status:'STRUCTURED_CHECKED',basis:'DECLARED_PRESCRIPTION_NOT_PHYSIOLOGICAL_INTENSITY',
+    weeks:[{block_name:'合成训练周',planned_distance_km:20.8,training_days:2,training_sessions:3,
+      structured_coverage:3,planned_quality_distance_km:5}]}};
+  await flushPromises();
+  expect(wrapper.text()).toContain('训练处方校验');
+  expect(wrapper.text()).toContain('2 天 / 3 次');
+  expect(wrapper.text()).toContain('5 km');
+  wrapper.unmount();
+ });
  it('keeps a model validation failure visible and preserves the user input',async()=>{
   const message='模型已返回课表，但训练与固定休息日冲突。本次未保存为可应用草稿，未扣除成功生成额度。';
   mock.generate.mockRejectedValue({response:{status:400,data:{code:'AI_PLAN_CONSTRAINT_VIOLATION',message}}});

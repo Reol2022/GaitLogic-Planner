@@ -80,7 +80,8 @@ def _analyze(items: list[dict[str, Any]]) -> dict[str, Any]:
         "total_distance_km": round(sum(item["distance_km"] for item in dated), 2),
         "weekly_distance_km": weekly_distance,
         "weekly_distance_change_ratios": weekly_change_ratios,
-        "weekly_training_days": {week: sum(1 for item in rows if item["bucket"] != "rest") for week, rows in by_week.items()},
+        "weekly_training_days": {week: len({item['date'] for item in rows if item['bucket'] != 'rest'}) for week, rows in by_week.items()},
+        "weekly_training_sessions": {week: sum(1 for item in rows if item['bucket'] != 'rest') for week, rows in by_week.items()},
         "weekly_rest_days": rest_count_by_week,
         "key_workout_count": sum(1 for item in dated if item["bucket"] == "key"),
         "high_intensity_count": sum(1 for item in dated if item["high_intensity"]),
@@ -98,7 +99,7 @@ def _analyze(items: list[dict[str, Any]]) -> dict[str, Any]:
         "max_weekly_distance_change_ratio": max((value for value in weekly_change_ratios.values() if value is not None), default=0),
         "has_missing_rest_day": any(count == 0 for count in rest_count_by_week.values()),
         "too_many_high_intensity_days": any(
-            sum(1 for item in rows if item["high_intensity"]) >= 3 for rows in by_week.values()
+            len({item['date'] for item in rows if item['high_intensity']}) >= 3 for rows in by_week.values()
         ),
         "weekly_volume_change_notice": any(
             value is not None and abs(value) >= 0.25 for value in weekly_change_ratios.values()
@@ -114,7 +115,8 @@ def _counts(values: Iterable[str]) -> dict[str, int]:
 
 
 def _has_consecutive(values: list[date]) -> bool:
-    return any((current - previous).days <= 1 for previous, current in zip(values, values[1:]))
+    dates = sorted(set(values))
+    return any((current - previous).days == 1 for previous, current in zip(dates, dates[1:]))
 
 
 def _near_any(values: list[date], others: list[date], days: int) -> bool:

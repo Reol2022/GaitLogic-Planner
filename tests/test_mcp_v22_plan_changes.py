@@ -240,3 +240,30 @@ def test_phase_archive_mysql_additive_migration(lab):
         upgrade(db)
         upgrade(db)
         assert db.scalar(select(TrainingBlock.archived)) is False
+
+
+def test_phase4_move_only_preserves_other_workout_and_prescription(lab,lab22):
+    _,factory,_,day,uid,_,legacy=lab
+    with factory.begin() as db:
+        source=db.get(PlannedWorkout,legacy)
+        block=source.block_id
+        created=m.propose(db,uid,req(put(day,block,session=2,distance_km="6.00"),key="phase4-other-workout"))
+        approve(db,uid,created)
+        receipt=apply(db,uid,created)
+        other_id=receipt["result"]["operations"][0]["id"]
+    with factory.begin() as db:
+        other=db.get(PlannedWorkout,other_id)
+        before_other=m.snapshot("workout",other)
+        before_source=m.snapshot("workout",db.get(PlannedWorkout,legacy))
+        operation=dict(operation="MOVE_WORKOUT",workout_id=legacy,revision=1,
+                       from_day=day+timedelta(days=1),phase=block,day=day,session=1)
+        proposal=m.propose(db,uid,req(operation,key="phase4-single-move"))
+        assert len(proposal["preview"]["entries"])==1
+        approve(db,uid,proposal)
+        result=apply(db,uid,proposal)
+        assert result["state"]=="APPLIED"
+        db.refresh(other)
+        assert m.snapshot("workout",other)==before_other
+        moved=m.snapshot("workout",db.get(PlannedWorkout,legacy))
+        for key in ("planned_content","planned_distance_km","main_type_normalized","structured_workout","focus_note"):
+            assert moved.get(key)==before_source.get(key)

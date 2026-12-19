@@ -30,7 +30,9 @@ from planner_core.database.models import (
 from planner_core.enums import AIPlanDraftStatus, AIPlanJobStatus, BlockType, WorkoutStatusNormalized, TrainingCycleStatus
 from planner_core.utils.excel_parse import normalize_workout_main_type
 from server.common.exceptions import BadRequestError, NotFoundError, ServiceUnavailableError, TooManyRequestsError
-from server.schemas.ai_plan import AIPlanGenerateRequest, AIPlanQuotaRead
+from server.schemas.ai_plan import AIPlanGenerateRequest, AIPlanQuotaRead, AIPlanDraftWorkoutRead
+from server.domain.structured_workout import WorkoutSpecification, prescription_totals, render_workout_steps, render_run_paces
+from pydantic import ValidationError
 from server.services.admin_ai_settings_service import EffectiveAISettings, get_effective_ai_settings
 from server.services.ai_coach_preference_service import (
     get_or_create_preference,
@@ -328,6 +330,8 @@ def validate_generated_plan(content: str, payload: AIPlanGenerateRequest, disabl
     except BadRequestError:
         raise AIPlanOutputError('OUTPUT_PARSE_FAILED', '返回内容不是完整有效的 JSON') from None
     calendar = plan_calendar(payload.plan_start_date, payload.plan_weeks, payload.target_race_date)
+    if payload.require_structured_prescription and data.get('prescription_version')!='1.0':
+        raise AIPlanOutputError('OUTPUT_SCHEMA_INVALID','当前请求必须返回结构化训练处方版本 1.0')
     # These are authoritative user inputs, not invented model training facts.
     for key, value in {
         'start_date': payload.plan_start_date.isoformat(), 'end_date': calendar.end.isoformat(),
@@ -369,6 +373,8 @@ def validate_generated_plan(content: str, payload: AIPlanGenerateRequest, disabl
         ):
             total = float(sum((Decimal(str(value)) for value in distances), Decimal(0)))
             if week.get('planned_distance_km') != total:
+                if data.get("prescription_version") == "1.0":
+                    raise AIPlanOutputError("CONSTRAINT_VIOLATION","结构化处方周跑量与每日距离合计不一致")
                 corrected_totals += 1
             week['planned_distance_km'] = total
     if corrected_totals:
@@ -379,7 +385,114 @@ def validate_generated_plan(content: str, payload: AIPlanGenerateRequest, disabl
         # Constraint messages are fixed server-authored explanations, not raw output.
         reason = exc.message.removeprefix('计划未通过约束检查：').rstrip('。')
         raise AIPlanOutputError('CONSTRAINT_VIOLATION', reason) from None
+    # Server-render executable structure after validation, so the text shown in
+    # a saved draft cannot disagree with its repeat/recovery arithmetic.
+    for week in data["weeks"]:
+        for workout in week["workouts"]:
+            if workout.get("structured_workout") is not None:
+                spec = WorkoutSpecification.model_validate(workout["structured_workout"])
+                workout["structured_workout"] = spec.model_dump(mode="json")
+                workout["planned_content"] = "\n".join([spec.name,*render_workout_steps(spec)])
+                workout["target_pace_text"] = render_run_paces(spec)
+    data["prescription_validation"] = prescription_validation(data)
     return data
+
+
+def prescription_validation(data: dict) -> dict:
+    weeks = []
+    all_structured = True
+    for week in data.get("weeks", []):
+        rows = week.get("workouts",[])
+        sessions = [row for row in rows if row.get("main_type")!="Rest"]
+        complete = all(row.get("structured_workout") is not None for row in sessions)
+        all_structured &= complete
+        zones = {}
+        quality = None
+        distance_kind = 'UNKNOWN'
+        distance_bounds = None
+        if complete:
+            totals = [prescription_totals(WorkoutSpecification.model_validate(row["structured_workout"])) for row in sessions]
+            if all(item.distance_m.kind!="UNKNOWN" for item in totals):
+                distance_kind = "EXACT" if all(item.distance_m.kind=="EXACT" for item in totals) else "ESTIMATED"
+                distance_bounds=[round(sum(item.distance_m.lower for item in totals)/1000,3),
+                                 round(sum(item.distance_m.upper for item in totals)/1000,3)]
+            if all(item.quality_distance_m.kind=="EXACT" for item in totals):
+                quality = round(sum(item.quality_distance_m.lower for item in totals)/1000,3)
+            for zone in {part.zone for item in totals for part in item.zones}:
+                parts = [part for item in totals for part in item.zones if part.zone==zone]
+                distance = None if any(part.distance_m.kind=="UNKNOWN" for part in parts) else {
+                    "lower":round(sum(part.distance_m.lower for part in parts)/1000,3),
+                    "upper":round(sum(part.distance_m.upper for part in parts)/1000,3),
+                    "kind":"EXACT" if all(part.distance_m.kind=="EXACT" for part in parts) else "ESTIMATED",
+                }
+                duration = None if any(part.duration_s.kind=="UNKNOWN" for part in parts) else {
+                    "lower":round(sum(part.duration_s.lower for part in parts),3),
+                    "upper":round(sum(part.duration_s.upper for part in parts),3),
+                    "kind":"EXACT" if all(part.duration_s.kind=="EXACT" for part in parts) else "ESTIMATED",
+                }
+                zones[zone]={"distance_km":distance,"duration_s":duration,
+                             "planned_step_count":sum(part.step_count for part in parts)}
+        weeks.append({"block_name":week.get("block_name"),"planned_distance_km":week.get("planned_distance_km"),
+            "distance_kind":distance_kind,"distance_bounds_km":distance_bounds,
+            "training_days":len({row["date"] for row in sessions}),"training_sessions":len(sessions),
+            "structured_coverage":sum(row.get("structured_workout") is not None for row in sessions),
+            "planned_quality_distance_km":quality,"zone_totals":zones})
+    return {"status":"STRUCTURED_CHECKED" if all_structured else "PARTIAL_UNSTRUCTURED",
+            "basis":"DECLARED_PRESCRIPTION_NOT_PHYSIOLOGICAL_INTENSITY","weeks":weeks}
+
+
+def _draft_structures(draft: AIPlanDraft, *, strict=False):
+    job = draft.job
+    output = job.output_json if job and job.user_id==draft.user_id else None
+    originals = [item for week in output.get("weeks",[]) for item in week.get("workouts",[])] if isinstance(output,dict) else []
+    if not any(item.get("structured_workout") is not None for item in originals):
+        return {}
+    try:
+        matching = len(originals)==len(draft.workouts) and all(
+            item.get("date")==saved.workout_date.isoformat() and item.get("main_type")==saved.main_type_raw
+            and item.get("planned_content")==saved.planned_content
+            and abs(float(item.get("planned_distance_km"))-float(saved.planned_distance_km or 0))<=.005
+            and item.get("target_pace_text")==saved.target_pace_text
+            for item,saved in zip(originals,draft.workouts))
+    except (ValueError,TypeError,AttributeError):
+        matching = False
+    if not matching:
+        if strict:
+            raise BadRequestError("结构化草稿明细已变化，请重新生成。")
+        return {}
+    try:
+        structures = {}
+        for item,saved in zip(originals,draft.workouts):
+            if item.get("structured_workout") is None:
+                continue
+            spec=WorkoutSpecification.model_validate(item["structured_workout"])
+            if ("\n".join([spec.name,*render_workout_steps(spec)])!=saved.planned_content
+                    or render_run_paces(spec)!=(saved.target_pace_text or "")):
+                raise ValueError("structure no longer matches the saved preview")
+            structures[saved.sort_order]=spec
+        return structures
+    except (ValidationError,ValueError):
+        if strict:
+            raise BadRequestError("结构化草稿已失效，请重新生成。") from None
+        return {}
+
+
+def draft_prescriptions(draft: AIPlanDraft):
+    structures = _draft_structures(draft)
+    rows = []
+    for item in draft.workouts:
+        row = AIPlanDraftWorkoutRead.model_validate(item)
+        if (spec := structures.get(item.sort_order)) is not None:
+            row.structured_workout = spec
+            row.prescription_totals = prescription_totals(spec)
+        rows.append(row)
+    output = draft.job.output_json if draft.job and draft.job.user_id == draft.user_id else None
+    if isinstance(output,dict) and output.get("prescription_validation") and structures:
+        # Recalculate from the checked matching persisted source.
+        validation = prescription_validation(output)
+    else:
+        validation = {"status":"PARTIAL_UNSTRUCTURED","basis":"NO_VALIDATED_STRUCTURE","weeks":[]}
+    return rows,validation
 
 
 def generate_validated_plan(system_prompt, user_prompt, payload, runtime, disabled_types=()):
@@ -477,7 +590,7 @@ def generate_ai_plan(db: Session, user_id: int, payload: AIPlanGenerateRequest) 
     context_json = context.model_dump(mode='json')
     input_json = {
         **canonical_input(payload),
-        'ai_plan_output_contract': '2.0.1',
+        'ai_plan_output_contract': '2.1.0',
         'plan_context': context_json,
         "ai_coach_preference": preference_json,
         "ai_runtime_settings": {
@@ -606,6 +719,9 @@ def _apply_draft_transaction(db: Session, draft_id: int, user_id: int, *, activa
             for original, saved in zip(originals, draft.workouts)
         ):
             raise BadRequestError('草稿明细与已校验输出不同，请重新生成草稿。')
+    structures = _draft_structures(draft,strict=True)
+    if structures and not (job and job.input_json and job.input_json.get('plan_context')):
+        raise BadRequestError('缺少已验证用户约束，无法应用结构化草稿。')
     if activate:
         cycles = list(db.scalars(select(TrainingCycle).where(TrainingCycle.user_id == user_id).with_for_update()))
         if any(item.status == TrainingCycleStatus.active for item in cycles):
@@ -684,6 +800,8 @@ def _apply_draft_transaction(db: Session, draft_id: int, user_id: int, *, activa
                 planned_distance_km=workout.planned_distance_km,
                 main_type_raw=workout.main_type_raw,
                 main_type_normalized=workout.main_type_normalized,
+                structured_workout=structures[workout.sort_order].model_dump(mode="json") if workout.sort_order in structures else None,
+                workout_schema_version=1 if workout.sort_order in structures else None,
                 source_sheet="AI_PLAN_DRAFT",
                 source_row=workout.sort_order,
                 sort_order=workout.sort_order,

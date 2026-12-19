@@ -4,6 +4,7 @@ from decimal import Decimal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from planner_core.enums import AIPlanDraftStatus, AIPlanIntensityStyle, RaceDistance, WorkoutMainTypeNormalized
+from server.domain.structured_workout import WorkoutSpecification, PrescriptionTotals
 
 WEEKDAYS = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
 PLAN_TYPES = {'REC', 'E', 'LSD', 'M', 'T1', 'T2', 'I', 'R', 'Mixed'}
@@ -32,6 +33,7 @@ class AIPlanGenerateRequest(BaseModel):
     long_run_preferred_day: str | None = None
     excluded_workout_types: list[str] = Field(default_factory=list, max_length=10)
     use_training_context: bool = True
+    require_structured_prescription: bool = False
 
     @field_validator('fixed_rest_days')
     @classmethod
@@ -78,6 +80,7 @@ class PlanContextRead(BaseModel):
     user_reported: dict = Field(default_factory=dict)
     feasibility: list[PlanContextIssue] = Field(default_factory=list)
     suggestions: dict[str, float] = Field(default_factory=dict)
+    training_principles: dict = Field(default_factory=dict)
     fingerprint: str = ''
 
 
@@ -98,6 +101,8 @@ class AIPlanDraftWorkoutRead(BaseModel):
     main_type_normalized: WorkoutMainTypeNormalized
     target_pace_text: str | None = None
     sort_order: int
+    structured_workout: WorkoutSpecification | None = None
+    prescription_totals: PrescriptionTotals | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -124,6 +129,7 @@ class AIPlanDraftRead(BaseModel):
 class AIPlanDraftDetail(AIPlanDraftRead):
     workouts: list[AIPlanDraftWorkoutRead]
     plan_context: PlanContextRead | None = None
+    prescription_validation: dict | None = None
 
 
 class AIPlanGenerateResponse(BaseModel):
@@ -134,6 +140,7 @@ class AIPlanGenerateResponse(BaseModel):
     summary: str | None = None
     risk_notes: list[str] | None = None
     workouts: list[AIPlanDraftWorkoutRead]
+    prescription_validation: dict | None = None
 
 
 class AIPlanApplyResponse(BaseModel):

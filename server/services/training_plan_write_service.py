@@ -15,7 +15,7 @@ from planner_core.database.models import (
 from planner_core.enums import BlockType, PainScaleVersion, PlannedWorkoutLifecycleStatus, TrainingCycleStatus, WorkoutMainTypeNormalized, WorkoutStatusNormalized
 from server.common.exceptions import BadRequestError, ConflictError, NotFoundError
 from server.domain.review_thresholds import HIGH_INTENSITY_TYPES
-from server.domain.structured_workout import DistanceEnd, HeartRateTarget, PaceTarget, Repeat, TimeEnd, WorkoutSpecification, preview
+from server.domain.structured_workout import DistanceEnd, PaceTarget, WorkoutSpecification, preview, render_workout_steps, validate_prescription_totals
 from server.schemas.training_plan_write import SingleWorkoutOperation
 from server.services.training_rule_service import mark_stale_for_context
 
@@ -143,7 +143,7 @@ def display_snapshot(w):
             workout = WorkoutSpecification.model_validate(w.structured_workout)
         except ValidationError:
             return data  # a legacy malformed structure must not break the rest of the calendar
-        totals = preview(workout).model_dump()
+        totals = preview(workout).model_dump(mode="json")
         exact = all(isinstance(step.end, DistanceEnd) for step in workout.expanded_steps())
         totals["total_distance_kind"] = "EXACT" if exact else "ESTIMATED" if w.planned_distance_km is not None else "UNKNOWN"
         data["structured_totals"] = totals
@@ -257,16 +257,6 @@ def _pace(sec):
     return f"{sec // 60}:{sec % 60:02d}"
 
 
-def _step(s):
-    kinds = {"WARMUP": "热身", "RUN": "跑步", "RECOVERY": "恢复慢跑", "REST": "休息", "COOLDOWN": "放松"}
-    end = (f"{s.end.meters} 米" if isinstance(s.end, DistanceEnd) else
-           f"{s.end.seconds} 秒" if isinstance(s.end, TimeEnd) else "手动结束")
-    target = s.target
-    zone = (f"{_pace(target.fastest_seconds_per_km)}–{_pace(target.slowest_seconds_per_km)}/km" if isinstance(target, PaceTarget)
-            else f"{target.min_bpm}–{target.max_bpm} bpm" if isinstance(target, HeartRateTarget) else "")
-    return " ".join(filter(None, (kinds[s.kind], end, zone)))
-
-
 def values(op, before=None):
     if op.structured_workout:
         structure = op.structured_workout.model_copy(update={"name": op.title[:100]})
@@ -275,12 +265,7 @@ def values(op, before=None):
         structure = WorkoutSpecification.model_validate(before["structured_workout"]).model_copy(update={"name": op.title[:100]})
     else:
         structure = None
-    lines = []
-    if structure:
-        lines = [f"{s.iterations} 组 ×（{'；'.join(map(_step, s.steps))}）" if isinstance(s, Repeat) else _step(s)
-                 for s in structure.steps]
-        if structure.description:
-            lines.append(structure.description)
+    lines = render_workout_steps(structure) if structure else []
     distance = op.distance_km
     if distance is None and structure and all(isinstance(s.end, DistanceEnd) for s in structure.expanded_steps()):
         distance = (Decimal(preview(structure).distance_target_m) / 1000).quantize(Decimal(".01"))
@@ -304,6 +289,14 @@ def _versioned_values(op):
     if structure:
         totals = preview(structure)
         distance = result["planned_distance_km"]
+        try:
+            computed = validate_prescription_totals(structure,claimed_distance_km=distance,
+                                         claimed_duration_minutes=op.planned_duration_minutes)
+            if computed.distance_m.kind == "UNKNOWN" and (distance is not None or structure.estimated_distance_m is not None):
+                raise ValueError("STRUCTURED_DISTANCE_NOT_ESTIMABLE")
+        except ValueError as exc:
+            code = str(exc)
+            raise BadRequestError(code,error_code=code) from None
         measured_steps = Decimal(totals.distance_target_m) / 1000
         exact_distance = all(isinstance(step.end, DistanceEnd) for step in structure.expanded_steps())
         if distance is not None and (distance + Decimal(".005") < measured_steps or
