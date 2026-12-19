@@ -3,17 +3,22 @@
     <view v-for="(block, index) in blocks" :key="index" :class="block.kind === 'code' ? 'code-block' : block.kind === 'quote' ? 'quote-block' : 'message-block'">
       <scroll-view v-if="block.kind === 'table'" direction="horizontal" @touchstart.stop="ignoreTouch">
         <view v-for="(row, rowIndex) in block.rows" :key="rowIndex" class="message-table-row">
-          <text v-for="(cell, cellIndex) in row" :key="cellIndex" :class="rowIndex === 0 ? 'message-table-cell table-heading' : 'message-table-cell'" selectable>{{ cell }}</text>
+          <text v-for="(cell, cellIndex) in row" :key="cellIndex" :class="rowIndex === 0 ? 'message-table-cell table-heading' : 'message-table-cell'" selectable><text v-for="(part,partIndex) in termParts(cell,annotations??[])" :key="partIndex" :class="part.term ? 'term-link' : ''" @click="selectTerm(part.term)">{{part.text}}</text></text>
         </view>
       </scroll-view>
-      <text v-else :class="block.kind === 'heading' ? 'message-heading' : 'message-text'" selectable>{{ block.text }}</text>
+      <text v-else-if="block.kind === 'code'" selectable>{{block.text}}</text>
+      <text v-else :class="block.kind === 'heading' ? 'message-heading' : 'message-text'" selectable><text v-for="(part,partIndex) in termParts(block.text,annotations??[])" :key="partIndex" :class="part.term ? 'term-link' : ''" @click="selectTerm(part.term)">{{part.text}}</text></text>
     </view>
+    <view v-if="selected" class="term-card"><text class="message-heading">{{selected.name_zh}} · {{selected.name_en}}</text><text>{{selected.definition}}</text><text>{{selected.applicability}}</text><text>{{selected.common_misconceptions}}</text><text class="source-text">{{selected.source_ids.join(' · ')}} · v{{selected.version}} · 通用术语说明</text><button class="close-term" @click="selected=null">关闭</button></view>
   </view>
 </template>
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
+import {termParts, type TermAnnotation} from '../../utils/coachPresentation'
 import { markdownBlocks } from '../../utils/markdown'
-const props = defineProps<{ content: string }>()
+const props = defineProps<{ content: string; annotations?: TermAnnotation[] }>()
+const selected = ref<TermAnnotation|null>(null)
+function selectTerm(term?: TermAnnotation):void {if(term)selected.value=term}
 const blocks = computed(() => markdownBlocks(props.content))
 function ignoreTouch(): void {}
 </script>
@@ -26,4 +31,5 @@ function ignoreTouch(): void {}
 .message-table-row { display:flex; flex-direction:row; }
 .message-table-cell { width:112px; flex-shrink:0; padding:6px 8px; border-bottom:1px solid; border-bottom-color:var(--tone-line); color:var(--tone-text); font-size:13px; }
 .table-heading { background-color:var(--tone-soft); font-weight:700; }
+.term-link{color:var(--tone-primary);text-decoration:underline}.term-card{padding:12px;border:1px solid var(--tone-line);border-radius:10px;gap:6px}.source-text{font-size:12px;color:var(--tone-muted)}.close-term{padding:5px;font-size:13px}
 </style>

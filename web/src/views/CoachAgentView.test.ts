@@ -97,8 +97,18 @@ describe("CoachAgentView persistent chat", () => {
 
   it('stops working effects after a failed request and keeps retry available',async()=>{
     api.sendCoachConversationMessage.mockRejectedValue(new Error('synthetic provider unavailable'));
+    api.getCoachConversationTurnStatus.mockRejectedValue(new Error('no durable reservation'));
     const wrapper=mountPage();await flushPromises();await wrapper.find('textarea').setValue('合成训练问题');await wrapper.find('form').trigger('submit');await flushPromises();
     expect(wrapper.find('.gilo-signal').exists()).toBe(false);expect(wrapper.find('.submit-error').text()).toContain('重试');expect(wrapper.find('.message-state').text()).toContain('未能完成');wrapper.unmount();
+  });
+
+  it('recovers a committed reply after the stream disconnects without resubmitting',async()=>{
+    api.sendCoachConversationMessage.mockRejectedValue(new Error('synthetic stream disconnect'));
+    const wrapper=mountPage();await flushPromises();
+    await wrapper.find('textarea').setValue('合成恢复请求');await wrapper.find('form').trigger('submit');await flushPromises();
+    expect(api.sendCoachConversationMessage).toHaveBeenCalledTimes(1);
+    expect(wrapper.text()).toContain('虚构安全回答。');
+    expect(wrapper.find('.submit-error').exists()).toBe(false);wrapper.unmount();
   });
 
   it('prepares a page question in a new conversation without sending or changing plans', async () => {

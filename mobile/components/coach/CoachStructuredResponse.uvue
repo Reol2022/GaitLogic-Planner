@@ -1,0 +1,28 @@
+<template>
+  <view v-if="blocks.length || questions.length || actions.length" class="structure">
+    <view v-for="block in blocks" :key="block.id" class="response-card">
+      <text class="heading">{{block.title}}</text>
+      <text class="source">{{block.source_label}} {{block.range_start ?? ''}} {{block.range_end && block.range_end !== block.range_start ? '至 '+block.range_end : ''}}</text>
+      <view v-for="row in block.rows" :key="row.label" class="metric-row">
+        <text class="source">{{row.label}}</text><text v-for="m in row.metrics" :key="m.label">{{m.label}} {{displayMetric(m)}}</text>
+        <view v-if="block.type === 'training_volume_chart' && row.metrics.length" class="track"><view class="bar" :style="{width: barWidth(block.rows.map(r=>r.metrics[0]?.value??0),row.metrics[0].value)}" /></view>
+      </view>
+      <text v-if="block.detail">{{block.detail}}</text>
+    </view>
+    <button v-for="action in actions" :key="action.proposal_id" class="suggestion" @click="emit('proposal',action.proposal_id)">打开方案并核对</button>
+    <button v-for="question in questions" :key="question.id" class="suggestion" :disabled="disabled" @click="emit('question',question)">{{question.question}} ↗</button>
+  </view>
+</template>
+<script setup lang="ts">
+import { computed } from 'vue'
+import { visibleBlocks, visibleQuestions, visibleActions, displayMetric, type CoachPresentation, type SuggestedQuestion } from '../../utils/coachPresentation'
+const props=defineProps<{presentation?:CoachPresentation|null;disabled?:boolean}>()
+const emit=defineEmits<{(e:'question',question:SuggestedQuestion):void;(e:'proposal',id:number):void}>()
+const blocks=computed(()=>visibleBlocks(props.presentation).filter(b=>b.type!=='warning_card'))
+const actions=computed(()=>visibleActions(props.presentation))
+const questions=computed(()=>visibleQuestions(props.presentation))
+function barWidth(values:number[],value:number):string {return (value/Math.max(...values,1)*100)+'%'}
+</script>
+<style scoped>
+.structure{margin-top:10px;gap:8px}.response-card{padding:10px;border:1px solid var(--tone-line);border-radius:9px;gap:6px}.heading{font-weight:600;color:var(--tone-text)}.source{font-size:12px;color:var(--tone-muted)}.metric-row{padding-top:6px;padding-bottom:6px;border-bottom:1px solid var(--tone-line);gap:4px}.track{height:7px;background-color:var(--tone-soft);border-radius:4px}.bar{height:7px;background-color:#378b99;border-radius:4px}.suggestion{padding:8px;margin-top:5px;border-radius:12px;border:1px solid var(--tone-line);font-size:13px;color:var(--tone-text);text-align:left}
+</style>

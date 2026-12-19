@@ -141,10 +141,10 @@ export async function sendCoachConversationMessage(
   conversationId: string,
   message: string,
   clientTurnId: string,
-  options?: { signal: AbortSignal; onStage: (stage: CoachTurnStage, summary: CoachProgressItem[]) => void },
+  options?: { signal: AbortSignal; onStage: (stage: CoachTurnStage, summary: CoachProgressItem[]) => void; onAnswer?: (content: string) => void; followUp?: {message_id:string; question_id:string}; proposalRef?: string },
 ): Promise<CoachConversationMessageResult> {
   const path = `/coach/conversations/${encodeURIComponent(conversationId)}`;
-  const payload = { client_turn_id: clientTurnId, message };
+  const payload = { client_turn_id: clientTurnId, message, ...(options?.followUp ? {follow_up:options.followUp}: {}), ...(options?.proposalRef ? {context_ref:{kind:"adaptive_proposal",id:options.proposalRef}} : {}) };
   if (options && typeof fetch === "function" && typeof ReadableStream !== "undefined") {
     const response = await authenticatedFetch(path + "/stream", {
       method: "POST", headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
@@ -170,6 +170,10 @@ export async function sendCoachConversationMessage(
             if (kind === "stage") {
               const phase = JSON.parse(body) as { stage: CoachTurnStage; summary?: CoachProgressItem[] };
               options.onStage(phase.stage, phase.summary || []);
+            }
+            if (kind === "answer") {
+              const preview=JSON.parse(body) as {conversation_id:string; content:unknown};
+              if (preview.conversation_id === conversationId && typeof preview.content === "string") options.onAnswer?.(preview.content);
             }
             if (kind === "final" || kind === "cancelled") {
               const result = JSON.parse(body) as CoachConversationMessageResult;

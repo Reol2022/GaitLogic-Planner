@@ -75,6 +75,9 @@ class CoachTrainingFactContextRead(AgentContractModel):
     issues: list[AgentNotice] = Field(default_factory=list, max_length=20)
 
 
+from server.schemas.coach_presentation import CoachPresentation
+
+
 class CoachQueryResponse(AgentContractModel):
     request_id: UUID
     trace_id: UUID
@@ -100,3 +103,4 @@ class CoachQueryResponse(AgentContractModel):
         "NOT_CALLED",
     ]
     generated_at: datetime
+    presentation: CoachPresentation | None = None

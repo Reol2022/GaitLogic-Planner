@@ -2,12 +2,12 @@
   <div class="message-content">
     <template v-for="(block, index) in blocks" :key="index">
       <div v-if="block.kind === 'table'" class="table-scroll">
-        <table><thead><tr><th v-for="(cell, column) in block.head" :key="column" scope="col">{{ cell }}</th></tr></thead>
-          <tbody><tr v-for="(row, entry) in block.rows" :key="entry"><td v-for="(cell, column) in row" :key="column">{{ cell }}</td></tr></tbody>
+        <table><thead><tr><th v-for="(cell, column) in block.head" :key="column" scope="col"><CoachTermText :text="cell" :terms="terms"/></th></tr></thead>
+          <tbody><tr v-for="(row, entry) in block.rows" :key="entry"><td v-for="(cell, column) in row" :key="column"><CoachTermText :text="cell" :terms="terms"/></td></tr></tbody>
         </table>
       </div>
-      <p v-else-if="block.kind === 'heading'" class="body-heading">{{ block.text }}</p>
-      <p v-else>{{ block.text }}</p>
+      <p v-else-if="block.kind === 'heading'" class="body-heading"><CoachTermText :text="block.text" :terms="terms"/></p>
+      <pre v-else-if="block.kind === 'code'">{{block.text}}</pre><p v-else><CoachTermText :text="block.text" :terms="terms"/></p>
     </template>
   </div>
 </template>
@@ -15,8 +15,11 @@
 <script setup lang="ts">
 import { computed } from "vue";
 
-const props = defineProps<{ content: string }>();
-type Block = { kind: "table"; head: string[]; rows: string[][] } | { kind: "text" | "heading"; text: string };
+import CoachTermText from "./CoachTermText.vue";
+import type { TermAnnotation } from "../../../../mobile/utils/coachPresentation";
+const props = defineProps<{ content: string; annotations?: TermAnnotation[] }>();
+const terms=computed(()=>props.annotations || []);
+type Block = { kind: "table"; head: string[]; rows: string[][] } | { kind: "text" | "heading" | "code"; text: string };
 const cells = (line: string) => line.trim().replace(/^\||\|$/g, "").split("|").map(cell => cell.trim());
 const separator = (line: string) => line.includes("|") && cells(line).every(cell => /^:?-{3,}:?$/.test(cell));
 
@@ -30,7 +33,11 @@ const blocks = computed<Block[]>(() => {
   };
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
-    if (line.includes("|") && lines[i + 1] && separator(lines[i + 1])) {
+    if (/^\s*(?:`{3}|~{3})/.test(line)) {
+      flush(); const fence=line.trim().slice(0,3); const code=[line];
+      while (i+1<lines.length) {const next=lines[++i];code.push(next);if(next.trim().startsWith(fence))break;}
+      result.push({kind:"code",text:code.join("\n")});
+    } else if (line.includes("|") && lines[i + 1] && separator(lines[i + 1])) {
       const head = cells(line);
       if (head.length < 2 || head.length > 12 || cells(lines[i + 1]).length !== head.length) { text.push(line); continue; }
       flush();

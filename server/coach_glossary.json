@@ -1,0 +1,700 @@
+[
+  {
+    "term_id": "vdot",
+    "name_zh": "VDOT",
+    "name_en": "VDOT",
+    "aliases": [
+      "VDOT"
+    ],
+    "category": "能力",
+    "definition": "由比赛表现估计的等效跑步能力指数，用于选取训练配速。",
+    "applicability": "使用可比较的近期比赛和配速档案。",
+    "common_misconceptions": "不等于实验室 VO₂max，也不保证目标成绩。",
+    "source_ids": [
+      "daniels-running-formula-summary"
+    ],
+    "version": "1.0",
+    "status": "active"
+  },
+  {
+    "term_id": "vo2max",
+    "name_zh": "最大摄氧量",
+    "name_en": "VO₂max",
+    "aliases": [
+      "VO₂max",
+      "VO2max",
+      "VO₂ max",
+      "最大摄氧量"
+    ],
+    "category": "生理",
+    "definition": "高强度运动时机体达到的最大摄氧能力。",
+    "applicability": "需结合测量方法与运动场景解读。",
+    "common_misconceptions": "手表估算不等同实验室测量。",
+    "source_ids": [
+      "gaitlogic-original-training-principles"
+    ],
+    "version": "1.0",
+    "status": "active"
+  },
+  {
+    "term_id": "hrv",
+    "name_zh": "心率变异性",
+    "name_en": "Heart rate variability",
+    "aliases": [
+      "HRV",
+      "心率变异性"
+    ],
+    "category": "恢复",
+    "definition": "连续心搏间期的变化程度。",
+    "applicability": "用同条件下的个人长期基线比较。",
+    "common_misconceptions": "单日高或低不能单独证明恢复好坏。",
+    "source_ids": [
+      "gaitlogic-original-training-principles"
+    ],
+    "version": "1.0",
+    "status": "active"
+  },
+  {
+    "term_id": "trimp",
+    "name_zh": "训练冲量",
+    "name_en": "Training impulse",
+    "aliases": [
+      "TRIMP",
+      "训练冲量"
+    ],
+    "category": "负荷",
+    "definition": "利用训练时间和心率强度估算训练负荷的方法族。",
+    "applicability": "须说明采用的计算版本。",
+    "common_misconceptions": "不同设备的 TRIMP 不宜直接混用。",
+    "source_ids": [
+      "gaitlogic-original-training-principles"
+    ],
+    "version": "1.0",
+    "status": "active"
+  },
+  {
+    "term_id": "rpe",
+    "name_zh": "主观用力程度",
+    "name_en": "Rating of perceived exertion",
+    "aliases": [
+      "RPE",
+      "主观用力程度",
+      "主观强度"
+    ],
+    "category": "负荷",
+    "definition": "训练者对用力程度的主观量表评价。",
+    "applicability": "应记录量表范围与评价时点。",
+    "common_misconceptions": "不同量表的分值不能直接相加。",
+    "source_ids": [
+      "gaitlogic-original-training-principles"
+    ],
+    "version": "1.0",
+    "status": "active"
+  },
+  {
+    "term_id": "maxhr",
+    "name_zh": "最大心率",
+    "name_en": "Maximum heart rate",
+    "aliases": [
+      "最大心率",
+      "HRmax"
+    ],
+    "category": "生理",
+    "definition": "特定测试或运动条件下能够达到的最高心率。",
+    "applicability": "注意测量质量及个人差异。",
+    "common_misconceptions": "年龄公式只提供群体估计。",
+    "source_ids": [
+      "gaitlogic-original-training-principles"
+    ],
+    "version": "1.0",
+    "status": "active"
+  },
+  {
+    "term_id": "resthr",
+    "name_zh": "静息心率",
+    "name_en": "Resting heart rate",
+    "aliases": [
+      "静息心率",
+      "RHR"
+    ],
+    "category": "恢复",
+    "definition": "静息状态下的心率。",
+    "applicability": "尽量以一致条件的个人趋势观察。",
+    "common_misconceptions": "单次读数不能作为训练放行依据。",
+    "source_ids": [
+      "gaitlogic-original-training-principles"
+    ],
+    "version": "1.0",
+    "status": "active"
+  },
+  {
+    "term_id": "threshold",
+    "name_zh": "乳酸阈值",
+    "name_en": "Lactate threshold",
+    "aliases": [
+      "乳酸阈值",
+      "Lactate threshold"
+    ],
+    "category": "强度",
+    "definition": "与逐级运动负荷下血乳酸变化相关的阈值概念。",
+    "applicability": "区分测试协议及阈值定义。",
+    "common_misconceptions": "不同阈值定义不能当作完全相同的强度。",
+    "source_ids": [
+      "gaitlogic-original-training-principles"
+    ],
+    "version": "1.0",
+    "status": "active"
+  },
+  {
+    "term_id": "epace",
+    "name_zh": "E 配速",
+    "name_en": "Easy pace",
+    "aliases": [
+      "E配速",
+      "E 配速",
+      "E跑",
+      "E 跑"
+    ],
+    "category": "配速",
+    "definition": "丹尼尔斯体系中用于轻松有氧训练的配速类别。",
+    "applicability": "配合当前能力和环境调整。",
+    "common_misconceptions": "E 不是每天必须达到的固定速度。",
+    "source_ids": [
+      "daniels-running-formula-summary"
+    ],
+    "version": "1.0",
+    "status": "active"
+  },
+  {
+    "term_id": "mpace",
+    "name_zh": "M 配速",
+    "name_en": "Marathon pace",
+    "aliases": [
+      "M配速",
+      "M 配速",
+      "M跑",
+      "M 跑"
+    ],
+    "category": "配速",
+    "definition": "丹尼尔斯体系中对应马拉松专项强度的配速类别。",
+    "applicability": "依据当前能力和训练目的。",
+    "common_misconceptions": "不等于所有长跑的推荐配速。",
+    "source_ids": [
+      "daniels-running-formula-summary"
+    ],
+    "version": "1.0",
+    "status": "active"
+  },
+  {
+    "term_id": "tpace",
+    "name_zh": "T 配速",
+    "name_en": "Threshold pace",
+    "aliases": [
+      "T配速",
+      "T 配速",
+      "T跑",
+      "T 跑"
+    ],
+    "category": "配速",
+    "definition": "用于阈值训练的受控持续或分组强度。",
+    "applicability": "按计划时长、间歇与状态把握。",
+    "common_misconceptions": "不是全力测试速度。",
+    "source_ids": [
+      "daniels-running-formula-summary"
+    ],
+    "version": "1.0",
+    "status": "active"
+  },
+  {
+    "term_id": "ipace",
+    "name_zh": "I 配速",
+    "name_en": "Interval pace",
+    "aliases": [
+      "I配速",
+      "I 配速",
+      "I跑",
+      "I 跑"
+    ],
+    "category": "配速",
+    "definition": "丹尼尔斯体系中用于特定高有氧强度间歇的配速类别。",
+    "applicability": "组长与恢复时间一起决定刺激。",
+    "common_misconceptions": "不是所有间歇训练的唯一配速。",
+    "source_ids": [
+      "daniels-running-formula-summary"
+    ],
+    "version": "1.0",
+    "status": "active"
+  },
+  {
+    "term_id": "rpace",
+    "name_zh": "R 配速",
+    "name_en": "Repetition pace",
+    "aliases": [
+      "R配速",
+      "R 配速",
+      "R跑",
+      "R 跑"
+    ],
+    "category": "配速",
+    "definition": "丹尼尔斯体系中面向速度与跑步动作质量的重复跑配速。",
+    "applicability": "以充分恢复和动作质量为前提。",
+    "common_misconceptions": "不是越快越有效。",
+    "source_ids": [
+      "daniels-running-formula-summary"
+    ],
+    "version": "1.0",
+    "status": "active"
+  },
+  {
+    "term_id": "threshold-run",
+    "name_zh": "阈值跑",
+    "name_en": "Threshold run",
+    "aliases": [
+      "阈值跑",
+      "阈值课"
+    ],
+    "category": "课型",
+    "definition": "围绕阈值强度安排的连续或分段训练。",
+    "applicability": "结合近期能力、组次和恢复。",
+    "common_misconceptions": "不应每组都冲到力竭。",
+    "source_ids": [
+      "daniels-running-formula-summary"
+    ],
+    "version": "1.0",
+    "status": "active"
+  },
+  {
+    "term_id": "interval",
+    "name_zh": "间歇跑",
+    "name_en": "Interval training",
+    "aliases": [
+      "间歇跑",
+      "间歇训练",
+      "间歇课"
+    ],
+    "category": "课型",
+    "definition": "由重复工作段与恢复段构成的训练。",
+    "applicability": "目标强度、组数和恢复共同定义课程。",
+    "common_misconceptions": "有间歇结构不代表一定高强度。",
+    "source_ids": [
+      "gaitlogic-original-training-principles"
+    ],
+    "version": "1.0",
+    "status": "active"
+  },
+  {
+    "term_id": "lsd",
+    "name_zh": "长距离慢跑",
+    "name_en": "Long slow distance",
+    "aliases": [
+      "LSD",
+      "长距离慢跑"
+    ],
+    "category": "课型",
+    "definition": "以较低强度完成相对较长时间或距离的耐力训练。",
+    "applicability": "依据训练阶段和近期耐受量安排。",
+    "common_misconceptions": "距离越长并不意味着越适合。",
+    "source_ids": [
+      "gaitlogic-original-training-principles"
+    ],
+    "version": "1.0",
+    "status": "active"
+  },
+  {
+    "term_id": "double-threshold",
+    "name_zh": "双阈值",
+    "name_en": "Double threshold",
+    "aliases": [
+      "双阈值",
+      "双阈值训练"
+    ],
+    "category": "课型",
+    "definition": "同一天安排两次受控阈值训练的模式。",
+    "applicability": "通常需要较高训练基础和严格负荷管理。",
+    "common_misconceptions": "不能简单复制两次高强度课。",
+    "source_ids": [
+      "gaitlogic-original-training-principles"
+    ],
+    "version": "1.0",
+    "status": "active"
+  },
+  {
+    "term_id": "base",
+    "name_zh": "基础期",
+    "name_en": "Base phase",
+    "aliases": [
+      "基础期"
+    ],
+    "category": "周期",
+    "definition": "以建立耐力和训练耐受为主要目标的周期阶段。",
+    "applicability": "因训练背景及赛事计划而异。",
+    "common_misconceptions": "不意味着整个阶段不能有任何速度训练。",
+    "source_ids": [
+      "gaitlogic-original-training-principles"
+    ],
+    "version": "1.0",
+    "status": "active"
+  },
+  {
+    "term_id": "build",
+    "name_zh": "强化期",
+    "name_en": "Build phase",
+    "aliases": [
+      "强化期"
+    ],
+    "category": "周期",
+    "definition": "逐步提升目标能力相关训练刺激的阶段。",
+    "applicability": "负荷变化要与恢复相匹配。",
+    "common_misconceptions": "不能只增加强度而忽略总量。",
+    "source_ids": [
+      "gaitlogic-original-training-principles"
+    ],
+    "version": "1.0",
+    "status": "active"
+  },
+  {
+    "term_id": "specific",
+    "name_zh": "专项期",
+    "name_en": "Specific phase",
+    "aliases": [
+      "专项期"
+    ],
+    "category": "周期",
+    "definition": "更贴近目标赛事要求的训练阶段。",
+    "applicability": "按赛事距离、地形、节奏安排。",
+    "common_misconceptions": "不是天天模拟比赛。",
+    "source_ids": [
+      "gaitlogic-original-training-principles"
+    ],
+    "version": "1.0",
+    "status": "active"
+  },
+  {
+    "term_id": "taper",
+    "name_zh": "减量期",
+    "name_en": "Taper",
+    "aliases": [
+      "减量期",
+      "赛前减量",
+      "Taper"
+    ],
+    "category": "周期",
+    "definition": "赛前降低疲劳并保留必要训练刺激的安排。",
+    "applicability": "根据项目、历史负荷及个人反应调整。",
+    "common_misconceptions": "不是必须完全停训。",
+    "source_ids": [
+      "gaitlogic-original-training-principles"
+    ],
+    "version": "1.0",
+    "status": "active"
+  },
+  {
+    "term_id": "polarized",
+    "name_zh": "极化训练",
+    "name_en": "Polarized training",
+    "aliases": [
+      "极化训练",
+      "Polarized training"
+    ],
+    "category": "分布",
+    "definition": "以大量低强度和少量较高强度为特征的强度分布概念。",
+    "applicability": "说明分区方法和统计分母。",
+    "common_misconceptions": "不等于固定比例适用于每个人。",
+    "source_ids": [
+      "gaitlogic-original-training-principles"
+    ],
+    "version": "1.0",
+    "status": "active"
+  },
+  {
+    "term_id": "pyramidal",
+    "name_zh": "金字塔训练",
+    "name_en": "Pyramidal training",
+    "aliases": [
+      "金字塔训练",
+      "金字塔强度分布"
+    ],
+    "category": "分布",
+    "definition": "低强度最多、中等强度其次、高强度最少的分布概念。",
+    "applicability": "用一致分区和时间或距离口径比较。",
+    "common_misconceptions": "不同统计口径不能直接比较。",
+    "source_ids": [
+      "gaitlogic-original-training-principles"
+    ],
+    "version": "1.0",
+    "status": "active"
+  },
+  {
+    "term_id": "cadence",
+    "name_zh": "步频",
+    "name_en": "Cadence",
+    "aliases": [
+      "步频",
+      "Cadence"
+    ],
+    "category": "技术",
+    "definition": "单位时间内的步数，跑步常用步/分钟。",
+    "applicability": "与速度、个体身高和地形共同观察。",
+    "common_misconceptions": "不存在适用于每个人的唯一目标步频。",
+    "source_ids": [
+      "gaitlogic-original-training-principles"
+    ],
+    "version": "1.0",
+    "status": "active"
+  },
+  {
+    "term_id": "stride",
+    "name_zh": "步幅",
+    "name_en": "Step length",
+    "aliases": [
+      "步幅",
+      "步长"
+    ],
+    "category": "技术",
+    "definition": "此处指每一步前进的距离。",
+    "applicability": "与配速和步频共同解释。",
+    "common_misconceptions": "越大不一定越经济。",
+    "source_ids": [
+      "gaitlogic-original-training-principles"
+    ],
+    "version": "1.0",
+    "status": "active"
+  },
+  {
+    "term_id": "economy",
+    "name_zh": "跑步经济性",
+    "name_en": "Running economy",
+    "aliases": [
+      "跑步经济性",
+      "Running economy"
+    ],
+    "category": "生理",
+    "definition": "维持给定亚最大跑速所需的能量或氧耗。",
+    "applicability": "测试速度和条件应一致。",
+    "common_misconceptions": "步频或配速单独不能证明经济性。",
+    "source_ids": [
+      "gaitlogic-original-training-principles"
+    ],
+    "version": "1.0",
+    "status": "active"
+  },
+  {
+    "term_id": "easy",
+    "name_zh": "轻松跑",
+    "name_en": "Easy run",
+    "aliases": [
+      "轻松跑",
+      "轻松有氧"
+    ],
+    "category": "课型",
+    "definition": "以较低相对强度完成的跑步。",
+    "applicability": "通常能保持舒适呼吸并结合主观感受。",
+    "common_misconceptions": "不是必须追赶某个固定配速。",
+    "source_ids": [
+      "gaitlogic-original-training-principles"
+    ],
+    "version": "1.0",
+    "status": "active"
+  },
+  {
+    "term_id": "recovery",
+    "name_zh": "恢复跑",
+    "name_en": "Recovery run",
+    "aliases": [
+      "恢复跑",
+      "恢复性跑"
+    ],
+    "category": "课型",
+    "definition": "以较低负荷为主、安排在需要恢复时的跑步。",
+    "applicability": "状态不佳时可选择休息。",
+    "common_misconceptions": "跑步并非所有恢复日的必要活动。",
+    "source_ids": [
+      "gaitlogic-original-training-principles"
+    ],
+    "version": "1.0",
+    "status": "active"
+  },
+  {
+    "term_id": "long",
+    "name_zh": "长距离跑",
+    "name_en": "Long run",
+    "aliases": [
+      "长距离跑",
+      "长跑"
+    ],
+    "category": "课型",
+    "definition": "相对于个人常规训练较长的耐力课。",
+    "applicability": "依据周期目标与近期跑量安排。",
+    "common_misconceptions": "并非固定公里数定义。",
+    "source_ids": [
+      "gaitlogic-original-training-principles"
+    ],
+    "version": "1.0",
+    "status": "active"
+  },
+  {
+    "term_id": "progression",
+    "name_zh": "递增跑",
+    "name_en": "Progression run",
+    "aliases": [
+      "递增跑",
+      "递增长距离"
+    ],
+    "category": "课型",
+    "definition": "在既定训练中逐段提高速度或强度。",
+    "applicability": "提前明确后段目标和上限。",
+    "common_misconceptions": "不必最后全力冲刺。",
+    "source_ids": [
+      "gaitlogic-original-training-principles"
+    ],
+    "version": "1.0",
+    "status": "active"
+  },
+  {
+    "term_id": "warmup",
+    "name_zh": "热身",
+    "name_en": "Warm-up",
+    "aliases": [
+      "热身",
+      "Warm-up"
+    ],
+    "category": "课型",
+    "definition": "主训练前逐步提升运动准备程度的安排。",
+    "applicability": "与主训练强度和环境匹配。",
+    "common_misconceptions": "不必把热身跑成另一节强度课。",
+    "source_ids": [
+      "gaitlogic-original-training-principles"
+    ],
+    "version": "1.0",
+    "status": "active"
+  },
+  {
+    "term_id": "cooldown",
+    "name_zh": "放松跑",
+    "name_en": "Cool-down",
+    "aliases": [
+      "放松跑",
+      "冷身",
+      "Cool-down"
+    ],
+    "category": "课型",
+    "definition": "主训练之后逐渐降低运动强度的安排。",
+    "applicability": "时长根据课型和个人状态调整。",
+    "common_misconceptions": "不能抵消过大的训练负荷。",
+    "source_ids": [
+      "gaitlogic-original-training-principles"
+    ],
+    "version": "1.0",
+    "status": "active"
+  },
+  {
+    "term_id": "load",
+    "name_zh": "训练负荷",
+    "name_en": "Training load",
+    "aliases": [
+      "训练负荷",
+      "Training load"
+    ],
+    "category": "负荷",
+    "definition": "描述训练刺激或个体反应的量化概念。",
+    "applicability": "明确外部量、内部反应和指标口径。",
+    "common_misconceptions": "跑量变化不等同全部负荷变化。",
+    "source_ids": [
+      "gaitlogic-original-training-principles"
+    ],
+    "version": "1.0",
+    "status": "active"
+  },
+  {
+    "term_id": "srpe",
+    "name_zh": "训练课主观负荷",
+    "name_en": "Session RPE",
+    "aliases": [
+      "sRPE",
+      "Session RPE"
+    ],
+    "category": "负荷",
+    "definition": "用训练课主观用力评价结合持续时间形成的负荷估计。",
+    "applicability": "需使用一致的量表和时间单位。",
+    "common_misconceptions": "不能和设备负荷直接相加。",
+    "source_ids": [
+      "gaitlogic-original-training-principles"
+    ],
+    "version": "1.0",
+    "status": "active"
+  },
+  {
+    "term_id": "pace",
+    "name_zh": "配速",
+    "name_en": "Pace",
+    "aliases": [
+      "配速",
+      "Pace"
+    ],
+    "category": "技术",
+    "definition": "跑完单位距离所需的时间。",
+    "applicability": "比较时注明移动、计时或总经过时间口径。",
+    "common_misconceptions": "数值更小表示该口径下速度更快。",
+    "source_ids": [
+      "gaitlogic-original-training-principles"
+    ],
+    "version": "1.0",
+    "status": "active"
+  },
+  {
+    "term_id": "hr-zone",
+    "name_zh": "心率区间",
+    "name_en": "Heart rate zone",
+    "aliases": [
+      "心率区间",
+      "心率分区"
+    ],
+    "category": "强度",
+    "definition": "依据某种个体心率参考值划分的强度范围。",
+    "applicability": "需明确最大心率、储备心率或阈值方法。",
+    "common_misconceptions": "不同划分方式的同名分区未必相同。",
+    "source_ids": [
+      "gaitlogic-original-training-principles"
+    ],
+    "version": "1.0",
+    "status": "active"
+  },
+  {
+    "term_id": "pb",
+    "name_zh": "个人最佳",
+    "name_en": "Personal best",
+    "aliases": [
+      "PB",
+      "个人最佳",
+      "个人最好成绩"
+    ],
+    "category": "能力",
+    "definition": "在某个项目及可比较条件下的个人最佳成绩。",
+    "applicability": "记录距离、时间、日期与是否有效。",
+    "common_misconceptions": "历史最佳不等于当前竞技能力。",
+    "source_ids": [
+      "gaitlogic-original-training-principles"
+    ],
+    "version": "1.0",
+    "status": "active"
+  },
+  {
+    "term_id": "split",
+    "name_zh": "分段",
+    "name_en": "Split",
+    "aliases": [
+      "分段配速",
+      "分段训练",
+      "分段"
+    ],
+    "category": "数据",
+    "definition": "将活动按圈、距离或训练阶段拆分的记录。",
+    "applicability": "注意是原始圈、分类汇总还是已校验分段。",
+    "common_misconceptions": "重叠汇总不能相加当作实际组次。",
+    "source_ids": [
+      "gaitlogic-original-training-principles"
+    ],
+    "version": "1.0",
+    "status": "active"
+  }
+]

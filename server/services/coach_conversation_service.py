@@ -53,6 +53,10 @@ from server.agent.schemas import MAX_STORED_HISTORY_ITEMS
 from server.model_tasks import coach_intent_model_profile
 
 
+from server.schemas.coach_presentation import read_presentation
+from server.services.coach_presentation import attach_proposal
+from planner_core.database.models import TrainingAdjustmentDraft
+
 MAX_TITLE_CHARS = 36
 _RECALL = re.compile(r"^(?:请)?(?:回查对话|搜索历史对话)[：:]\s*(.{2,80})$", re.S)
 
@@ -489,6 +493,12 @@ class CoachConversationService:
                             raise
                         response = coach_service.query(user_id=user_id, payload=coach_payload)
                 if response.status in {"SUCCEEDED", "DEGRADED"} and response.answer and response.answer.strip():
+                    if payload.context_ref and payload.context_ref.kind == "adaptive_proposal":
+                        proposal = self.db.scalar(select(TrainingAdjustmentDraft).where(
+                            TrainingAdjustmentDraft.id == int(payload.context_ref.id),
+                            TrainingAdjustmentDraft.user_id == user_id,
+                        ).execution_options(populate_existing=True))
+                        response.presentation = attach_proposal(response.presentation, proposal, user_id)
                     finalized = self._complete_turn(
                         assistant_message_id=assistant_message.id,
                         client_turn_id=payload.client_turn_id,
@@ -710,6 +720,10 @@ class CoachConversationService:
             )
         )
         if user_message is not None:
+            if (user_message.response_metadata_json or {}).get("request_metadata_version") == 1 and (user_message.response_metadata_json or {}).get("context_ref") != (payload.context_ref.model_dump(mode="json") if payload.context_ref else None):
+                raise BadRequestError("client_turn_id cannot be reused with a different context reference.")
+            if (user_message.response_metadata_json or {}).get("follow_up") != (payload.follow_up.model_dump(mode="json") if payload.follow_up else None):
+                raise BadRequestError("client_turn_id cannot be reused with a different follow-up.")
             if user_message.response_kind == "DELETED":
                 raise NotFoundError("The previous message was deleted.")
             if user_message.role != "user" or user_message.content != payload.message:
@@ -753,6 +767,16 @@ class CoachConversationService:
             return user_message, assistant_message, False, lease_id
         if conversation.processing_turn_id:
             raise ConflictError("This conversation is already generating a Coach response.")
+        if payload.follow_up:
+            if conversation.default_owner_id != user_id:
+                raise BadRequestError("Suggested questions must use the main conversation.")
+            source = self.db.scalar(select(CoachMessage).join(CoachConversation).where(
+                CoachConversation.user_id == user_id, CoachMessage.public_id == payload.follow_up.message_id,
+                CoachMessage.role == "assistant", CoachMessage.status == "completed",
+            ))
+            presentation = read_presentation((source.response_metadata_json or {}).get("presentation")) if source and source.response_kind != "DELETED" else None
+            if not presentation or not any(q.id == payload.follow_up.question_id and q.question == payload.message for q in presentation.suggested_questions):
+                raise BadRequestError("Suggested question is unavailable.")
         max_sequence = int(
             self.db.scalar(
                 select(func.max(CoachMessage.sequence_no)).where(CoachMessage.conversation_id == conversation.id)
@@ -766,6 +790,7 @@ class CoachConversationService:
             status="completed",
             sequence_no=max_sequence + 1,
             client_turn_id=payload.client_turn_id,
+            response_metadata_json={"request_metadata_version": 1, **{key:value.model_dump(mode="json") for key,value in (("follow_up",payload.follow_up),("context_ref",payload.context_ref)) if value is not None}},
             completed_at=now,
         )
         assistant_message = CoachMessage(
@@ -998,6 +1023,7 @@ class CoachConversationService:
             "training_cycle": TrainingCycle,
             "weekly_review": WeeklyReviewReport,
             "proposal": PlanAdjustmentDraft,
+            "adaptive_proposal": TrainingAdjustmentDraft,
         }[context_ref.kind]
         row = self.db.scalar(select(model.id).where(model.id == resource_id, model.user_id == user_id))
         if row is None:
@@ -1052,6 +1078,8 @@ class CoachConversationService:
             tool_calls=metadata.get("tool_calls", []),
             today_recommendation=metadata.get("today_recommendation"),
             training_fact_context=metadata.get("training_fact_context"),
+            presentation=read_presentation(metadata.get("presentation")) if item.role == "assistant" else None,
+            follow_up=metadata.get("follow_up") if item.role == "user" else None,
             progress=CoachConversationService._progress_read(item),
         )
 
@@ -1086,6 +1114,7 @@ class CoachConversationService:
         payload: dict[str, Any] = dict(message.response_metadata_json or {})
         payload["answer"] = message.content
         payload["knowledge_references"] = message.evidence_refs_json or []
+        payload["presentation"] = read_presentation(payload.get("presentation"))
         return CoachConversationMessageResult(
             conversation_id=conversation_id,
             message_id=message.public_id,

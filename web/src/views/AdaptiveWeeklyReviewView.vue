@@ -79,6 +79,7 @@
       <article v-if="legacyReview.report.next_week_strategy" class="strategy-card"><h3>下一周总体策略</h3><p>{{ legacyReview.report.next_week_strategy }}</p></article>
       <el-alert v-for="item in legacyReview.report.risk_notes_json || []" :key="item" :title="item" type="warning" :closable="false" show-icon />
     </section>
+    <router-link v-if="proposal?.status === 'pending_approval'" :to="{path:'/coach',query:{proposal_id:String(proposal.id)}}">与 Gilo 讨论这份调整方案</router-link>
     <AdaptiveProposalDiff v-if="proposal" :proposal="proposal" @approve="approve" @reject="reject" />
     <el-button v-if="proposal?.status === 'pending_approval'" :disabled="!proposal.review_report_id" @click="feedbackVisible = true">反馈后重新生成方案</el-button>
     <el-dialog v-model="feedbackVisible" title="反馈并重新生成方案" width="560px">

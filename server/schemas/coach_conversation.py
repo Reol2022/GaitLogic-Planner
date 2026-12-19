@@ -13,6 +13,8 @@ from server.schemas.coach_agent import (
     CoachTrainingFactContextRead,
 )
 
+from server.schemas.coach_presentation import CoachPresentation, FollowUpRef
+
 ConversationStatus = Literal["active", "archived"]
 MessageRole = Literal["user", "assistant"]
 MessageStatus = Literal["pending", "completed", "failed"]
@@ -79,6 +81,8 @@ class CoachMessageRead(AgentContractModel):
     tool_calls: list[CoachToolCallRead] = Field(default_factory=list)
     today_recommendation: dict | None = None
     training_fact_context: CoachTrainingFactContextRead | None = None
+    presentation: CoachPresentation | None = None
+    follow_up: FollowUpRef | None = None
     progress: CoachTurnProgressRead | None = None
     lifecycle: Literal["pending", "running", "cancelling", "cancelled", "completed", "failed"] | None = None
 
@@ -112,7 +116,7 @@ class CoachHistorySearch(AgentContractModel):
 
 
 class CoachContextRef(AgentContractModel):
-    kind: Literal["workout", "training_cycle", "weekly_review", "proposal"]
+    kind: Literal["workout", "training_cycle", "weekly_review", "proposal", "adaptive_proposal"]
     id: str = Field(min_length=1, max_length=64)
 
 
@@ -120,6 +124,7 @@ class CoachConversationMessageCreate(AgentContractModel):
     client_turn_id: str = Field(min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
     message: str = Field(min_length=1, max_length=4000)
     context_ref: CoachContextRef | None = None
+    follow_up: FollowUpRef | None = None
 
 
 class CoachConversationMessageResult(AgentContractModel):

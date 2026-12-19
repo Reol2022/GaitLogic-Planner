@@ -247,7 +247,7 @@ describe('native-source components in jsdom (not device or real backend acceptan
       mocks.get.mockImplementation((path: string) => {
         if (path.endsWith('/status')) return operation({ progress: { stage: 'GENERATING', sequence: 1, terminal: false, summary: [{ message: '已获取当前训练状态' }] } });
         if (path.includes('/messages?')) return ++messageReads === 1 ? operation({ items: [], total: 0 }) : { promise: new Promise(resolve => { finishHistory = resolve; }), cancel: vi.fn() };
-        return operation({ items: [{ id: 'test-chat', title: '合成对话' }] });
+        return operation({ items: [{ id: 'test-chat', title: '合成对话', is_default: true }] });
       });
       mocks.post.mockImplementation(() => ({ promise: new Promise(resolve => { finishReply = resolve; }), cancel: vi.fn() }));
       // Use Vue microtasks here; flushPromises schedules a timer under jsdom.

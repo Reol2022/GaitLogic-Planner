@@ -14,7 +14,7 @@
 <script setup lang="ts">
 import { useTheme } from '../../services/theme'
 import { ref } from 'vue'
-import { onShow, onHide, onUnload } from '@dcloudio/uni-app'
+import { onLoad, onShow, onHide, onUnload } from '@dcloudio/uni-app'
 import { api, auth, requireAuth } from '../../services/runtime'
 import { PageScope } from '../../services/page-scope'
 import { positiveId, formPayload } from '../../domain/runner-workspace'
@@ -48,7 +48,13 @@ async function approve(): Promise<void> { if (busy.value || !approvalConfirm.val
   catch (e) { if (scope.current(version)) error.value = (e instanceof Error ? e.message : '应用失败') + '。请重新读取正式课表，不自动重试。' } finally { if (scope.current(version)) busy.value = false }
 }
 function hide(): void { scope.stop(); values.value = {}; facts.value = null; review.value = null; proposal.value = null; reports.value = []; savedReport.value = null; frozen = null; generateConfirm.value = false; approvalConfirm.value = false; busy.value = false }
-onShow(() => { void load() }); onHide(hide); onUnload(hide)
+let requestedProposal: number | null = null
+onLoad(options => { const id=Number(options?.proposal_id); if(Number.isSafeInteger(id)&&id>0)requestedProposal=id })
+onShow(() => { void (async()=>{ await load(); const id=requestedProposal; if(id==null)return; const version=scope.begin(); loading.value=true
+  try { if(!await requireAuth() || !scope.current(version))return; const detail=await scope.wait(api.get<Record<string,any>>('/adaptive-plan/proposals/'+positiveId(id))); if(scope.current(version))proposal.value=detail }
+  catch(e){ if(scope.current(version))error.value=e instanceof Error?e.message:'方案读取失败' }
+  finally { if(scope.current(version))loading.value=false }
+})() }); onHide(hide); onUnload(hide)
 const themeClass = useTheme()
 </script>
 <style>

@@ -1,5 +1,6 @@
 import { ApiError } from '../api/client';
 import type { RequestOperation } from '../../adapters/transport/types';
+import type { FollowUpRef } from "../../utils/coachPresentation";
 import type { Conversation, Message, Page, Progress, TurnStatus, MessageResult } from '../../types/contracts';
 
 export interface ChatTransport {
@@ -19,16 +20,18 @@ export class ChatService {
   }
   cancelReads() { for (const cancel of [...this.reads]) cancel(); this.reads.clear(); }
   listConversations() { return this.read<Page<Conversation>>('/coach/conversations?page=1&page_size=20&status=active'); }
+  defaultConversation() { return this.api.post<Conversation>("/coach/conversations/default", {}).promise; }
   createConversation() { return this.api.post<Conversation>('/coach/conversations', {}).promise; }
   messages(id: string, page = 1) {
     return this.read<Page<Message>>(`/coach/conversations/${encodeURIComponent(id)}/messages?page=${page}&page_size=50`);
   }
+  timeline(id:string) { return this.read<{items:Message[];active_turn_id?:string|null}>(`/coach/conversations/${encodeURIComponent(id)}/timeline?limit=50`); }
   turnStatus(id: string, turnId: string) {
     return this.read<TurnStatus>(`/coach/conversations/${encodeURIComponent(id)}/turns/${encodeURIComponent(turnId)}/status`);
   }
-  send(id: string, message: string, clientTurnId: string, onProgress?: (value: Progress) => void): RequestOperation<MessageResult> {
+  send(id: string, message: string, clientTurnId: string, onProgress?: (value: Progress) => void, followUp?: FollowUpRef): RequestOperation<MessageResult> {
     const base = `/coach/conversations/${encodeURIComponent(id)}`;
-    const send = this.api.post<MessageResult>(`${base}/messages`, { message, client_turn_id: clientTurnId }, 180000);
+    const send = this.api.post<MessageResult>(`${base}/messages`, { message, client_turn_id: clientTurnId, ...(followUp ? {follow_up:followUp}: {}) }, 180000);
     let stopped = false, timer: ReturnType<typeof setTimeout> | undefined;
     let poll: RequestOperation<TurnStatus> | undefined;
     let sequence = -1, tries = 0;

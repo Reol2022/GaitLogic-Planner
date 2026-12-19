@@ -1,3 +1,4 @@
+import type { CoachPresentation, FollowUpRef } from "../../../mobile/utils/coachPresentation";
 export type CoachAgentIntent =
   | "TODAY_RECOMMENDATION"
   | "EXPLAIN_RUNNER_STATE"
@@ -116,6 +117,7 @@ export interface CoachQueryResponse {
    */
   knowledge_references?: CoachKnowledgeReference[];
   training_fact_context?: CoachTrainingFactContext | null;
+  presentation?: CoachPresentation | null;
   provider_status: CoachProviderStatus;
   generated_at: string;
 }
@@ -191,6 +193,8 @@ export interface CoachStoredMessage {
   tool_calls: CoachToolCallSummary[];
   today_recommendation?: CoachTodayRecommendation | null;
   training_fact_context?: CoachTrainingFactContext | null;
+  presentation?: CoachPresentation | null;
+  follow_up?: FollowUpRef | null;
   progress?: CoachTurnProgress | null;
   lifecycle?: CoachConversationMessageResult["lifecycle"];
 }

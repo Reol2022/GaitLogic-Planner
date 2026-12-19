@@ -52,7 +52,13 @@ async def stream_coach_turn(worker):
                     getter.cancel()
         while not queue.empty():
             yield frame(*queue.get_nowait())
-        yield frame(*task.result())
+        kind, data = task.result()
+        # The worker has committed the validated message before any answer event.
+        # Legacy clients ignore this additive event and read the same final result.
+        response = data.get("response") or {}
+        if kind == "final" and data.get("status") == "completed" and response.get("presentation"):
+            yield frame("answer", {"conversation_id": data["conversation_id"], "message_id": data["message_id"], "content": data["content"]})
+        yield frame(kind, data)
     finally:
         # A browser disconnect is observed on the next worker checkpoint.
         # Do not cancel the coroutine waiting for the retained worker: it

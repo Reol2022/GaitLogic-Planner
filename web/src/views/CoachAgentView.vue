@@ -34,7 +34,7 @@
                 <time v-if="index === 0 || messageDate(item) !== messageDate(messages[index - 1])" class="message-date">{{ messageDate(item) }}</time>
                 <span class="message-role"><GiloAvatar v-if="item.role==='assistant'" :active="isWorking(item)" />{{ item.role === "user" ? "你" : "Gilo · 洛教练" }}</span>
                 <div class="message-bubble">
-                  <CoachMessageBody v-if="item.content && item.role === 'assistant'" :content="item.content" />
+                  <CoachMessageBody v-if="item.content && item.role === 'assistant'" :content="item.content" :annotations="visibleTerms(item.presentation)" />
                   <p v-else-if="item.content" class="message-content">{{ item.content }}</p>
                   <div v-else-if="item.status === 'pending'" class="execution-card">
                     <div v-if="isWorking(item)" class="gilo-signal" aria-hidden="true"><i /><i /><i /><i /><i /></div>
@@ -70,6 +70,7 @@
                   <div v-if="item.role === 'assistant' && item.warnings.length" class="notice-list warning">
                     <p v-for="notice in item.warnings" :key="notice.code">{{ notice.message }}</p>
                   </div>
+                  <CoachStructuredResponse v-if="item.role === 'assistant' && item.status === 'completed'" :presentation="item.presentation" :disabled="sending || !!restoredTurn" @question="sendSuggested(item.id,$event)" @proposal="router.push({path:'/adaptive-weekly-review',query:{proposal_id:String($event)}})" />
                   <details v-if="item.role === 'assistant' && item.limitations.length" class="notice-list limitation">
                     <summary>数据缺口与回答限制（{{ item.limitations.length }}）</summary>
                     <p v-for="notice in item.limitations" :key="notice.code">{{ notice.message }}</p>
@@ -164,6 +165,8 @@ import { useRoute, useRouter } from "vue-router";
 import { coachEntryPrompt } from "@/utils/coreExperience";
 import { shouldSubmitCoachMessage } from "@/utils/coachKeyboard";
 import CoachConversationList from "@/components/coach/CoachConversationList.vue";
+import CoachStructuredResponse from "@/components/coach/CoachStructuredResponse.vue";
+import { visibleTerms, type SuggestedQuestion, type FollowUpRef } from "../../../mobile/utils/coachPresentation";
 import CoachMessageBody from "@/components/coach/CoachMessageBody.vue";
 import GiloAvatar from '@/components/coach/GiloAvatar.vue';
 import GiloWelcome from '@/components/coach/GiloWelcome.vue';
@@ -245,8 +248,10 @@ const route = useRoute();
 const router = useRouter();
 const preparingEntry = ref(false);
 const consumedEntry=ref<string|null>(null);
-const entryKey=computed(()=>JSON.stringify([route?.query.topic,route?.query.date]));
-const entryPrompt = computed(() => consumedEntry.value===entryKey.value?null:coachEntryPrompt(route?.query.topic, route?.query.date));
+const proposalEntry=computed(()=>typeof route?.query.proposal_id==="string" && /^[1-9]\d{0,15}$/.test(route.query.proposal_id) ? route.query.proposal_id : null);
+const pendingProposalRef=ref<string|null>(null);
+const entryKey=computed(()=>JSON.stringify([route?.query.topic,route?.query.date,proposalEntry.value]));
+const entryPrompt = computed(() => consumedEntry.value===entryKey.value?null:(proposalEntry.value ? "请解释这份待确认训练调整方案，以及需要核对的条件。" : coachEntryPrompt(route?.query.topic, route?.query.date)));
 watch(entryKey,()=>{consumedEntry.value=null;});
 async function prepareContextConversation() {
   if (!entryPrompt.value || sending.value || preparingEntry.value) return;
@@ -257,10 +262,12 @@ async function prepareContextConversation() {
     try { await ElMessageBox.confirm('当前有未发送的问题，是否放弃并准备新问题？', '保留未发送内容', { confirmButtonText: '准备新问题', cancelButtonText: '继续编辑' }); }
     catch { return; }
   }
-    if (await createConversation()) {
+    if (proposalEntry.value && defaultId.value && activeConversationId.value !== defaultId.value) await selectConversation(defaultId.value);
+    if (proposalEntry.value ? !!activeConversationId.value : await createConversation()) {
+      pendingProposalRef.value=proposalEntry.value;
       draft.value = prompt;
       consumedEntry.value=key;
-      const query={...route.query};delete query.topic;delete query.date;
+      const query={...route.query};delete query.topic;delete query.date;delete query.proposal_id;
       // Consume only the entry parameters; preserve unrelated navigation context.
       try{await router.replace({path:route.path || '/coach',query,hash:route.hash});}
       catch{ElMessage.warning('问题已放入对话，但地址未更新；刷新后可能再次显示入口提示。');}
@@ -268,7 +275,7 @@ async function prepareContextConversation() {
   } finally { preparingEntry.value = false; }
 }
 const submitError = ref("");
-const retryPayload = ref<{ message: string; turnId: string } | null>(null);
+const retryPayload = ref<{ message: string; turnId: string; followUp?: FollowUpRef; proposalRef?: string } | null>(null);
 const messageListRef = ref<HTMLElement | null>(null);
 const viewportHeight = ref<number | null>(null);
 const viewportWidth=ref(window.innerWidth);
@@ -341,6 +348,7 @@ async function loadMessages(id: string): Promise<void> {
 }
 
 async function selectConversation(id: string): Promise<void> {
+  pendingProposalRef.value=null;
   stopProgressPolling();
   window.clearTimeout(restoreTimer);
   restoredTurn.value = null;
@@ -511,11 +519,22 @@ async function sendMessage(): Promise<void> {
       }
     } finally { memoryBusy.value = false; }
   }
-  const payload = { message, turnId: turnId() };
+  const payload = { message, turnId: turnId(), proposalRef: pendingProposalRef.value || undefined };
+  pendingProposalRef.value=null;
   draft.value = "";
   await submit(payload);
 }
 
+async function sendSuggested(messageId: string, question: SuggestedQuestion): Promise<void> {
+  if (sending.value || restoredTurn.value || startingPrompt.value) return;
+  startingPrompt.value = true;
+  try {
+    const primary=defaultId.value || (await getDefaultCoachConversation()).id;
+    if (activeConversationId.value !== primary) await selectConversation(primary);
+    if (activeConversationId.value === primary && !restoredTurn.value && !sending.value)
+      await submit({message:question.question,turnId:turnId(),followUp:{message_id:messageId,question_id:question.id}});
+  } finally { startingPrompt.value=false; }
+}
 async function retryLastMessage(): Promise<void> {
   if (retryPayload.value && !sending.value) await submit(retryPayload.value, true);
 }
@@ -604,7 +623,7 @@ async function pollTurnProgress(
   }
 }
 
-async function submit(payload: { message: string; turnId: string }, retry = false): Promise<void> {
+async function submit(payload: { message: string; turnId: string; followUp?: FollowUpRef; proposalRef?: string }, retry = false): Promise<void> {
   if (!activeConversationId.value) return;
   const conversationId = activeConversationId.value;
   sending.value = true;
@@ -620,6 +639,13 @@ async function submit(payload: { message: string; turnId: string }, retry = fals
     let stageSequence = 0;
     const result = await sendCoachConversationMessage(conversationId, payload.message, payload.turnId, {
       signal: controller.signal,
+      followUp: payload.followUp,
+      proposalRef:payload.proposalRef,
+      onAnswer: (content) => {
+        if (activeConversationId.value !== conversationId || controller.signal.aborted) return;
+        const row = messages.value.find(item => item.id === localAssistantId);
+        if (row) row.content = content;
+      },
       onStage: (stage, summary) => {
         if (activeConversationId.value !== conversationId || controller.signal.aborted) return;
         if (!stageSequence) stopProgressPolling();
@@ -642,6 +668,21 @@ async function submit(payload: { message: string; turnId: string }, retry = fals
     submitError.value = getCoachAgentErrorMessage(error);
     retryPayload.value = payload;
     stopProgressPolling();
+    try {
+      const status=await getCoachConversationTurnStatus(conversationId,payload.turnId);
+      if (activeConversationId.value===conversationId && !browsingHistory.value) {
+        pendingTurn.value=null;
+        await loadMessages(conversationId);
+        if (status.message_status==="completed" || status.lifecycle==="cancelled") {
+          retryPayload.value=null; submitError.value=""; return;
+        }
+        if (!status.progress.terminal) {
+          retryPayload.value=null; submitError.value="连接已中断，正在核对本轮服务端状态。";
+          watchRestoredTurn(conversationId,payload.turnId); return;
+        }
+        return;
+      }
+    } catch { /* A POST may fail before reservation; preserve the same retry ID. */ }
     const pending=messages.value.find(item=>item.id===localAssistantId);
     if(pending){pending.status='failed';pending.progress={...pending.progress,stage:'FAILED',sequence:(pending.progress?.sequence || 0)+1,summary:pending.progress?.summary || [],terminal:true};}
   } finally {
