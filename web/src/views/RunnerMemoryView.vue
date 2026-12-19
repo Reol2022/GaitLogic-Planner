@@ -24,6 +24,10 @@
             · {{ window.sessions }} 条完成记录 · 来源：训练日志
           </p>
           <p v-if="insights.configured_pace">配置 VDOT：{{ insights.configured_pace.vdot }}（配速档案，非当前能力测量）</p>
+          <h2>已观察训练时间</h2>
+          <p v-if="insights.profile_sections?.runner_behavior.run_times.sample_count">
+            最近 28 天设备活动：早晨 {{ insights.profile_sections.runner_behavior.run_times.morning }} 次，晚上 {{ insights.profile_sections.runner_behavior.run_times.evening }} 次；此处为记录统计，偏好见下方。
+          </p><p v-else>暂无可用设备活动时间。</p>
           <h2>教练观察</h2>
           <p v-if="insights.observation">同类已记录训练：{{ insights.observation.range_start }} 至 {{ insights.observation.range_end }}；
             {{ insights.observation.sample_count }} 个历史对照样本。未控制坡度、天气和恢复条件，不说明体能变化。</p>
@@ -48,6 +52,9 @@
         <article v-for="item in state.items" :key="item.id">
           <strong>{{ description(item) }}</strong>
           <small>{{ item.status === 'active' ? '你已确认' : '待确认' }} · 版本 {{ item.version }} · {{ item.updated_at.slice(0,10) }}</small>
+          <button v-if="item.source_ref" :disabled="busy" @click="showSource(item.id)">查看来源消息</button>
+          <p v-if="sourceId===item.id">{{sourceText}}</p>
+          <small>来源 {{item.source_type==='user_turn'?'你发送的对话':'你确认的结构化输入'}} <span v-if="item.source_ref">· {{item.source_ref}}</span></small>
           <small v-if="item.kind.startsWith('GOAL_')">候选不改变正式目标；正式调整请前往计划管理。</small>
           <div>
             <template v-if="item.status === 'pending_confirmation' && state.enabled">
@@ -68,13 +75,14 @@ import request from '@/api/request'
 import { describeMemory as description } from '@/api/runnerMemory'
 
 interface Candidate { kind: string; value: string; valid_until: string | null }
-interface MemoryItem extends Candidate { id: number; version: number; status: string; updated_at: string }
+interface MemoryItem extends Candidate { id: number; version: number; status: string; updated_at: string; source_type?:string; source_ref?:string|null }
 interface State { available: boolean; enabled: boolean; items: MemoryItem[]; profile: {
   current_cycle: { name: string; race_name: string | null; race_date: string | null; target_result: string | null } | null
 } | null }
 const root = '/runner-memory'
 const state = ref<State | null>(null)
 interface Insights {
+  profile_sections?: {runner_behavior:{run_times:{sample_count:number;morning:number;evening:number}}}
   configured_pace: { vdot: number } | null
   training_windows: { days: number; start: string; end: string; distance_km: number | null; sessions: number }[]
   observation: { sample_count: number; range_start: string; range_end: string } | null
@@ -84,8 +92,10 @@ const insights = ref<Insights | null>(null)
 const draft = ref<Candidate | null>(null)
 const command = ref('')
 const notice = ref('')
+const sourceId=ref<number|null>(null), sourceText=ref('')
 const busy = ref(false)
 async function refresh() {
+  sourceId.value=null; sourceText.value="";
   state.value = await request.get<State>(root)
   insights.value = null
   if (state.value.enabled) {
@@ -98,6 +108,12 @@ async function action(run: () => Promise<void>) {
   busy.value = true; notice.value = ''
   try { await run() } catch { notice.value = '操作未完成，请刷新后再试。' }
   finally { busy.value = false }
+}
+function showSource(id:number) {
+  void action(async()=> {
+    const source=await request.get<{message?:string|null}>(root+'/'+id+'/source')
+    sourceId.value=id; sourceText.value=source.message || '原始消息已不可用。'
+  })
 }
 function toggle(event: Event) {
   const input = event.target as HTMLInputElement

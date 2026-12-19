@@ -25,6 +25,7 @@ from server.agent.tools.factory import build_coach_agent_tool_registry
 from server.agent.tools.knowledge_tools import build_configured_knowledge_tool
 from server.agent.today_recommendation import render_today_answer
 from server.services.coach_presentation import build_presentation
+from server.domain.decision_context import task_from_decision, verified_decision
 from server.agent.training_context_builder import AgentTrainingContextBuilder
 from server.services.runner_memory import context_memory
 from server.agent.trace import AgentTrace
@@ -217,6 +218,22 @@ class CoachAgentQueryService:
         intent = payload.intent or self._infer_intent(
             payload.message, payload.conversation_context, payload.conversation_summary
         )
+        decision = payload.decision_context if isinstance(payload, StoredCoachQueryRequest) else None
+        # An ambiguous continuation is not a personal-data search.
+        if decision and (decision.status in {"NEEDS_CLARIFICATION","CANCELLED"}):
+            from uuid import uuid4
+            answer = decision.unresolved_questions[0] if decision.unresolved_questions else "已取消这项讨论建议。正式计划与目标未改变。"
+            return CoachQueryResponse(request_id=uuid4(),trace_id=uuid4(),status="SUCCEEDED",
+                intent=intent,answer=answer,risk_level=AgentRiskLevel.UNKNOWN,provider_status="NOT_CALLED",
+                generated_at=self.clock(),decision_context=decision)
+        task = task_from_decision(decision,self.clock()) if decision and decision.revision > 1 else None
+        if task:
+            intent = (AgentIntent.PERSONAL_TRAINING_ANALYSIS if task.kind=="ACTIVITY_ANALYSIS" else
+                AgentIntent.PERSONAL_TRAINING_FACT_QUERY if task.kind=="PLAN_FACT" else AgentIntent.PLAN_ADJUSTMENT_ANALYSIS)
+        elif decision and decision.task_type=="DAY_PLAN" and decision.user_intent=="recommend" and decision.range_start==self.clock().date():
+            intent=AgentIntent.TODAY_RECOMMENDATION
+        elif decision and decision.task_type=="RACE" and decision.revision>1:
+            intent = AgentIntent.PLAN_ADJUSTMENT_ANALYSIS
         existing_handle = active_trace_handle()
         handle = existing_handle or self.tracer.start_trace()
         with self.tracer.span(
@@ -286,6 +303,7 @@ class CoachAgentQueryService:
             conversation_summary=payload.conversation_summary,
             stored_history=isinstance(payload, StoredCoachQueryRequest),
             historical_recall=getattr(payload, "historical_recall", None),
+            decision_context=payload.decision_context if isinstance(payload,StoredCoachQueryRequest) else None,
         )
         if intent not in _PUBLIC_INTENTS:
             return self._rejected(request, intent)
@@ -449,6 +467,7 @@ class CoachAgentQueryService:
                 intent=agent_response.intent,
                 answer=answer,
                 presentation=build_presentation(context, payload.message, answer, warnings, knowledge_references),
+                decision_context=verified_decision(request.decision_context,context,"SUCCEEDED"),
                 summary=agent_response.summary,
                 risk_level=agent_response.risk_level,
                 today_recommendation=agent_response.today_recommendation,
@@ -521,6 +540,7 @@ class CoachAgentQueryService:
             answer=(render_today_answer(context, payload.message, fallback.answer, degraded=True)
                     if context and intent == AgentIntent.TODAY_RECOMMENDATION and fallback.answer else fallback.answer),
             summary=fallback.summary,
+            decision_context=request.decision_context,
             risk_level=fallback.risk_level,
             today_recommendation=fallback.today_recommendation,
             tool_calls=tool_calls,

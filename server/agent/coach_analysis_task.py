@@ -45,7 +45,7 @@ def rechecks_run(message: str) -> bool:
 
 
 def is_non_owner_training_subject(message: str) -> bool:
-    return bool(_THIRD_PERSON_SUBJECT.search(message.strip()))
+    return bool(_THIRD_PERSON_SUBJECT.search(message.strip()) or re.search(r"(?:虚构|假想|假设的)(?:跑者|运动员|训练者)",message))
 
 
 def is_history_control_message(message: str) -> bool:

@@ -7,12 +7,16 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, model_validator
 
 Kind = Literal["REST_DAY", "SESSION_FORMAT", "ANSWER_DETAIL", "TEMP_REST_DAY",
-               "GOAL_DISCUSSION", "GOAL_RESULT", "GOAL_CANCEL"]
+               "GOAL_DISCUSSION", "GOAL_RESULT", "GOAL_CANCEL", "QUALITY_DAY", "TEMP_QUALITY_DAY", "RUN_TIME", "HOT_DAY_FORMAT"]
 VALUES = {
     "REST_DAY": ("MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"),
     "TEMP_REST_DAY": ("MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"),
     "SESSION_FORMAT": ("INTERVAL", "TEMPO", "HILLS", "EASY"),
     "ANSWER_DETAIL": ("BRIEF", "DETAILED"),
+    "QUALITY_DAY": ("MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"),
+    "TEMP_QUALITY_DAY": ("MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"),
+    "RUN_TIME": ("MORNING","EVENING"),
+    "HOT_DAY_FORMAT": ("EASY","REST"),
 }
 WEEKDAYS = dict(zip("一二三四五六日", VALUES["REST_DAY"]))
 FORMATS = {"间歇跑": "INTERVAL", "节奏跑": "TEMPO", "坡跑": "HILLS", "轻松跑": "EASY"}
@@ -36,7 +40,7 @@ class MemoryInput(BaseModel):
             allowed = self.value in VALUES[self.kind]
         if not allowed:
             raise ValueError("unsupported memory value")
-        if (self.kind == "TEMP_REST_DAY") != (self.valid_until is not None):
+        if (self.kind in {"TEMP_REST_DAY","TEMP_QUALITY_DAY"}) != (self.valid_until is not None):
             raise ValueError("only temporary constraints accept and require an expiry date")
         return self
 
@@ -49,6 +53,23 @@ class MemorySetting(BaseModel):
 def extract_candidate(message: str, today: date) -> MemoryInput | None:
     """Standalone explicit commands only; ignore quotes, hypotheticals and third parties."""
     text = message.strip()
+    match = re.fullmatch(r"(?:请)?(?:记住[，：:]?)?(?:我)?(?:以后|长期)(?:每周|周)([一二三四五六日])(?:安排|跑|做)?(?:质量课|强度课)[。！!]?",text)
+    if not match:
+        match = re.fullmatch(r"(?:请)?(?:记住[，：:]?)?(?:我)?(?:以后|长期)(?:每周|周)[一二三四五六日](?:的)?(?:质量课|强度课)(?:改成|改到|改为|调整到)周([一二三四五六日])[。！!]?",text)
+    if match:
+        return MemoryInput(kind="QUALITY_DAY",value=WEEKDAYS[match[1]])
+    match = re.fullmatch(r"(?:请)?(?:记住[，：:]?)?(?:我)?(?:这周|本周)(?:的)?(?:质量课|强度课)(?:临时)?(?:改为|改到|改成|安排在)周([一二三四五六日])[。！!]?",text)
+    if match:
+        day = today + timedelta(days=list(WEEKDAYS).index(match[1])-today.weekday())
+        if day>=today:
+            return MemoryInput(kind="TEMP_QUALITY_DAY",value=WEEKDAYS[match[1]],valid_until=day)
+        return None
+    match=re.fullmatch(r"(?:请)?(?:记住[，：:]?)?我(?:通常|更)?(?:喜欢|偏好)(早晨|早上|晚上|晚间)跑步[。！!]?",text)
+    if match:
+        return MemoryInput(kind="RUN_TIME",value="MORNING" if match[1] in {"早晨","早上"} else "EVENING")
+    match=re.fullmatch(r"(?:请)?(?:记住[，：:]?)?我(?:在)?天热时(?:更)?(?:喜欢|偏好)(轻松跑|休息)[。！!]?",text)
+    if match:
+        return MemoryInput(kind="HOT_DAY_FORMAT",value="EASY" if match[1]=="轻松跑" else "REST")
     match = re.fullmatch(r"(?:请)?记住[，：:]?我以后每周([一二三四五六日])休息[。！!]?", text)
     if match:
         return MemoryInput(kind="REST_DAY", value=WEEKDAYS[match[1]])

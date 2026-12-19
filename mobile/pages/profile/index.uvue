@@ -18,6 +18,7 @@
     <text class="section-title">设置与管理</text>
     <view class="card account-menu">
       <view v-if="auth.state.user != null" class="account-link" role="button" @click="platform.navigate('/pages/workspace/status')"><image class="account-icon" src="/static/tools/pulse.png" /><text class="account-text">跑者档案与训练状态</text><text class="account-arrow">›</text></view>
+      <view v-if="auth.state.user != null" class="account-link" role="button" @click="platform.navigate('/pages/profile/runner-memory')"><image class="account-icon" src="/static/tools/pulse.png" /><text class="account-text">洛教练记忆</text><text class="account-arrow">›</text></view>
       <view class="account-link" role="button" @click="platform.navigate('/pages/workspace/garmin-settings')"><image class="account-icon" src="/static/tools/watch.png" /><text class="account-text">佳明连接</text><text class="account-arrow">›</text></view>
       <view class="account-link" role="button" @click="platform.navigate('/pages/workspace/sync')"><image class="account-icon" src="/static/tools/sync.png" /><text class="account-text">数据同步</text><text class="account-arrow">›</text></view>
       <view class="account-link" role="button" @click="platform.navigate('/pages/profile/settings')"><image class="account-icon" src="/static/tools/rules.png" /><text class="account-text">应用设置</text><text class="account-arrow">›</text></view>

@@ -103,6 +103,14 @@ def provider_context_payload(context: AgentContext) -> dict[str, Any]:
         mode="json",
         exclude={"user_id", "request_id", "tool_results", "stored_history"},
     )
+    decision = payload.pop("decision_context",None)
+    if decision:
+        # The stored receipt is task context, not authority for a plan write.
+        # Private message IDs and lease identifiers never leave the server.
+        payload["decision_context"] = {key:decision[key] for key in (
+            "task_type","range_start","range_end","subject_refs","user_intent",
+            "confirmed_constraints","pending_constraints","status") if decision.get(key)}
+        payload["decision_context_policy"] = "Current user discussion only. Latest corrections replace older discussion claims; do not revive a contradicted value from history. Pending constraints and historical references are not formal facts. Re-read authoritative records; never execute a plan change."
     if context.today_review:
         payload["today_review"]["effective_decision"] = effective_today_decision(context)
     else:
@@ -117,7 +125,7 @@ def provider_context_payload(context: AgentContext) -> dict[str, Any]:
         payload["runner_memory_policy"] = (
             "These are confirmed preferences or goal discussion candidates, not plans, workout history, or physiological evidence. "
             "A goal_candidate is not a formal goal or race registration. "
-            "Use only when pertinent. TEMP_REST_DAY overrides a conflicting preference only on its given date. "
+            "Use only when pertinent. TEMP_REST_DAY and TEMP_QUALITY_DAY override their respective long-term preferences only on the recorded date. RUN_TIME is a declared preference, never actual behavior. HOT_DAY_FORMAT is conditional; use only for confirmed or user-reported hot conditions. "
             "Current instructions, verified facts and training safety have priority. Do not claim a plan was changed. "
             "Place preference-derived statements on separate lines and prefix each with [memory:KIND] "
             "using the exact kind supplied. Never use a preference as numeric evidence."

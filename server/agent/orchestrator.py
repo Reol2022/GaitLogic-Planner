@@ -881,7 +881,10 @@ class GaitLogicCoachAgent:
         if (context.analysis_task in {"FACT_QUERY", "PLAN_FACT", "CLARIFY_ACTIVITY", "CLARIFY_PERIOD", "CLARIFY_PLAN"}
                 or (context.analysis_profile or {}).get("comparison_requested")):
             if context.analysis_task == "CLARIFY_ACTIVITY":
-                answer = "请提供要分析的训练日期、活动记录或组次。要比较两堂课，请提供两条活动记录编号。"
+                if (context.analysis_profile or {}).get("segment_selection")=="UNVERIFIED_WORK_ROLE":
+                    answer="这次训练的实际主训练组次尚无法可靠识别。请告诉我你指哪一组对应的圈数或分段，我再核对掉速情况。"
+                else:
+                    answer = "请提供要分析的训练日期、活动记录或组次。要比较两堂课，请提供两条活动记录编号。"
             elif context.analysis_task == "CLARIFY_PERIOD":
                 answer = "你想看这个区间的总跑量、关键课，还是比较两个等长区间？"
             elif context.analysis_task == "CLARIFY_PLAN":

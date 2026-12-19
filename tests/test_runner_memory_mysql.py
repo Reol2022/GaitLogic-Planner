@@ -234,3 +234,28 @@ def test_mysql_synthetic_backup_restore(mysql):
         restored.dispose()
         with engine.begin() as connection:
             connection.execute(text(f"DROP DATABASE `{restore_name}`"))
+
+
+def test_phase2_revision_fence_and_nullable_source_upgrade(mysql):
+    from planner_core.database.models import RunnerMemoryPreference
+    from server.services.runner_memory import generation
+    engine,owner,other=mysql
+    # This test fixture refuses shared or production schemas.
+    with engine.begin() as connection:
+        connection.execute(text("ALTER TABLE runner_memory DROP COLUMN source_ref"))
+        connection.execute(text("ALTER TABLE runner_memory_preference DROP COLUMN revision"))
+        upgrade(connection)
+        upgrade(connection)
+    assert "source_ref" in {c["name"] for c in inspect(engine).get_columns("runner_memory")}
+    assert "revision" in {c["name"] for c in inspect(engine).get_columns("runner_memory_preference")}
+    with Session(engine) as db:
+        baseline=generation(db,owner)
+        first=propose(db,owner,MemoryInput(kind="QUALITY_DAY",value="WED"),DAY,source="user_structured")
+        decide(db,owner,first.id,True,DAY)
+        newer=propose(db,owner,MemoryInput(kind="QUALITY_DAY",value="TUE"),DAY,source="user_structured")
+        decide(db,owner,newer.id,True,DAY)
+        with pytest.raises(MemoryConflict):
+            propose(db,owner,MemoryInput(kind="QUALITY_DAY",value="FRI"),DAY,source="user_turn",expected_generation=baseline)
+        db.rollback()
+        assert context_memory(db,owner,DAY,("QUALITY_DAY",))[0]["value"]=="TUE"
+        assert context_memory(db,other,DAY,("QUALITY_DAY",))==[]

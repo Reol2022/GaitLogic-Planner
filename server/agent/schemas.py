@@ -35,6 +35,9 @@ class AgentConversationMessage(AgentContractModel):
     occurred_at: datetime | None = None
 
 
+from server.domain.decision_context import DecisionContext
+
+
 class AgentRequest(AgentContractModel):
     """Internal request. Authentication code must inject ``user_id``."""
 
@@ -48,6 +51,7 @@ class AgentRequest(AgentContractModel):
     conversation_summary: str | None = Field(default=None, max_length=MAX_CONVERSATION_SUMMARY_CHARS)
     stored_history: bool = False
     historical_recall: str | None = Field(default=None, max_length=1600)
+    decision_context: DecisionContext | None = None
     request_id: UUID = Field(default_factory=uuid4)
 
     @model_validator(mode="after")
@@ -69,6 +73,7 @@ class AgentRequest(AgentContractModel):
         conversation_summary: str | None = None,
         stored_history: bool = False,
         historical_recall: str | None = None,
+        decision_context: DecisionContext | None = None,
     ) -> "AgentRequest":
         return cls(
             user_id=user_id,
@@ -78,6 +83,7 @@ class AgentRequest(AgentContractModel):
             conversation_summary=conversation_summary,
             stored_history=stored_history,
             historical_recall=historical_recall,
+            decision_context=decision_context if stored_history else None,
             request_id=uuid4(),
         )
 
@@ -137,6 +143,7 @@ class AgentContextSeed(AgentContractModel):
 
 
 class AgentContext(AgentContractModel):
+    decision_context: DecisionContext | None = None
     today_review: dict[str, JsonValue] | None = None
     stored_history: bool = False
     historical_recall: str | None = Field(default=None, max_length=1600)

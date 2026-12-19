@@ -1985,6 +1985,7 @@ class RunnerMemoryPreference(TimestampMixin, Base):
 
     user_id: Mapped[int] = mapped_column(ForeignKey("user_account.id", ondelete="CASCADE"), primary_key=True)
     enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    revision: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
 
 
 class RunnerMemory(IdMixin, TimestampMixin, Base):
@@ -2001,6 +2002,7 @@ class RunnerMemory(IdMixin, TimestampMixin, Base):
     value: Mapped[str | None] = mapped_column(String(32))
     status: Mapped[str] = mapped_column(String(24), nullable=False)
     source_type: Mapped[str] = mapped_column(String(24), nullable=False)
+    source_ref: Mapped[str | None] = mapped_column(String(80), nullable=True)
     valid_until: Mapped[date | None] = mapped_column(Date)
     version: Mapped[int] = mapped_column(Integer, nullable=False)
     supersedes_id: Mapped[int | None] = mapped_column(Integer)

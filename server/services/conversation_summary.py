@@ -7,6 +7,7 @@ from typing import Iterable
 from planner_core.database.models import CoachMessage
 from server.agent.coach_analysis_task import is_history_control_message, is_non_owner_training_subject
 from server.services.conversation_context_builder import ApproximateTokenEstimator
+from server.domain.runner_memory import extract_candidate
 
 
 def _clean(value: str | None, *, limit: int = 280) -> str:
@@ -107,13 +108,18 @@ class ConversationSummarizer:
         unresolved = list(previous.unresolved_items)
         through = previous.through_sequence
         first = previous.from_sequence
-        for message in sorted(messages, key=lambda item: item.sequence_no):
+        ordered=sorted(messages,key=lambda item:item.sequence_no)
+        excluded={getattr(row,"id",None) for row in ordered if row.role=="user" and
+                  (getattr(row,"response_metadata_json",None) or {}).get("memory_statement")}
+        for message in ordered:
             text = _clean(message.content)
             if not text:
                 continue
             through = max(through, int(message.sequence_no))
             if not first:
                 first = int(message.sequence_no)
+            if getattr(message,"id",None) in excluded or getattr(message,"reply_to_message_id",None) in excluded:
+                continue
             if message.role == "user" and (is_non_owner_training_subject(text) or is_history_control_message(text)):
                 continue
             lowered = text.lower()

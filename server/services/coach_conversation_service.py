@@ -54,6 +54,9 @@ from server.model_tasks import coach_intent_model_profile
 
 
 from server.schemas.coach_presentation import read_presentation
+from server.domain.decision_context import read_decision, resolve_decision
+from server.services.runner_memory_extraction import eligible as memory_statement, extract_after_turn
+from server.services.runner_memory import generation as memory_generation
 from server.services.coach_presentation import attach_proposal
 from planner_core.database.models import TrainingAdjustmentDraft
 
@@ -410,8 +413,13 @@ class CoachConversationService:
                     operation="context.build",
                     metadata={"message_count_bucket": self._bucket(len(history))},
                 ) as context_span:
+                    working_history = history
+                    if self.settings.runner_memory_enabled:
+                        suppressed={row.id for row in history if row.role=="user" and
+                            ((row.response_metadata_json or {}).get("memory_statement") or memory_statement(row.content or ""))}
+                        working_history=[row for row in history if row.id not in suppressed and row.reply_to_message_id not in suppressed]
                     context = self.context_builder.build(
-                        history,
+                        working_history,
                         summary_content=existing_summary.render() if existing_summary.version else None,
                         summary_through=existing_summary.through_sequence,
                         token_budget=history_budget,
@@ -430,7 +438,7 @@ class CoachConversationService:
                             messages=context.omitted_messages,
                         )
                         context = self.context_builder.build(
-                            history,
+                            working_history,
                             summary_content=refreshed_summary.render()
                             if refreshed_summary.version
                             else None,
@@ -458,6 +466,9 @@ class CoachConversationService:
                         conversation_context=context.messages,
                         conversation_summary=context.summary_content,
                         historical_recall="\n".join(quotes) if recall and recall.compare_current and quotes else None,
+                        decision_context=read_decision((user_message.response_metadata_json or {}).get("decision_context"),
+                            self._decision_now()),
+
                     )
                     def progress_callback(stage, results=None):
                         summary = safe_facts_summary(results or []) if stage == CoachTurnStage.FACTS_READY.value else None
@@ -493,12 +504,25 @@ class CoachConversationService:
                             raise
                         response = coach_service.query(user_id=user_id, payload=coach_payload)
                 if response.status in {"SUCCEEDED", "DEGRADED"} and response.answer and response.answer.strip():
-                    if payload.context_ref and payload.context_ref.kind == "adaptive_proposal":
+                    proposal_ref=response.decision_context.current_proposal_ref if response.decision_context else None
+                    if not proposal_ref and payload.context_ref and payload.context_ref.kind=="adaptive_proposal":
+                        proposal_ref=f"adaptive_proposal:{payload.context_ref.id}"
+                    if proposal_ref and re.fullmatch(r"adaptive_proposal:[1-9][0-9]{0,17}",proposal_ref):
                         proposal = self.db.scalar(select(TrainingAdjustmentDraft).where(
-                            TrainingAdjustmentDraft.id == int(payload.context_ref.id),
+                            TrainingAdjustmentDraft.id == int(proposal_ref.split(":")[1]),
                             TrainingAdjustmentDraft.user_id == user_id,
                         ).execution_options(populate_existing=True))
                         response.presentation = attach_proposal(response.presentation, proposal, user_id)
+                        if response.decision_context:
+                            if proposal is None or proposal.status!="pending_approval" or proposal.applied_at:
+                                response.decision_context=response.decision_context.model_copy(update={
+                                    "current_proposal_ref":None,"plan_version":None,
+                                    "unresolved_questions":["原草案已不可用，请重新核对正式计划。"]})
+                            else:
+                                changes=(proposal.adjustment_json or {}).get("changes") or []
+                                base=changes[0].get("base_plan_version") if len(changes)==1 and isinstance(changes[0],dict) else None
+                                if type(base) is int and base>0:
+                                    response.decision_context=response.decision_context.model_copy(update={"plan_version":base})
                     finalized = self._complete_turn(
                         assistant_message_id=assistant_message.id,
                         client_turn_id=payload.client_turn_id,
@@ -520,6 +544,11 @@ class CoachConversationService:
                     raise NotFoundError("Conversation was deleted before the response could be saved.")
                 if not finalized:
                     span.set_status("FAILED", error_code="CONVERSATION_TURN_SUPERSEDED")
+                elif fresh.status=="completed" and schedule_summary is not None:
+                    epoch=(user_message.response_metadata_json or {}).get("memory_generation")
+                    if self.settings.runner_memory_enabled and type(epoch) is int:
+                        schedule_summary(extract_after_turn,bind,user_id,user_message.public_id,
+                            self._decision_now().date(),epoch,self.settings)
                 return self._result_from_message(conversation_id, fresh)
             except TurnCancelled:
                 self.db.rollback()
@@ -704,6 +733,52 @@ class CoachConversationService:
             return True
         return now - conversation.context_summary_started_at >= self.processing_timeout
 
+    def _decision_now(self):
+        from zoneinfo import ZoneInfo
+        now = self.now()
+        return (now.replace(tzinfo=timezone.utc) if now.tzinfo is None else now).astimezone(ZoneInfo("Asia/Shanghai"))
+
+    def _previous_decision(self, conversation_id: int, now, message: str = ""):
+        # Latest user turn is the boundary. A failed assistant cannot revive an
+        # older task, and deleted source messages cannot be reused.
+        latest = self.db.scalar(select(CoachMessage).where(
+            CoachMessage.conversation_id == conversation_id, CoachMessage.role == "user",
+            CoachMessage.status == "completed",
+        ).order_by(CoachMessage.sequence_no.desc()).limit(1))
+        if latest is None or latest.response_kind == "DELETED":
+            return None
+        assistant = self.db.scalar(select(CoachMessage).where(
+            CoachMessage.conversation_id == conversation_id, CoachMessage.reply_to_message_id == latest.id,
+            CoachMessage.role == "assistant", CoachMessage.status == "completed",
+        ).order_by(CoachMessage.sequence_no.desc()).limit(1))
+        def visible(value):
+            state=read_decision(value,now)
+            if state:
+                origin=self.db.scalar(select(CoachMessage.id).where(CoachMessage.conversation_id==conversation_id,
+                    CoachMessage.role=="user",CoachMessage.client_turn_id==state.source_turn_id,
+                    or_(CoachMessage.response_kind.is_(None),CoachMessage.response_kind!="DELETED")))
+                if origin is None:
+                    return None
+            return state
+        if assistant is not None and assistant.response_kind != "DELETED":
+            value = (assistant.response_metadata_json or {}).get("decision_context")
+            if value:
+                return visible(value)
+        value=(latest.response_metadata_json or {}).get("decision_context")
+        if value:
+            return visible(value)
+        # Explicit historical reopening may cross unrelated turns, but never
+        # cross a cancelled/ambiguous or deleted activity decision.
+        if re.search(r"继续(?:分析|复盘|评价).*上一堂课|继续分析上一(?:次|堂)",message):
+            recent=list(self.db.scalars(select(CoachMessage).where(
+                CoachMessage.conversation_id==conversation_id,CoachMessage.status=="completed",
+                CoachMessage.role=="assistant").order_by(CoachMessage.sequence_no.desc()).limit(60)))
+            for old in recent:
+                raw=(old.response_metadata_json or {}).get("decision_context")
+                if isinstance(raw,dict) and raw.get("task_type")=="ACTIVITY":
+                    return visible(raw) if old.response_kind!="DELETED" else None
+        return None
+
     def _reserve_turn(
         self, *, user_id: int, conversation_id: str, payload: CoachConversationMessageCreate
     ) -> tuple[CoachMessage, CoachMessage, bool, str | None]:
@@ -777,6 +852,23 @@ class CoachConversationService:
             presentation = read_presentation((source.response_metadata_json or {}).get("presentation")) if source and source.response_kind != "DELETED" else None
             if not presentation or not any(q.id == payload.follow_up.question_id and q.question == payload.message for q in presentation.suggested_questions):
                 raise BadRequestError("Suggested question is unavailable.")
+        decision_now = self._decision_now()
+        decision = resolve_decision(payload.message, decision_now, payload.client_turn_id,
+            self._previous_decision(conversation.id, decision_now,payload.message),
+            proposal_ref=f"{payload.context_ref.kind}:{payload.context_ref.id}" if payload.context_ref and payload.context_ref.kind in {"proposal","adaptive_proposal"} else None)
+        request_metadata = {"request_metadata_version": 1, **{key:value.model_dump(mode="json") for key,value in
+            (("follow_up",payload.follow_up),("context_ref",payload.context_ref)) if value is not None}}
+        if decision is not None:
+            request_metadata["decision_context"] = decision.model_dump(mode="json")
+        if self.settings.runner_memory_enabled and conversation.default_owner_id==user_id and memory_statement(payload.message):
+            request_metadata["memory_statement"]=True
+            try:
+                epoch=memory_generation(self.db,user_id)
+                if epoch is not None:
+                    request_metadata["memory_generation"]=epoch
+            except Exception:
+                # Missing optional memory schema/configuration cannot block chat.
+                pass
         max_sequence = int(
             self.db.scalar(
                 select(func.max(CoachMessage.sequence_no)).where(CoachMessage.conversation_id == conversation.id)
@@ -790,7 +882,7 @@ class CoachConversationService:
             status="completed",
             sequence_no=max_sequence + 1,
             client_turn_id=payload.client_turn_id,
-            response_metadata_json={"request_metadata_version": 1, **{key:value.model_dump(mode="json") for key,value in (("follow_up",payload.follow_up),("context_ref",payload.context_ref)) if value is not None}},
+            response_metadata_json=request_metadata,
             completed_at=now,
         )
         assistant_message = CoachMessage(
@@ -1080,6 +1172,7 @@ class CoachConversationService:
             training_fact_context=metadata.get("training_fact_context"),
             presentation=read_presentation(metadata.get("presentation")) if item.role == "assistant" else None,
             follow_up=metadata.get("follow_up") if item.role == "user" else None,
+            decision_context=read_decision(metadata.get("decision_context"),datetime.now(timezone.utc)) if item.role=="assistant" else None,
             progress=CoachConversationService._progress_read(item),
         )
 
@@ -1115,6 +1208,7 @@ class CoachConversationService:
         payload["answer"] = message.content
         payload["knowledge_references"] = message.evidence_refs_json or []
         payload["presentation"] = read_presentation(payload.get("presentation"))
+        payload["decision_context"] = read_decision(payload.get("decision_context"),self._decision_now())
         return CoachConversationMessageResult(
             conversation_id=conversation_id,
             message_id=message.public_id,

@@ -8,6 +8,7 @@
     { "path": "pages/auth/login", "style": { "navigationBarTitleText": "登录 GaitLogic" } },
     { "path": "pages/training/detail", "style": { "navigationBarTitleText": "训练详情" } },
     { "path": "pages/profile/settings", "style": { "navigationBarTitleText": "设置" } },
+    { "path": "pages/profile/runner-memory", "style": { "navigationBarTitleText": "洛教练记忆" } },
     { "path": "pages/profile/mcp-plan-write", "style": { "navigationBarTitleText": "AI 课表权限与提案" } },
     { "path": "pages/workspace/index", "style": { "navigationStyle": "custom", "navigationBarTitleText": "训练工具箱" } },
     { "path": "pages/workspace/resources", "style": { "navigationBarTitleText": "训练计划管理" } },

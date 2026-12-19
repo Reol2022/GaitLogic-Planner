@@ -8,7 +8,7 @@
     { "web": "/dashboard", "state": "partial", "native": "pages/analytics/index" },
     { "web": "/training-readiness", "state": "partial", "native": "pages/workspace/recovery" },
     { "web": "/runner-state", "state": "partial", "native": "pages/workspace/status" },
-    { "web": "/runner-memory", "state": "retained", "native": null },
+    { "web": "/runner-memory", "state": "partial", "native": "pages/profile/runner-memory" },
     { "web": "/coach", "state": "partial", "native": "pages/coach/index" },
     { "web": "/today", "state": "implemented", "native": "pages/today/index" },
     { "web": "/training-calendar", "state": "partial", "native": "pages/training/index" },

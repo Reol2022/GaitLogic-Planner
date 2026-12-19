@@ -7,7 +7,7 @@ from statistics import median
 from sqlalchemy import and_, select
 from sqlalchemy.orm import Session
 
-from planner_core.database.models import PaceProfile, PlanAdjustmentDraft, PlanAdjustmentItem, TrainingBlock, WorkoutLog
+from planner_core.database.models import ExternalActivity, PaceProfile, PlanAdjustmentDraft, PlanAdjustmentItem, TrainingBlock, WorkoutLog
 from server.agent.professional_training_analysis import compare_recorded_sessions
 from server.agent.tools.dependencies import CoachAgentToolDependencies
 from server.services import runner_memory
@@ -71,6 +71,40 @@ def coaching_history(db: Session, user_id: int) -> list[dict]:
             for draft in drafts]
 
 
+def observed_run_times(db: Session, user_id: int, today: date) -> dict:
+    from server.services.garmin_sync_service import SUPPORTED_ACTIVITY_TYPES
+    start=today-timedelta(days=27)
+    values=list(db.scalars(select(ExternalActivity.start_time_local).where(
+        ExternalActivity.user_id==user_id,ExternalActivity.activity_date.between(start,today),
+        ExternalActivity.source_deleted.is_(False),ExternalActivity.ignored_at.is_(None),
+        ExternalActivity.activity_type.in_(SUPPORTED_ACTIVITY_TYPES | {"running"}),
+        ExternalActivity.apply_status.in_(("log_created","log_merged","linked_existing")),
+    ).order_by(ExternalActivity.activity_date.desc()).limit(200)))
+    return {"source":"owner_scoped_device_activity","origin":"Observed","range_start":start,"range_end":today,
+        "sample_count":len(values),"morning":sum(5<=row.hour<12 for row in values),
+        "evening":sum(17<=row.hour<24 for row in values),
+        "other":sum(not (5<=row.hour<12 or 17<=row.hour<24) for row in values),
+        "status":"AVAILABLE" if values else "UNKNOWN"}
+
+
+def profile_sections(projected: dict, preferences: list[dict], run_times: dict) -> dict:
+    """Reference existing facts, keep subjective preferences separate from observations."""
+    return {
+        "runner_profile":{"origin":"Confirmed","source":"current_account","status":"AVAILABLE"},
+        "runner_preference":{"origin":"Declared","confirmation":"USER_CONFIRMED","items":preferences},
+        "runner_state":{"origin":"Confirmed","source":"formal_training_cycle",
+                        "current_cycle":projected.get("current_cycle"),
+                        "recovery_source":"runner_state_tool_on_demand"},
+        "runner_behavior":{"origin":"Computed","source":"completed_workout_logs",
+                           "training_windows":projected["training_windows"],"run_times":run_times},
+        "runner_experience":{"origin":"Observed","source":"linked_training_records","items":projected["experiences"],
+                             "descriptive_observation":projected["observation"]},
+        "runner_ability":{"origin":"Computed","source":"configured_pace_profile",
+                          "configured_pace":projected["configured_pace"],"current_verified_ability":None,
+                          "historical_verified_pb":None,"status":"CONFIGURED_INPUT_NOT_CURRENT_FITNESS"},
+    }
+
+
 def project(db: Session, user_id: int, today: date) -> dict:
     windows = {n: get_recent_training_read(db, user_id=user_id, days=n, limit=20, as_of_date=today)
                for n in (7, 28)}
@@ -91,7 +125,7 @@ def project(db: Session, user_id: int, today: date) -> dict:
         cycle["days_to_race"] = None if cycle["race_date"] is None else (cycle["race_date"] - today).days
     race_inputs = db.scalars(select(PaceProfile).where(PaceProfile.user_id == user_id)
                             .order_by(PaceProfile.updated_at.desc(), PaceProfile.id.desc()).limit(5))
-    return {
+    projected = {
         **formal,
         "as_of": today,
         "configured_pace": configured,
@@ -111,3 +145,8 @@ def project(db: Session, user_id: int, today: date) -> dict:
         "observation": observation(sorted(rows, key=lambda item: item["date"], reverse=True), today),
         "experiences": coaching_history(db, user_id),
     }
+    preferences=[{"kind":row.kind,"value":row.value,"valid_until":row.valid_until,
+        "source_type":row.source_type,"source_ref":row.source_ref,"version":row.version}
+        for row in runner_memory.memories(db,user_id,today) if row.status=="active"] if runner_memory.enabled(db,user_id) else []
+    projected["profile_sections"]=profile_sections(projected,preferences,observed_run_times(db,user_id,today))
+    return projected

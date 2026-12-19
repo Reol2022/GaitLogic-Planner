@@ -21,6 +21,8 @@ from server.agent.enums import (
 )
 from server.agent.knowledge_references import KNOWLEDGE_TOOL_NAME
 from server.agent.today_recommendation import reported_plan_conflict, today_review
+from server.domain.decision_context import task_from_decision
+from server.services.runner_memory_extraction import eligible as memory_statement
 from server.agent.required_facts_policy import resolve_required_facts_policy
 from server.agent.registry import AgentToolRegistry
 from server.agent.schemas import AgentContext, AgentContextSeed, AgentNotice, AgentRequest
@@ -92,7 +94,8 @@ class AgentTrainingContextBuilder(AgentContextBuilder):
         trace: AgentTrace | None = None,
     ) -> AgentContext:
         context = super().build(request, seed)
-        task = resolve_analysis_task(request.message, context.current_time, context.conversation_context)
+        task = task_from_decision(context.decision_context,context.current_time) if context.decision_context and context.decision_context.revision>1 else None
+        task = task or resolve_analysis_task(request.message, context.current_time, context.conversation_context)
         policy = resolve_required_facts_policy(
             intent=request.intent,
             message=request.message,
@@ -267,13 +270,41 @@ class AgentTrainingContextBuilder(AgentContextBuilder):
             if target_ref and len(context.tool_results) < self.limits.max_tool_calls:
                 result = self._invoke("get_workout_detail", {"record_ref":target_ref}, context, trace)
                 context = merge_agent_tool_results(context,[result])
+        if context.decision_context and context.decision_context.pending_constraints.get("segment_ordinal"):
+            ordinal=int(context.decision_context.pending_constraints["segment_ordinal"])
+            selected=None
+            if len(context.training_analysis)==1:
+                report=context.training_analysis[0]
+                indexes=report.get("work_segment_indexes") or []
+                if ordinal <= len(indexes):
+                    selected=next((row for row in report.get("segments",[]) if row.get("index")==indexes[ordinal-1]),None)
+            profile={**(context.analysis_profile or {}),"requested_work_ordinal":ordinal}
+            if selected:
+                profile["selected_work_segment"]=selected
+                profile["segment_selection"]="VERIFIED_WORK_ROLE"
+            else:
+                profile["segment_selection"]="UNVERIFIED_WORK_ROLE"
+                context=context.model_copy(update={"analysis_task":"CLARIFY_ACTIVITY"})
+            context=context.model_copy(update={"analysis_profile":profile})
         if context.tool_results:
             self._report_progress("FACTS_READY", list(context.tool_results))
         bounded = self._bounded_context(context)
-        if self.runner_memory_reader is None or request.intent.value not in {
-            "PERSONAL_TRAINING_ANALYSIS", "PLAN_ADJUSTMENT_ANALYSIS",
-        } or not focused or task.kind in {"FACT_QUERY", "CLARIFY_ACTIVITY"} or task.linked_inventory:
+        state=context.decision_context
+        if state and state.task_type=="RACE" and state.revision>1 and state.pending_constraints.get("race_distance"):
+            # The current correction is new user intent, not a formal cycle edit.
+            lines=(bounded.conversation_summary or "").splitlines()
+            bounded=bounded.model_copy(update={
+                "conversation_summary":"\n".join(line for line in lines if not re.search(r"半马|全马|马拉松|goal|race",line,re.I)) or None,
+                "conversation_context":[item for item in bounded.conversation_context if not re.search(r"半马|全马|马拉松",item.content)],
+            })
+        if self.runner_memory_reader is None:
             return bounded
+        applicable = request.intent.value in {"PERSONAL_TRAINING_ANALYSIS","PLAN_ADJUSTMENT_ANALYSIS",
+            "TODAY_RECOMMENDATION","EXPLAIN_RUNNER_STATE"}
+        # Remove explicitly recognizable prior memory commands even where
+        # long-term retrieval is inapplicable; historical search still works.
+        if task and (task.kind in {"FACT_QUERY","CLARIFY_ACTIVITY"} or task.linked_inventory):
+            applicable=False
         # Do not reconstruct long-term goals/preferences from older linguistic
         # summary sections when the structured memory path is enabled.
         if bounded.conversation_summary:
@@ -282,19 +313,36 @@ class AgentTrainingContextBuilder(AgentContextBuilder):
                 "- User-confirmed or rejected discussion point:",
             ))]
             bounded = bounded.model_copy(update={"conversation_summary": "\n".join(kept) or None})
-        bounded = bounded.model_copy(update={"conversation_context": [
-            item for item in bounded.conversation_context
-            if item.role != "user" or extract_candidate(item.content, context.current_time.date()) is None
-        ]})
+        filtered=[]
+        skip_reply=False
+        for item in bounded.conversation_context:
+            if item.role=="user":
+                skip_reply=memory_statement(item.content) or extract_candidate(item.content,context.current_time.date()) is not None
+                if skip_reply:
+                    continue
+            elif skip_reply:
+                skip_reply=False
+                continue
+            filtered.append(item)
+        bounded=bounded.model_copy(update={"conversation_context":filtered})
+        if not applicable:
+            return bounded
         kinds = ["ANSWER_DETAIL"]
-        if task.next_advice or request.intent.value == "PLAN_ADJUSTMENT_ANALYSIS":
-            kinds.extend(("REST_DAY", "TEMP_REST_DAY", "SESSION_FORMAT"))
+        if (task and task.next_advice) or request.intent.value in {"PLAN_ADJUSTMENT_ANALYSIS","TODAY_RECOMMENDATION"}:
+            kinds.extend(("REST_DAY","TEMP_REST_DAY","QUALITY_DAY","TEMP_QUALITY_DAY","SESSION_FORMAT","RUN_TIME"))
+            if re.search(r"炎热|高温|天热|热天",request.message):
+                kinds.append("HOT_DAY_FORMAT")
         elif re.search(r"间歇|坡跑|节奏|阈值|interval|tempo|threshold", request.message, re.I):
             kinds.append("SESSION_FORMAT")
-        if request.intent.value == "PLAN_ADJUSTMENT_ANALYSIS" or task.kind == "RACE_REVIEW":
+        if request.intent.value == "PLAN_ADJUSTMENT_ANALYSIS" or (task and task.kind == "RACE_REVIEW"):
             kinds.extend(("GOAL_RESULT", "GOAL_CANCEL"))
         try:
             rows = self.runner_memory_reader(context.user_id, context.current_time.date(), tuple(kinds))
+            correction = extract_candidate(request.message,context.current_time.date())
+            if correction:
+                rows=[row for row in rows if row.get("kind")!=correction.kind]
+            if context.decision_context and context.decision_context.task_type=="RACE" and context.decision_context.revision>1:
+                rows=[row for row in rows if row.get("kind") not in {"GOAL_RESULT","GOAL_CANCEL"}]
             if rows:
                 values = bounded.model_dump(mode="python")
                 values["runner_memory"] = rows[:4]

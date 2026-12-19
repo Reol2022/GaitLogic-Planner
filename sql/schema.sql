@@ -1777,3 +1777,33 @@ CREATE TABLE IF NOT EXISTS `coach_messages` (
   CONSTRAINT `fk_coach_messages_conversation` FOREIGN KEY (`conversation_id`) REFERENCES `coach_conversations` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_coach_messages_reply` FOREIGN KEY (`reply_to_message_id`) REFERENCES `coach_messages` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+
+-- Opt-in Gilo runner memory and candidate version fence.
+CREATE TABLE IF NOT EXISTS runner_memory_preference (
+  user_id BIGINT NOT NULL PRIMARY KEY,
+  enabled BOOLEAN NOT NULL DEFAULT FALSE,
+  revision INT NOT NULL DEFAULT 0,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  FOREIGN KEY (user_id) REFERENCES user_account(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS runner_memory (
+  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  user_id BIGINT NOT NULL,
+  subject VARCHAR(48) NOT NULL,
+  kind VARCHAR(32) NOT NULL,
+  value VARCHAR(32) NULL,
+  status VARCHAR(24) NOT NULL,
+  source_type VARCHAR(24) NOT NULL,
+  source_ref VARCHAR(80) NULL,
+  valid_until DATE NULL,
+  version INT NOT NULL,
+  supersedes_id BIGINT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_runner_memory_version (user_id, subject, version),
+  KEY ix_runner_memory_user_status_expiry (user_id, status, valid_until),
+  FOREIGN KEY (user_id) REFERENCES user_account(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

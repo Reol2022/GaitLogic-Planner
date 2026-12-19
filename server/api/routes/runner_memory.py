@@ -24,6 +24,7 @@ class MemoryRead(BaseModel):
     value: str | None
     status: str
     source_type: str
+    source_ref: str | None = None
     valid_until: date | None
     version: int
     updated_at: datetime
@@ -93,6 +94,16 @@ def insights(db: DB, user: User, response: Response):
 def propose(payload: MemoryInput, db: DB, user: User):
     _available()
     return _write(db, lambda: memory.propose(db, user.id, payload, local_today(), source="user_structured"))
+
+
+@router.get("/{memory_id}/source")
+def source(memory_id:int,db:DB,user:User,response:Response):
+    _available()
+    response.headers["Cache-Control"]="no-store"
+    try:
+        return memory.read_source(db,user.id,memory_id)
+    except LookupError:
+        raise HTTPException(404,"Memory not found") from None
 
 
 @router.post("/{memory_id}/confirm", response_model=MemoryRead)

@@ -14,6 +14,7 @@ from server.schemas.coach_agent import (
 )
 
 from server.schemas.coach_presentation import CoachPresentation, FollowUpRef
+from server.domain.decision_context import DecisionContext
 
 ConversationStatus = Literal["active", "archived"]
 MessageRole = Literal["user", "assistant"]
@@ -83,6 +84,7 @@ class CoachMessageRead(AgentContractModel):
     training_fact_context: CoachTrainingFactContextRead | None = None
     presentation: CoachPresentation | None = None
     follow_up: FollowUpRef | None = None
+    decision_context: DecisionContext | None = None
     progress: CoachTurnProgressRead | None = None
     lifecycle: Literal["pending", "running", "cancelling", "cancelled", "completed", "failed"] | None = None
 

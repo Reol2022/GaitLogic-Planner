@@ -7,7 +7,7 @@ from datetime import date
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from planner_core.database.models import RunnerMemory, RunnerMemoryPreference, UserAccount
+from planner_core.database.models import CoachConversation, CoachMessage, RunnerMemory, RunnerMemoryPreference, UserAccount
 from server.domain.runner_memory import MemoryInput, VALUES
 from server.services.training_cycle_lifecycle_service import get_active_cycle
 
@@ -34,6 +34,7 @@ def set_enabled(db: Session, user_id: int, value: bool) -> None:
         db.add(RunnerMemoryPreference(user_id=user_id, enabled=value))
     else:
         row.enabled = value
+        row.revision = (row.revision or 0) + 1
     db.commit()
 
 
@@ -63,16 +64,47 @@ def _goal_subject(kind: str, cycle) -> str:
     return f"{kind}:" + sha256(json.dumps(payload, ensure_ascii=False).encode()).hexdigest()[:24]
 
 
-def propose(db: Session, user_id: int, data: MemoryInput, today: date, *, source: str) -> RunnerMemory:
+def generation(db: Session, user_id: int) -> int | None:
+    row = db.get(RunnerMemoryPreference,user_id,populate_existing=True)
+    return int(row.revision or 0) if row is not None and row.enabled else None
+
+
+def _bump(db: Session, user_id: int) -> None:
+    row=db.get(RunnerMemoryPreference,user_id,populate_existing=True,with_for_update=True)
+    if row is not None:
+        row.revision=(row.revision or 0)+1
+
+
+def propose(db: Session, user_id: int, data: MemoryInput, today: date, *, source: str,
+            source_message_id: str | None = None, expected_generation: int | None = None) -> RunnerMemory:
     _lock_owner(db, user_id)
     if not enabled(db, user_id, for_update=True):
         raise PermissionError
+    if expected_generation is not None and generation(db,user_id)!=expected_generation:
+        raise MemoryConflict
+    source_ref=None
+    if source_message_id:
+        message=db.scalar(select(CoachMessage).join(CoachConversation).where(
+            CoachMessage.public_id==source_message_id,CoachConversation.user_id==user_id,CoachConversation.default_owner_id==user_id,
+            CoachMessage.role=="user",CoachMessage.status=="completed").with_for_update())
+        if message is None or message.response_kind=="DELETED" or not message.content:
+            raise LookupError
+        newer=db.scalar(select(CoachMessage.id).where(CoachMessage.conversation_id==message.conversation_id,
+            CoachMessage.role=="user",CoachMessage.sequence_no>message.sequence_no).limit(1).with_for_update())
+        if newer is not None:
+            raise MemoryConflict
+        source_ref=f"coach_message:{message.public_id}"
     if data.valid_until is not None and (
         not 0 <= (data.valid_until - today).days <= 7
-        or VALUES["TEMP_REST_DAY"][data.valid_until.weekday()] != data.value
+        or VALUES[data.kind][data.valid_until.weekday()] != data.value
     ):
         raise ValueError("invalid temporary date")
     subject = data.kind
+    if data.kind in {"TEMP_REST_DAY","TEMP_QUALITY_DAY"}:
+        legacy=db.scalar(select(RunnerMemory).where(RunnerMemory.user_id==user_id,
+            RunnerMemory.subject==data.kind,RunnerMemory.valid_until==data.valid_until,
+            RunnerMemory.status.in_(("active","pending_confirmation"))).limit(1))
+        subject=data.kind if legacy else f"{data.kind}:{data.valid_until.isoformat()}"
     if data.kind == "GOAL_DISCUSSION":
         subject = "GOAL_DISCUSSION:" + sha256(data.value.encode()).hexdigest()[:24]
     elif data.kind in {"GOAL_CANCEL", "GOAL_RESULT"}:
@@ -96,9 +128,10 @@ def propose(db: Session, user_id: int, data: MemoryInput, today: date, *, source
         RunnerMemory.user_id == user_id, RunnerMemory.subject == subject
     ).order_by(RunnerMemory.version.desc()).limit(1).with_for_update()) or 0
     row = RunnerMemory(user_id=user_id, subject=subject, kind=data.kind, value=data.value,
-                       valid_until=data.valid_until, status="pending_confirmation", source_type=source,
+                       valid_until=data.valid_until, status="pending_confirmation", source_type=source, source_ref=source_ref,
                        version=previous + 1, supersedes_id=baseline)
     db.add(row)
+    _bump(db,user_id)
     db.commit()
     return row
 
@@ -124,6 +157,7 @@ def decide(db: Session, user_id: int, memory_id: int, accept: bool, today: date)
     else:
         row.status = "rejected"
         row.value = None
+    _bump(db,user_id)
     db.commit()
     return row
 
@@ -134,6 +168,7 @@ def erase(db: Session, user_id: int, memory_id: int | None = None) -> None:
     if memory_id is not None:
         query = query.where(RunnerMemory.subject == _owned(db, user_id, memory_id).subject)
     db.execute(query)
+    _bump(db,user_id)
     db.commit()
 
 
@@ -161,12 +196,13 @@ def context_memory(db: Session, user_id: int, today: date, kinds: tuple[str, ...
     rows = db.scalars(select(RunnerMemory).where(
         RunnerMemory.user_id == user_id, RunnerMemory.status == "active", RunnerMemory.kind.in_(kinds),
         (RunnerMemory.valid_until.is_(None)) | (RunnerMemory.valid_until >= today),
-    ).order_by(RunnerMemory.kind, RunnerMemory.version.desc()).limit(8))
+    ).order_by(RunnerMemory.kind, RunnerMemory.valid_until.asc(), RunnerMemory.id.desc()).limit(40))
     values = {}
     goals = {"GOAL_RESULT", "GOAL_CANCEL"}
     cycle = get_active_cycle(db, user_id, as_of_date=today) if goals.intersection(kinds) else None
     for row in rows:
-        if row.kind in values:
+        key = (row.kind, row.valid_until) if row.kind in {"TEMP_REST_DAY","TEMP_QUALITY_DAY"} else row.kind
+        if key in values:
             continue
         if row.kind in goals:
             if (row.subject != _goal_subject(row.kind, cycle) or row.value is None
@@ -178,12 +214,29 @@ def context_memory(db: Session, user_id: int, today: date, kinds: tuple[str, ...
         if row.value not in VALUES.get(row.kind, ()):
             continue
         # A future temporary constraint is only an exception for its explicit date.
-        values[row.kind] = {"kind": row.kind, "value": row.value, "status": "confirmed_preference",
+        values[key] = {"kind": row.kind, "value": row.value, "status": "confirmed_preference",
                             "source": "user_confirmed", "date": row.valid_until.isoformat() if row.valid_until else None}
     result = []
-    for kind in ("TEMP_REST_DAY", "GOAL_CANCEL", "GOAL_RESULT", "REST_DAY", "SESSION_FORMAT", "ANSWER_DETAIL"):
-        if kind in values and len(result) < 4:
-            prospective = [*result, values[kind]]
-            if len(json.dumps(prospective, ensure_ascii=False)) <= 640:
-                result = prospective
+    order=("TEMP_REST_DAY","TEMP_QUALITY_DAY","GOAL_CANCEL","GOAL_RESULT","QUALITY_DAY","REST_DAY","SESSION_FORMAT","RUN_TIME","HOT_DAY_FORMAT","ANSWER_DETAIL")
+    sorted_values=sorted(values.values(), key=lambda row: (order.index(row["kind"]),row.get("date") or ""))
+    for value in sorted_values:
+        if len(result)>=4:
+            break
+        prospective=[*result,value]
+        if len(json.dumps(prospective,ensure_ascii=False))<=640:
+            result=prospective
+    return result
+
+
+def read_source(db:Session,user_id:int,memory_id:int) -> dict:
+    row=db.scalar(select(RunnerMemory).where(RunnerMemory.user_id==user_id,RunnerMemory.id==memory_id))
+    if row is None:
+        raise LookupError
+    result={"source_type":row.source_type,"source_ref":row.source_ref,"message":None,"occurred_at":None}
+    if row.source_ref and row.source_ref.startswith("coach_message:"):
+        message=db.scalar(select(CoachMessage).join(CoachConversation).where(
+            CoachMessage.public_id==row.source_ref.split(":",1)[1],CoachConversation.user_id==user_id,
+            CoachMessage.role=="user",CoachMessage.status=="completed"))
+        if message is not None and message.response_kind!="DELETED":
+            result.update(message=message.content,occurred_at=message.completed_at)
     return result

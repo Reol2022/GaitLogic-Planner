@@ -103,6 +103,7 @@ class AgentContextBuilder:
             current_time=now.astimezone(self.timezone),
             timezone=self.timezone_name,
             stored_history=request.stored_history,
+            decision_context=request.decision_context if request.stored_history else None,
             conversation_context=request.conversation_context,
             conversation_summary=request.conversation_summary,
             historical_recall=request.historical_recall if request.stored_history else None,

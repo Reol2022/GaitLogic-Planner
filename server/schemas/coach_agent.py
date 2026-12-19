@@ -43,10 +43,14 @@ class CoachQueryRequest(AgentContractModel):
         return self
 
 
+from server.domain.decision_context import DecisionContext
+
+
 class StoredCoachQueryRequest(CoachQueryRequest):
     """Server-built from owner-checked storage; not accepted by /coach/query."""
     conversation_context: list[AgentConversationMessage] = Field(default_factory=list, max_length=MAX_STORED_HISTORY_ITEMS)
     historical_recall: str | None = Field(default=None, max_length=1600)
+    decision_context: DecisionContext | None = None
 
     @model_validator(mode="after")
     def validate_conversation_size(self) -> "StoredCoachQueryRequest":
@@ -104,3 +108,4 @@ class CoachQueryResponse(AgentContractModel):
     ]
     generated_at: datetime
     presentation: CoachPresentation | None = None
+    decision_context: DecisionContext | None = None

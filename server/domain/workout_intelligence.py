@@ -165,6 +165,7 @@ def analyze_workout(detail: Mapping) -> dict:
         and classification.get("requires_confirmation") is False) else set()
     work = [row for row in segments if row["index"] in work_indexes]
     if work:
+        data["work_segment_indexes"] = [row["index"] for row in work][:24]
         add("work_segment_count", len(work), "count", "EXPLICIT_WORK_ROLE")
         add("work_distance", round(sum(x["distance_m"] for x in work), 3), "m", "SUM_OF_EXPLICIT_WORK_SEGMENTS")
         add("work_time", round(sum(x["duration_s"] for x in work), 2), "s", "SUM_OF_EXPLICIT_WORK_SEGMENTS")

@@ -2,7 +2,7 @@
 
 import os
 
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.engine import make_url
 
 from planner_core.database.models import RunnerMemory, RunnerMemoryPreference
@@ -11,6 +11,12 @@ from planner_core.database.models import RunnerMemory, RunnerMemoryPreference
 def upgrade(connection):
     for model in (RunnerMemoryPreference, RunnerMemory):
         model.__table__.create(connection, checkfirst=True)
+    columns = {c["name"] for c in inspect(connection).get_columns("runner_memory_preference")}
+    if "revision" not in columns:
+        connection.execute(text("ALTER TABLE runner_memory_preference ADD COLUMN revision INT NOT NULL DEFAULT 0"))
+    columns = {c["name"] for c in inspect(connection).get_columns("runner_memory")}
+    if "source_ref" not in columns:
+        connection.execute(text("ALTER TABLE runner_memory ADD COLUMN source_ref VARCHAR(80) NULL"))
 
 
 def main() -> None:

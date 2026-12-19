@@ -62,6 +62,14 @@ def today_review(context: AgentContext, message: str) -> dict | None:
     """User reports can require reconsideration, never authorize training or overwrite logs."""
     now = context.current_time
     review = {}
+    state=getattr(context,"decision_context",None)
+    stable=state.pending_constraints if state and state.status=="ACTIVE" else {}
+    if stable.get("recent_effort_date") in {now.date().isoformat(),(now.date()-timedelta(days=1)).isoformat()}:
+        review["reported_recent_effort"]=True
+    if stable.get("upcoming_session_date") and stable["upcoming_session_date"]>=now.date().isoformat():
+        review["reported_upcoming_session"]=True
+    if stable.get("race_date") and now.date().isoformat()<=stable["race_date"]<=(now.date()+timedelta(days=14)).isoformat():
+        review["user_reported_race_date"]=stable["race_date"]
     # Only persisted user turns supply historical constraints. Relative efforts
     # expire at local midnight. Resolve each constraint independently, newest first.
     history = [(message, now)]
@@ -75,11 +83,16 @@ def today_review(context: AgentContext, message: str) -> dict | None:
             if stamp <= now:
                 history.append((turn.content, stamp))
     for text, stamp in history:
+        if re.search(r"不是(?:半马|全马|马拉松)[，,\s]*是(?:全马|半马|马拉松)",text):
+            review["race_date_unconfirmed"]=True
+            break
         if not re.search(r"比赛|半马|全马|马拉松|赛前|参赛|race", text, re.I):
             if re.search(r"不比了|不参赛|改期|延期", text):
+                review.pop("user_reported_race_date", None)
                 break
             continue
         if re.search(r"(?:比赛|半马|全马|马拉松)[^，。！？]{0,8}(?:取消|不比了|不参赛|不跑了|改期|延期)|(?:取消|不跑|不参加)[^，。！？]{0,6}(?:半马|比赛|马拉松)", text):
+            review.pop("user_reported_race_date", None)
             break
         race = parse_race_context(text, stamp)
         weekend = re.search(r"(本|这|下)周末[^，。！？]{0,12}(?:比赛|半马|全马|马拉松)", text)
@@ -108,6 +121,8 @@ def today_review(context: AgentContext, message: str) -> dict | None:
             if match:
                 if not re.search(r"没|未|取消|休息|轻松跑|不跑|不做|不是|不再", text[match.start():match.end()+3]):
                     review[key] = True
+                else:
+                    review.pop(key,None)
                 break
     return review or None
 
