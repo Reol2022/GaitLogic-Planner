@@ -1023,6 +1023,10 @@ class CoachConversationService:
         ):
             self.db.rollback()
             return False
+        if self._is_stale_processing(conversation, self.now()):
+            self._expire_stale_turn(conversation=conversation, now=self.now())
+            self.db.commit()
+            return False
         if succeeded and response is not None:
             message.content = response.answer
             message.status = "completed"

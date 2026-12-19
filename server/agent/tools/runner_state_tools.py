@@ -78,6 +78,7 @@ def _limitation_message(value: str) -> str:
 
 
 class GetRunnerStateTool(AgentTool):
+    independent_read = True
     name = "get_runner_state"
     description = (
         "Read the authenticated runner's current deterministic state summary. "
@@ -237,6 +238,7 @@ class GetRunnerStateTool(AgentTool):
 
 
 class GetRunnerStateHistoryTool(AgentTool):
+    independent_read = True
     name = "get_runner_state_history"
     description = "Read bounded saved runner-state summaries without loading snapshot payloads."
     input_model = RunnerStateHistoryInput

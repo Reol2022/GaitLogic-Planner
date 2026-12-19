@@ -11,6 +11,8 @@ from pydantic import ValidationError
 from server.domain.runner_memory import extract_candidate
 
 from server.agent.context import AgentContextBuilder
+from server.agent.execution_path import glossary_answer
+from server.agent.preload_scheduler import independent_read, execute_independent_batch
 from server.agent.coach_analysis_task import FOCUSED_ANALYSIS_KINDS, resolve_analysis_task
 from server.agent.professional_training_analysis import analyze_workout, compare_recorded_sessions
 from server.agent.turn_io import check_turn_cancelled
@@ -78,6 +80,8 @@ class AgentTrainingContextBuilder(AgentContextBuilder):
         progress_callback: Callable[[str, list[Any]], None] | None = None,
         pace_reference_reader: Callable[[int], dict | None] | None = None,
         runner_memory_reader: Callable[[int, date, tuple[str, ...]], list[dict]] | None = None,
+        parallel_preload_reader: Callable | None = None,
+        parallel_workers: int = 1,
         **kwargs: Any,
     ) -> None:
         super().__init__(**kwargs)
@@ -85,6 +89,8 @@ class AgentTrainingContextBuilder(AgentContextBuilder):
         self.progress_callback = progress_callback
         self.pace_reference_reader = pace_reference_reader
         self.runner_memory_reader = runner_memory_reader
+        self.parallel_preload_reader = parallel_preload_reader
+        self.parallel_workers = parallel_workers
 
     def build(
         self,
@@ -94,6 +100,8 @@ class AgentTrainingContextBuilder(AgentContextBuilder):
         trace: AgentTrace | None = None,
     ) -> AgentContext:
         context = super().build(request, seed)
+        if glossary_answer(request.intent, request.message) is not None:
+            return context.model_copy(update={"analysis_task": "TERM_EXPLANATION"})
         task = task_from_decision(context.decision_context,context.current_time) if context.decision_context and context.decision_context.revision>1 else None
         task = task or resolve_analysis_task(request.message, context.current_time, context.conversation_context)
         policy = resolve_required_facts_policy(
@@ -144,9 +152,7 @@ class AgentTrainingContextBuilder(AgentContextBuilder):
         preload_limit = min(self.limits.max_tool_calls, len(preloads))
         if preload_limit or (focused and task.refs and "get_workout_detail" in available_tools):
             self._report_progress("FACTS_LOADING", [])
-        for name, arguments in preloads[:preload_limit]:
-            result = self._invoke(name, arguments, context, trace)
-            context = merge_agent_tool_results(context, [result])
+        context = self._load_preloads(preloads[:preload_limit], context, trace)
         if request.intent.value == "TODAY_RECOMMENDATION":
             cycle = context.current_cycle or {}
             race_date = cycle.get("target_race_date") if cycle.get("is_active") else None
@@ -352,6 +358,41 @@ class AgentTrainingContextBuilder(AgentContextBuilder):
             # Memory retrieval is optional; retain the already-built canonical context.
             pass
         return bounded
+
+    def _load_preloads(self, preloads, context, trace):
+        cursor = 0
+        while cursor < len(preloads):
+            start = cursor
+            name, arguments = preloads[cursor]
+            cursor += 1
+            if not independent_read(self.registry, name, context):
+                context = merge_agent_tool_results(context, [self._invoke(name, arguments, context, trace)])
+                continue
+            while (cursor < len(preloads) and independent_read(self.registry, preloads[cursor][0], context)
+                   and preloads[cursor][0] not in {item[0] for item in preloads[start:cursor]}):
+                cursor += 1
+            group = preloads[start:cursor]
+
+            def on_start(candidate):
+                if trace is not None:
+                    trace.add_event(AgentTraceEventType.CONTEXT_TOOL_STARTED, AgentTraceStatus.STARTED, tool_name=candidate)
+
+            batch = execute_independent_batch(group, registry=self.registry, context=context,
+                read_in_session=self.parallel_preload_reader, workers=self.parallel_workers, on_start=on_start)
+            if batch is None:
+                # Independent readers use the same immutable request context.
+                # Merge once even when the database configuration is serial.
+                results = [self._invoke(candidate, args, context, trace) for candidate, args in group]
+            else:
+                results = []
+                for item, duration in batch:
+                    results.append(item)
+                    if trace is not None:
+                        trace.add_event(AgentTraceEventType.CONTEXT_TOOL_COMPLETED,
+                            AgentTraceStatus.SUCCEEDED if item.status == AgentToolStatus.SUCCEEDED else AgentTraceStatus.FAILED,
+                            tool_name=item.tool_name, safe_error_code=item.safe_error_code, duration_ms=duration)
+            context = merge_agent_tool_results(context, results)
+        return context
 
     def _invoke(self, name, arguments, context, trace):
         check_turn_cancelled()

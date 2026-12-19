@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from planner_core.config import Settings, get_settings
 from server.agent.coach_task_classifier import CoachTaskClassifier
+from server.agent.execution_path import execution_path, glossary_answer
 from server.agent.coach_analysis_task import is_non_owner_training_subject
 from server.agent.enums import AgentIntent, AgentRiskLevel, AgentRunStatus, AgentToolStatus
 from server.agent.errors import AgentErrorCode
@@ -20,6 +21,7 @@ from server.agent.providers.errors import AgentProviderError
 from server.agent.providers.openai_compatible import OpenAICompatibleAgentGateway
 from server.agent.providers.schemas import AgentProviderUsage
 from server.agent.schemas import AgentContext, AgentLimits, AgentNotice, AgentRequest
+from server.agent.registry import AgentToolRegistry
 from server.agent.tools.dependencies import CoachAgentToolDependencies
 from server.agent.tools.factory import build_coach_agent_tool_registry
 from server.agent.tools.knowledge_tools import build_configured_knowledge_tool
@@ -158,6 +160,9 @@ class CoachAgentQueryService:
     def _limits(self) -> AgentLimits:
         return AgentLimits(
             max_model_calls=self.settings.agent_max_model_calls,
+            max_execution_seconds=min(self.settings.agent_max_execution_seconds, self.settings.coach_conversation_turn_timeout_seconds - 2),
+            max_run_input_tokens=self.settings.agent_max_run_input_tokens,
+            max_run_output_tokens=self.settings.agent_max_run_output_tokens,
             max_tool_rounds=self.settings.agent_max_tool_rounds,
             max_tool_calls=self.settings.agent_max_tool_calls,
             max_same_tool_calls=self.settings.agent_max_same_tool_calls,
@@ -320,14 +325,17 @@ class CoachAgentQueryService:
             })
         dependencies = CoachAgentToolDependencies.from_session(self.db)
         gateway, initial_provider_status = self._gateway()
-        registry = build_coach_agent_tool_registry(
-            dependencies,
-            limits=limits,
-            knowledge_tool=build_configured_knowledge_tool(self.settings),
-            weekly_review_runner=build_weekly_review_skill_runner(
-                db=self.db, gateway=gateway, settings=self.settings, tracer=self.tracer
-            ),
-        )
+        if intent in {AgentIntent.CASUAL_CONVERSATION, AgentIntent.COACH_CAPABILITY_QUERY} or glossary_answer(intent, payload.message):
+            registry = AgentToolRegistry()
+        else:
+            registry = build_coach_agent_tool_registry(
+                dependencies,
+                limits=limits,
+                knowledge_tool=build_configured_knowledge_tool(self.settings),
+                weekly_review_runner=build_weekly_review_skill_runner(
+                    db=self.db, gateway=gateway, settings=self.settings, tracer=self.tracer
+                ),
+            )
         def report_progress(stage: str, results: list[Any] | None = None) -> None:
             if progress_callback is None:
                 return
@@ -345,12 +353,27 @@ class CoachAgentQueryService:
             with Session(bind=self.db.get_bind()) as memory_db:
                 return context_memory(memory_db, user, day, kinds)
 
+        parallel_reader = None
+        if self.settings.agent_parallel_tool_workers > 1:
+            from sqlalchemy.engine import Engine
+            bind = self.db.get_bind()
+            # A Connection-bound transaction cannot safely be shared or cloned.
+            # SQLite test fixtures also intentionally keep their serial path.
+            if isinstance(bind, Engine) and bind.dialect.name == "mysql":
+                def parallel_reader(name, arguments, context):
+                    with Session(bind=bind) as tool_db:
+                        worker_registry = build_coach_agent_tool_registry(
+                            CoachAgentToolDependencies.from_session(tool_db), limits=limits)
+                        return worker_registry.invoke(name, arguments, context)
+
         context_builder = AgentTrainingContextBuilder(
             registry=registry,
             limits=limits,
             clock=self.clock,
             progress_callback=report_progress,
             pace_reference_reader=getattr(dependencies, "configured_pace_reference", None),
+            parallel_preload_reader=parallel_reader,
+            parallel_workers=self.settings.agent_parallel_tool_workers,
             runner_memory_reader=(
                 read_memory
             ) if self.settings.runner_memory_enabled else None,
@@ -375,18 +398,20 @@ class CoachAgentQueryService:
                 except Exception:
                     logger.warning("coach_provider_client_close_failed")
         context = agent.last_context
-        usage = getattr(gateway, "last_usage", AgentProviderUsage())
+        usage = (gateway.aggregate_usage() if isinstance(gateway, OpenAICompatibleAgentGateway)
+                 else getattr(gateway, "last_usage", AgentProviderUsage()))
         response_metadata = getattr(gateway, "last_response_metadata", {})
         effective_model = response_metadata.get("model")
         if not isinstance(effective_model, str) or not effective_model:
             effective_model = self.settings.coach_agent_model
         provider_status = initial_provider_status
         if context is not None and context.analysis_task in {
-            "FACT_QUERY", "PLAN_FACT", "CLARIFY_ACTIVITY", "CLARIFY_PERIOD", "CLARIFY_PLAN",
+            "TERM_EXPLANATION", "FACT_QUERY", "PLAN_FACT", "CLARIFY_ACTIVITY", "CLARIFY_PERIOD", "CLARIFY_PLAN",
         }:
             provider_status = "NOT_CALLED"
         elif (usage.status == "NOT_CALLED"
-              and usage.safe_error_code == AgentErrorCode.AGENT_CONTEXT_BUDGET_EXCEEDED.value):
+              and usage.safe_error_code in {AgentErrorCode.AGENT_CONTEXT_BUDGET_EXCEEDED.value,
+                                            AgentErrorCode.AGENT_CALL_LIMIT_EXCEEDED.value}):
             provider_status = "NOT_CALLED"
         elif initial_provider_status == "SUCCEEDED":
             # Provider delivery and Agent validation are independent.  A HTTP
@@ -414,8 +439,9 @@ class CoachAgentQueryService:
         model_profile = response_metadata.get("model_profile")
         thinking_enabled = response_metadata.get("thinking_enabled")
         logger.info(
-            "coach_agent_task_result intent=%s task=%s analysis_count=%s memory_count=%s profile=%s thinking_enabled=%s tool_calls=%s valid_facts=%s validator_status=%s duration_ms=%.2f",
+            "coach_agent_task_result intent=%s path=%s task=%s analysis_count=%s memory_count=%s profile=%s thinking_enabled=%s tool_calls=%s valid_facts=%s validator_status=%s duration_ms=%.2f provider_attempts=%s",
             intent.value,
+            execution_path(intent, context.analysis_task if context else None, payload.message).value,
             (context.analysis_task or "legacy") if context is not None else "unavailable",
             len(context.training_analysis) if context is not None else 0,
             len(context.runner_memory) if context is not None else 0,
@@ -430,6 +456,7 @@ class CoachAgentQueryService:
             ),
             "VALID" if agent_response.status != AgentRunStatus.VALIDATION_FAILED else "INVALID",
             (perf_counter() - started) * 1000,
+            getattr(gateway, "provider_attempt_count", None),
         )
 
         tool_calls = [

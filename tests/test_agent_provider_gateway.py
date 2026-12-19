@@ -868,7 +868,9 @@ def test_json_object_tool_call_then_final_response_uses_same_safe_contract() -> 
     ] == [["system", "user"], ["system", "user", "assistant", "tool"]]
     assert '"doubled":8' in fake.completions.calls[1]["messages"][3]["content"]
     assert all(
-        "reasoning_content" not in json.dumps(call, ensure_ascii=False)
+        "reasoning_content" not in json.dumps(
+            {key: value for key, value in call.items() if key != "timeout"}, ensure_ascii=False
+        )
         for call in fake.completions.calls[:1]
     )
 

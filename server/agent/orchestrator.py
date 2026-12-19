@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 from collections import Counter
-from time import perf_counter
+from time import monotonic, perf_counter
 from typing import Callable
 from uuid import UUID
 
@@ -10,7 +10,8 @@ from pydantic import ValidationError
 
 from planner_core.config import get_settings
 from server.agent.context import AgentContextBuilder
-from server.agent.capabilities import ExecutionContext, execution_context_scope
+from server.agent.execution_path import glossary_answer
+from server.agent.capabilities import ExecutionContext, active_execution_context, execution_context_scope
 from server.agent.enums import (
     AgentIntent,
     AgentRiskLevel,
@@ -33,6 +34,7 @@ from server.agent.schemas import (
     AgentRequest,
     AgentResponse,
     AgentToolCallSummary,
+    AgentToolResult,
     AgentValidationResult,
 )
 from server.agent.trace import AgentTrace
@@ -80,7 +82,7 @@ _ERROR_MESSAGES = {
     AgentErrorCode.AGENT_CONTEXT_BUDGET_EXCEEDED: "本轮上下文超过模型预算，已停止模型请求。",
     AgentErrorCode.AGENT_MEMORY_CONTEXT_CHANGED: "生成期间长期记忆已变更，本次仅保留可独立核验的训练事实。",
     AgentErrorCode.AGENT_VALIDATION_FAILED: "模型解读未通过事实或安全校验，本次仅展示可核对的信息。",
-    AgentErrorCode.AGENT_CALL_LIMIT_EXCEEDED: "本次教练请求已达到调用次数上限。",
+    AgentErrorCode.AGENT_CALL_LIMIT_EXCEEDED: "本次教练请求已达到调用次数或执行时间上限。",
     AgentErrorCode.AGENT_INTERNAL_ERROR: "教练服务未能安全完成本次请求。",
 }
 
@@ -134,6 +136,9 @@ class GaitLogicCoachAgent:
         settings = get_settings()
         return AgentLimits(
             max_model_calls=settings.agent_max_model_calls,
+            max_execution_seconds=min(settings.agent_max_execution_seconds, settings.coach_conversation_turn_timeout_seconds - 2),
+            max_run_input_tokens=settings.agent_max_run_input_tokens,
+            max_run_output_tokens=settings.agent_max_run_output_tokens,
             max_tool_rounds=settings.agent_max_tool_rounds,
             max_tool_calls=settings.agent_max_tool_calls,
             max_same_tool_calls=settings.agent_max_same_tool_calls,
@@ -542,6 +547,9 @@ class GaitLogicCoachAgent:
         execution_state: AgentExecutionState | None = None,
     ) -> AgentModelOutput:
         check_turn_cancelled()
+        runtime = active_execution_context()
+        if runtime is not None and not runtime.provider_attempt_available():
+            raise AgentProviderError(AgentErrorCode.AGENT_CALL_LIMIT_EXCEEDED)
         self._report_progress("GENERATING")
         started = perf_counter()
         trace.add_event(AgentTraceEventType.MODEL_CALL, AgentTraceStatus.STARTED)
@@ -824,7 +832,13 @@ class GaitLogicCoachAgent:
         context_seed: AgentContextSeed | None = None,
     ) -> AgentResponse:
         handle = active_trace_handle()
-        with execution_context_scope(ExecutionContext()):
+        with execution_context_scope(ExecutionContext(
+                max_provider_attempts=self.limits.max_model_calls,
+                max_input_tokens=self.limits.max_run_input_tokens,
+                max_output_tokens=self.limits.max_run_output_tokens,
+                max_tool_executions=self.limits.max_tool_calls,
+                max_same_tool_executions=self.limits.max_same_tool_calls,
+                deadline=monotonic() + self.limits.max_execution_seconds)):
             return self._run_traced(request, context_seed=context_seed)
 
     def _run_traced(
@@ -877,6 +891,16 @@ class GaitLogicCoachAgent:
                 errors=[AgentErrorCode.AGENT_INVALID_REQUEST],
             )
         trace.add_event(AgentTraceEventType.CONTEXT_BUILT, AgentTraceStatus.SUCCEEDED)
+        if context.analysis_task == "TERM_EXPLANATION":
+            answer = glossary_answer(request.intent, request.message)
+            if answer:
+                output = AgentModelOutput(intent=request.intent, answer=answer)
+                validation = self._validate_output(output, context=context, final=True)
+                if validation.valid:
+                    return self._finish(request=request, trace=trace, context=context,
+                        status=AgentRunStatus.SUCCEEDED, output=output)
+                return self._validation_failure(request=request, trace=trace, context=context,
+                    result=validation, output=output)
 
         if (context.analysis_task in {"FACT_QUERY", "PLAN_FACT", "CLARIFY_ACTIVITY", "CLARIFY_PERIOD", "CLARIFY_PLAN"}
                 or (context.analysis_profile or {}).get("comparison_requested")):
@@ -911,7 +935,10 @@ class GaitLogicCoachAgent:
                     output=AgentModelOutput(intent=request.intent, answer=answer),
                 )
         context, evidence_result = self._judge_context(request=request, context=context)
-        if context.analysis_task is None:
+        if (context.analysis_task is None and evidence_result.assessments
+                and all(item.status == EvidenceAssessmentStatus.SUFFICIENT for item in evidence_result.assessments)):
+            context = context.model_copy(update={"reflect_summary": ReflectSummary(stop_reasons=["EVIDENCE_SUFFICIENT"])})
+        elif context.analysis_task is None:
             context, evidence_result = self._reflect_context(
                 request=request,
                 context=context,
@@ -972,6 +999,10 @@ class GaitLogicCoachAgent:
                 )
 
             check_turn_cancelled()
+            runtime = active_execution_context()
+            if runtime is not None and runtime.remaining_seconds() == 0:
+                return self._finish(request=request, trace=trace, context=context,
+                    status=AgentRunStatus.MODEL_FAILED, errors=[AgentErrorCode.AGENT_CALL_LIMIT_EXCEEDED])
             self._report_progress("VALIDATING")
             context, invalidated = self._recheck_response_memory(context)
             if invalidated:
@@ -1044,7 +1075,16 @@ class GaitLogicCoachAgent:
 
             normalized_names = self.registry.normalize_candidates([call.tool_name for call in output.tool_calls])
             normalized_calls = [call for call in output.tool_calls if call.tool_name in normalized_names]
-            round_results: list[AgentToolResult] = []
+            # Preserve existing skill subsumption. A covered atomic request is
+            # never executed, but its native call ID still receives a rejection.
+            suppressed = [call for call in output.tool_calls if call.tool_name not in normalized_names]
+            round_results: list[AgentToolResult] = [
+                AgentToolResult(tool_call_id=call.tool_call_id, tool_name=call.tool_name,
+                    status=AgentToolStatus.NOT_ALLOWED, safe_error_code=AgentErrorCode.AGENT_TOOL_NOT_ALLOWED,
+                    warnings=[self._notice(AgentErrorCode.AGENT_TOOL_NOT_ALLOWED)])
+                for call in suppressed
+            ]
+            failed_results.extend(round_results)
             for call in normalized_calls:
                 check_turn_cancelled()
                 started = perf_counter()

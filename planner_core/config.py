@@ -153,6 +153,10 @@ class Settings(BaseSettings):
     )
     ai_plan_daily_limit: int = Field(default=3, validation_alias="AI_PLAN_DAILY_LIMIT")
     ai_plan_cooldown_seconds: int = Field(default=60, validation_alias="AI_PLAN_COOLDOWN_SECONDS")
+    agent_max_execution_seconds: float = Field(default=150, ge=5, le=1800, validation_alias="AGENT_MAX_EXECUTION_SECONDS")
+    agent_max_run_input_tokens: int = Field(default=256000, ge=1024, le=2000000, validation_alias="AGENT_MAX_RUN_INPUT_TOKENS")
+    agent_max_run_output_tokens: int = Field(default=65536, ge=256, le=524288, validation_alias="AGENT_MAX_RUN_OUTPUT_TOKENS")
+    agent_parallel_tool_workers: int = Field(default=1, ge=1, le=3, validation_alias="AGENT_PARALLEL_TOOL_WORKERS")
     agent_max_model_calls: int = Field(
         default=4,
         ge=1,

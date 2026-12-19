@@ -34,6 +34,7 @@ def _notice(code: str, message: str) -> AgentNotice:
 
 
 class GetRecentTrainingTool(AgentTool):
+    independent_read = True
     name = "get_recent_training"
     description = "Read bounded normalized recent workout facts for the authenticated runner."
     input_model = RecentTrainingInput
@@ -158,6 +159,7 @@ class GetRecentTrainingTool(AgentTool):
 
 
 class GetTrainingDataQualityTool(AgentTool):
+    independent_read = True
     name = "get_training_data_quality"
     description = "Read data-completeness coverage without interpreting missing fields as risk."
     input_model = TrainingDataQualityInput

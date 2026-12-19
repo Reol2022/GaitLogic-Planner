@@ -77,7 +77,7 @@ class CoachAgentUsageRecorder:
             safe_error_code=usage.safe_error_code,
         )
         logger.info(
-            "coach_agent_usage capability=%s provider=%s model=%s status=%s prompt_tokens=%s completion_tokens=%s duration_ms=%s error=%s",
+            "coach_agent_usage capability=%s provider=%s model=%s status=%s prompt_tokens=%s completion_tokens=%s duration_ms=%s error=%s reasoning_tokens=%s cache_hit_tokens=%s cache_miss_tokens=%s",
             record.capability,
             record.provider,
             record.model,
@@ -86,5 +86,6 @@ class CoachAgentUsageRecorder:
             record.completion_tokens,
             record.duration_ms,
             record.safe_error_code,
+            usage.reasoning_tokens, usage.cache_hit_tokens, usage.cache_miss_tokens,
         )
         return record

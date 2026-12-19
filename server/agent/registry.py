@@ -117,13 +117,17 @@ class AgentToolRegistry:
         tool_call_id: UUID | None = None,
     ) -> AgentToolResult:
         runtime = active_execution_context()
-        spec = self._capabilities.get(name)
-        if runtime is not None and spec is not None and spec.cacheable:
-            cached = runtime.get(name, arguments)
+        cache_arguments = self._cache_arguments(name, arguments, context)
+        if runtime is not None and cache_arguments is not None:
+            cached = runtime.get(name, cache_arguments, context)
             if cached is not None:
                 self._trace_fact_cache("hit", name)
-                return cached.model_copy(update={"tool_call_id": tool_call_id or uuid4()})
+                return cached.model_copy(deep=True, update={"tool_call_id": tool_call_id or uuid4()})
             self._trace_fact_cache("miss", name)
+        if runtime is not None and not runtime.reserve_tools([name]):
+            return self._failure(tool_call_id=tool_call_id or uuid4(), tool_name=name,
+                status=AgentToolStatus.FAILED, code=AgentErrorCode.AGENT_CALL_LIMIT_EXCEEDED,
+                message="本轮教练请求已达到工具次数或执行时间上限。")
         tracer = active_tracer()
         handle = active_trace_handle()
         if tracer is not None and handle is not None:
@@ -151,13 +155,30 @@ class AgentToolRegistry:
                             else "AGENT_TOOL_EXECUTION_FAILED"
                         ),
                     )
-                if runtime is not None and spec is not None:
-                    runtime.put(name, arguments, result)
+                self.remember_result(name, arguments, context, result)
                 return result
         result = self._invoke(name, arguments, context, tool_call_id=tool_call_id)
-        if runtime is not None and spec is not None:
-            runtime.put(name, arguments, result)
+        self.remember_result(name, arguments, context, result)
         return result
+
+    def _cache_arguments(self, name: str, arguments: dict, context: AgentContext) -> dict | None:
+        tool, spec = self.get(name), self.capability_spec(name)
+        if tool is None or spec is None or not spec.cacheable:
+            return None
+        definition = tool.definition
+        if (not definition.read_only or definition.requires_confirmation
+                or context.intent not in definition.allowed_intents):
+            return None
+        try:
+            return tool.input_model.model_validate(arguments).model_dump(mode="json")
+        except ValidationError:
+            return None
+
+    def remember_result(self, name: str, arguments: dict, context: AgentContext, result: AgentToolResult) -> None:
+        runtime = active_execution_context()
+        normalized = self._cache_arguments(name, arguments, context)
+        if runtime is not None and normalized is not None:
+            runtime.put(name, normalized, result, context)
 
     @staticmethod
     def _trace_fact_cache(result: str, name: str) -> None:

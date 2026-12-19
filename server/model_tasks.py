@@ -143,10 +143,16 @@ def generation_profile(settings: Settings, weeks: int, runtime_timeout: int) -> 
     )
 
 
-def coach_intent_model_profile(settings: Settings, intent: object) -> TaskModelProfile:
+def coach_intent_model_profile(settings: Settings, intent: object, *, safety_sensitive: bool = False) -> TaskModelProfile:
     """Resolve a server-owned Coach execution profile from its classified task."""
 
     value = str(getattr(intent, "value", intent))
+    if safety_sensitive and value in {"GENERAL_TRAINING_QUESTION", "PERSONAL_TRAINING_STATUS", "CASUAL_CONVERSATION"}:
+        enabled = (settings.gilo_thinking_mode == "enabled" or
+                   (settings.gilo_thinking_mode == "inherit" and settings.coach_agent_thinking_mode == "enabled"))
+        if enabled and settings.coach_provider_dialect != "openai_generic":
+            profile = task_model_profile(settings, ModelTaskType.COACH_ANALYSIS)
+            return replace(profile, thinking_enabled=True)
     if value in {"CASUAL_CONVERSATION", "COACH_CAPABILITY_QUERY", "GENERAL_TRAINING_QUESTION"}:
         fast = task_model_profile(settings, ModelTaskType.COACH_CHAT_FAST)
         enabled = (settings.gilo_thinking_mode == "enabled" or

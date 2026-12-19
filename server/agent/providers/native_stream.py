@@ -4,6 +4,7 @@ from time import perf_counter
 from types import SimpleNamespace
 
 from server.agent.errors import AgentErrorCode
+from server.agent.capabilities import active_execution_context
 from server.agent.model_contract import observed_usage
 from server.agent.providers.errors import AgentProviderError
 from server.agent.turn_io import check_turn_cancelled
@@ -18,6 +19,9 @@ def fold_chat_stream(stream, io, *, output_limit: int, started: float):
     try:
         for chunk in stream:
             check_turn_cancelled()
+            runtime = active_execution_context()
+            if runtime is not None and runtime.remaining_seconds() == 0:
+                raise AgentProviderError(AgentErrorCode.AGENT_CALL_LIMIT_EXCEEDED, category=ProviderFailureCategory.PROVIDER_BAD_REQUEST)
             model = getattr(chunk, "model", None) or model
             usage = getattr(chunk, "usage", None) or usage
             choices = getattr(chunk, "choices", None) or ()

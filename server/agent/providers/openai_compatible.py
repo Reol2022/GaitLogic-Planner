@@ -12,6 +12,8 @@ from uuid import uuid4
 from pydantic import ValidationError
 
 from planner_core.config import Settings
+from server.agent.capabilities import active_execution_context
+from server.agent.execution_path import safety_sensitive
 from server.agent.enums import AgentIntent, AgentRiskLevel, AgentTraceEventType, AgentTraceStatus
 from server.agent.errors import AgentErrorCode
 from server.agent.gateway import AgentExecutionState, AgentLLMGateway
@@ -145,16 +147,24 @@ def provider_context_payload(context: AgentContext) -> dict[str, Any]:
                 return {k: v for k, v in item.data.items() if k != "results"}
         return item.data
 
-    payload["tool_results"] = [
-        {
+    receipts = []
+    seen_receipts = set()
+    for item in context.tool_results:
+        receipt = {
             "tool_name": item.tool_name,
             "status": item.status.value,
             "data": tool_payload(item),
             "safe_error_code": item.safe_error_code.value if item.safe_error_code else None,
             "warnings": [warning.model_dump(mode="json") for warning in item.warnings],
         }
-        for item in context.tool_results
-    ]
+        # Native exchanges retain their individual call IDs; the user context
+        # needs only one copy of exactly identical successful receipts.
+        fingerprint = json.dumps(receipt, sort_keys=True, ensure_ascii=False)
+        if item.status.value == "SUCCEEDED" and fingerprint in seen_receipts:
+            continue
+        seen_receipts.add(fingerprint)
+        receipts.append(receipt)
+    payload["tool_results"] = receipts
     payload["available_evidence"] = (
         [
             {"id": item.id, "text": item.text}
@@ -256,6 +266,9 @@ class OpenAICompatibleAgentGateway(AgentLLMGateway):
         self._sleeper = sleeper
         self._client: Any | None = None
         self.last_usage = AgentProviderUsage()
+        self.response_usages: list[dict] = []
+        self.provider_attempt_count = 0
+        self.provider_duration_ms = 0.0
         self.last_reliability = ProviderCallReliability(
             attempts=0,
             max_attempts=settings.coach_agent_max_retries + 1,
@@ -422,12 +435,36 @@ class OpenAICompatibleAgentGateway(AgentLLMGateway):
             request["tools"] = tools
             request["tool_choice"] = "auto"
         check_turn_cancelled()
+        runtime = active_execution_context()
+        if runtime is not None:
+            if not runtime.reserve_provider_attempt(input_tokens=wire_tokens, output_tokens=budget.output_reserve):
+                raise AgentProviderError(AgentErrorCode.AGENT_CALL_LIMIT_EXCEEDED,
+                                         category=ProviderFailureCategory.PROVIDER_BAD_REQUEST)
+            remaining = runtime.remaining_seconds()
+            if remaining is not None:
+                import httpx
+                seconds = max(0.001, min(remaining, self.settings.coach_agent_total_timeout_seconds))
+                request["timeout"] = httpx.Timeout(seconds, connect=min(seconds, self.settings.coach_agent_connect_timeout_seconds),
+                    read=min(seconds, self.settings.coach_agent_read_timeout_seconds))
+        self.provider_attempt_count += 1
         io = active_turn_io()
         if io and io.native_stream and self.settings.coach_native_streaming_enabled and capabilities.supports_streaming is True:
             started = perf_counter()
             stream = self.client.chat.completions.create(**request, stream=True, stream_options={"include_usage": True})
             return fold_chat_stream(stream, io, output_limit=budget.output_reserve, started=started)
         return self.client.chat.completions.create(**request)
+
+    def aggregate_usage(self) -> AgentProviderUsage:
+        # Include valid usage from every response, including format-repair and
+        # intermediate tool rounds. Missing vendor counters remain unknown.
+        keys = ("prompt_tokens", "completion_tokens", "total_tokens", "cache_hit_tokens",
+                "cache_miss_tokens", "reasoning_tokens")
+        totals = {}
+        for key in keys:
+            values = [item.get(key) for item in self.response_usages]
+            totals[key] = sum(values) if values and all(value is not None for value in values) else None
+        return AgentProviderUsage(**totals, duration_ms=self.provider_duration_ms if self.provider_attempt_count else None,
+                                  status=self.last_usage.status, safe_error_code=self.last_usage.safe_error_code)
 
     def close(self) -> None:
         if self._client is not None:
@@ -712,7 +749,7 @@ class OpenAICompatibleAgentGateway(AgentLLMGateway):
         messages = state.messages
         safe_tools = [provider_tool_schema(tool) for tool in sorted(tools, key=lambda tool: tool.name) if tool.read_only]
         started = perf_counter()
-        profile = coach_intent_model_profile(self.settings, context.intent)
+        profile = coach_intent_model_profile(self.settings, context.intent, safety_sensitive=safety_sensitive(user_message))
         trace.add_event(
             AgentTraceEventType.PROVIDER_CALL_STARTED,
             AgentTraceStatus.STARTED,
@@ -726,13 +763,25 @@ class OpenAICompatibleAgentGateway(AgentLLMGateway):
         for attempt in range(policy.max_attempts):
             check_turn_cancelled()
             try:
-                response = self._request(
-                    messages=request_messages,
-                    tools=safe_tools,
-                    intent=context.intent,
-                    profile=profile,
-                    max_output_tokens=profile.tokens_for_attempt(attempt),
-                )
+                attempt_count = self.provider_attempt_count
+                started_attempt = perf_counter()
+                try:
+                    response = self._request(
+                        messages=request_messages,
+                        tools=safe_tools,
+                        intent=context.intent,
+                        profile=profile,
+                        max_output_tokens=profile.tokens_for_attempt(attempt),
+                    )
+                finally:
+                    if self.provider_attempt_count > attempt_count:
+                        self.provider_duration_ms += (perf_counter() - started_attempt) * 1000
+                self.response_usages.append(observed_usage(getattr(response, "usage", None)))
+                check_turn_cancelled()
+                runtime = active_execution_context()
+                if runtime is not None and runtime.remaining_seconds() == 0:
+                    raise AgentProviderError(AgentErrorCode.AGENT_CALL_LIMIT_EXCEEDED,
+                                             category=ProviderFailureCategory.PROVIDER_BAD_REQUEST)
                 output = self._parse_response(
                     response,
                     context.intent,
@@ -796,7 +845,9 @@ class OpenAICompatibleAgentGateway(AgentLLMGateway):
             except TurnCancelled:
                 raise
             except AgentProviderError as exc:
-                preflight_blocked = exc.code == AgentErrorCode.AGENT_CONTEXT_BUDGET_EXCEEDED
+                preflight_blocked = (self.provider_attempt_count == attempt_count and exc.code in {
+                    AgentErrorCode.AGENT_CONTEXT_BUDGET_EXCEEDED, AgentErrorCode.AGENT_CALL_LIMIT_EXCEEDED,
+                })
                 self.last_response_metadata = {
                     "task_type": profile.task_type.value,
                     "model_profile": profile.profile_name,
@@ -816,6 +867,7 @@ class OpenAICompatibleAgentGateway(AgentLLMGateway):
                     exc.category in _FORMAT_REPAIRABLE_FAILURES
                     and not format_repair_attempted
                     and attempt + 1 < policy.max_attempts
+                    and (active_execution_context() is None or active_execution_context().provider_attempt_available())
                 ):
                     format_repair_attempted = True
                     request_messages = self._format_repair_messages(messages)
@@ -833,7 +885,8 @@ class OpenAICompatibleAgentGateway(AgentLLMGateway):
                         final_status="FORMAT_REPAIRING",
                     )
                     continue
-                if policy.can_retry(attempt=attempt, failure=failure):
+                if (policy.can_retry(attempt=attempt, failure=failure)
+                        and (active_execution_context() is None or active_execution_context().provider_attempt_available())):
                     trace.add_event(
                         AgentTraceEventType.PROVIDER_CALL_FAILED,
                         AgentTraceStatus.FAILED,
@@ -892,7 +945,8 @@ class OpenAICompatibleAgentGateway(AgentLLMGateway):
                     "format_repair_count": int(format_repair_attempted),
                     "provider_response_received": False,
                 }
-                if policy.can_retry(attempt=attempt, failure=failure):
+                if (policy.can_retry(attempt=attempt, failure=failure)
+                        and (active_execution_context() is None or active_execution_context().provider_attempt_available())):
                     trace.add_event(
                         AgentTraceEventType.PROVIDER_CALL_FAILED,
                         AgentTraceStatus.FAILED,

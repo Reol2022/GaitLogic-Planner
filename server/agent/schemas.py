@@ -299,6 +299,9 @@ class AgentValidationResult(AgentContractModel):
 
 class AgentLimits(AgentContractModel):
     max_model_calls: int = Field(default=4, ge=1, le=8)
+    max_execution_seconds: float = Field(default=150, gt=0, le=1800)
+    max_run_input_tokens: int = Field(default=256000, ge=1024, le=2000000)
+    max_run_output_tokens: int = Field(default=65536, ge=256, le=524288)
     max_tool_rounds: int = Field(default=3, ge=0, le=7)
     max_tool_calls: int = Field(default=6, ge=0, le=20)
     max_same_tool_calls: int = Field(default=2, ge=1, le=6)

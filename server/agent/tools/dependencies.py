@@ -1,12 +1,13 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
-from datetime import date
+from dataclasses import dataclass, field
+from datetime import date, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 from sqlalchemy.orm import Session
 from planner_core.database.models import PaceProfile
+from server.schemas.training_read import TrainingDataQualityRead
 
 from server.services import (
     planned_workout_service,
@@ -27,6 +28,7 @@ class CoachAgentToolDependencies:
     db: Session
     runner_state_service: RunnerStateService
     snapshot_service: RunnerStateSnapshotService
+    _quality_reads: dict[tuple[int, date, date], TrainingDataQualityRead] = field(default_factory=dict, repr=False, compare=False)
 
     @classmethod
     def from_session(cls, db: Session) -> "CoachAgentToolDependencies":
@@ -88,14 +90,17 @@ class CoachAgentToolDependencies:
         start_date: date | None = None,
         end_date: date | None = None,
     ):
-        return training_load_service.get_training_data_quality_read(
-            self.db,
-            user_id=user_id,
-            window_days=window_days,
-            as_of_date=as_of_date,
-            start_date=start_date,
-            end_date=end_date,
-        )
+        end = end_date or as_of_date or local_today()
+        start = start_date or end - timedelta(days=window_days - 1)
+        key = (user_id, start, end)
+        # Same owner, exact effective range and same request-local read Session.
+        # RecentTraining and the explicit DataQuality tool often share this read.
+        if key not in self._quality_reads:
+            self._quality_reads[key] = training_load_service.get_training_data_quality_read(
+                self.db, user_id=user_id, window_days=window_days,
+                as_of_date=end, start_date=start, end_date=end,
+            )
+        return self._quality_reads[key].model_copy(deep=True)
 
     def today_workouts(self, user_id: int, *, target_date: date | None = None):
         today = target_date or local_today()

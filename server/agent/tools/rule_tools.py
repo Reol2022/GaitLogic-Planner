@@ -34,6 +34,7 @@ def _notice(code: str, message: str) -> AgentNotice:
 
 
 class GetTrainingRulesTool(AgentTool):
+    independent_read = True
     name = "get_training_rules"
     description = "Read enabled public rule summaries for one fixed training scope."
     input_model = TrainingRulesInput
