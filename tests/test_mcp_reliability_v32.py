@@ -25,7 +25,7 @@ def test_resource_capabilities_match_actual_tools_and_schema():
             return tools,json.loads(resource.contents[0].text)['data']
     tools,data=asyncio.run(run())
     assert set(data['exposed_tools'])=={tool.name for tool in tools}==set(TOOL_ARGUMENTS)
-    assert data['product_version']==PRODUCT_VERSION=='0.16.8'
+    assert data['product_version']==PRODUCT_VERSION=='0.17.0'
     assert data['mcp_server_version']==MCP_SERVER_VERSION
     assert data['tool_scopes']['get_recovery_trend']=='mcp:recovery:read'
     assert data['pagination']['first_cursor']=='first'

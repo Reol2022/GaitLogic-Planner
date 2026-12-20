@@ -1,5 +1,5 @@
 {
-    "version": "0.16.8",
+    "version": "0.17.0",
     "name": "gaitlogic-planner-web",
     "scripts": {
         "admin:dev": "vite --config ../vite.web.config.mjs",

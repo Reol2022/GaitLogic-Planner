@@ -9,7 +9,7 @@
 **Plan smarter. Run calmer. Review honestly.**
 
 <p>
-  <a href="docs/更新历史.md"><img alt="Version" src="https://img.shields.io/badge/version-v0.16.8-1976d2?style=for-the-badge" /></a>
+  <a href="docs/更新历史.md"><img alt="Version" src="https://img.shields.io/badge/version-v0.17.0-1976d2?style=for-the-badge" /></a>
   <img alt="License" src="https://img.shields.io/badge/license-pending-lightgrey?style=for-the-badge" />
   <img alt="Python" src="https://img.shields.io/badge/Python-3.11+-3776AB?style=for-the-badge&logo=python&logoColor=white" />
   <img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-0.115+-009688?style=for-the-badge&logo=fastapi&logoColor=white" />
@@ -50,6 +50,7 @@ AI 生成内容仅作为训练计划草稿，不构成医疗建议、康复建�
 | 训练管理闭环 | 计划、执行、日志、日历、统计与复盘分散 | 多用户隔离，正式计划变更需要用户确认 |
 | Runner State 与 Training Readiness | 近期负荷、恢复和数据质量难以统一理解 | 确定性计算；部分数据可分析但会显式标注限制 |
 | Coach Agent | 模型容易脱离训练事实自由回答 | 只读工具提供事实，规则确定边界，Validator 拦截越权 |
+| Gilo 教练体验 | 结构化响应、跨轮决策、个体训练观察和结构化处方 | 记忆经用户授权，观察采用 Shadow Mode，计划确认通过原有授权流程 |
 | Training Knowledge RAG | 训练解释缺少可核验依据 | 引用由服务端还原；知识检索不能覆盖 TODAY 决策 |
 | Weekly Review 与 Proposal | 周复盘结论难以转化为可审查调整 | Proposal、HITL、版本校验、事务和回滚共同保护写入 |
 | Garmin 与 Data Sync | 外部活动导入、去重和关联链路复杂 | 统一 Pipeline、稳定运行标识、事务隔离与非阻塞快照 |

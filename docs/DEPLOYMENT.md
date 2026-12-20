@@ -14,6 +14,17 @@
 - 正式版本号变动时，同步包元数据、README 版本徽章和更新历史。未升版的功能发布使用实际版本号，不虚增版本。
 - 将「已提交／已推送」「已部署」「功能已启用」分别记录。线上版本须核验运行提交后，再把更新历史改为已部署。
 
+## v0.17.0 数据库升级
+
+发布 Gilo Coach Experience 前，使用实际部署目录中的生产配置和共享 Python 环境，在确认数据库备份及连接目标后执行 runner memory 增量升级。独立测试 CLI 仍限制于隔离数据库。
+
+~~~bash
+cd /www/wwwroot/gaitlogic/releases/<release-directory>
+/www/wwwroot/gaitlogic-planner/.venv/bin/python -B -c 'from planner_core.database.session import engine; from scripts.upgrade_runner_memory import upgrade; from sqlalchemy import inspect; conn=engine.connect(); transaction=conn.begin(); upgrade(conn); transaction.commit(); assert "revision" in {c["name"] for c in inspect(conn).get_columns("runner_memory_preference")}; assert "source_ref" in {c["name"] for c in inspect(conn).get_columns("runner_memory")}; conn.close()'
+~~~
+
+升级仅补建缺失表和字段。新字段为 runner_memory_preference.revision（默认 0）及 runner_memory.source_ref（允许空值）。其余 Phase 1–5 功能复用现有数据表和响应元数据。结合[发布说明](release/v0.17.0.md)核对会话历史兼容与回滚。
+
 ## 部署结构
 
 推荐使用以下部署结构：

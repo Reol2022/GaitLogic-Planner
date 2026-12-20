@@ -9,7 +9,7 @@ GaitLogic Planner turns scattered running data from spreadsheets, watch apps, no
 **Plan smarter. Run calmer. Review honestly.**
 
 <p>
-  <a href="docs/更新历史.md"><img alt="Version" src="https://img.shields.io/badge/version-v0.16.8-1976d2?style=for-the-badge" /></a>
+  <a href="docs/更新历史.md"><img alt="Version" src="https://img.shields.io/badge/version-v0.17.0-1976d2?style=for-the-badge" /></a>
   <img alt="Python" src="https://img.shields.io/badge/Python-3.11+-3776AB?style=for-the-badge&logo=python&logoColor=white" />
   <img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-0.115+-009688?style=for-the-badge&logo=fastapi&logoColor=white" />
   <img alt="Vue" src="https://img.shields.io/badge/Vue-3-42B883?style=for-the-badge&logo=vue.js&logoColor=white" />
@@ -45,6 +45,7 @@ AI-generated content is only a draft for planning. It is not medical advice, reh
 | New users are overwhelmed by a complex dashboard | Users land on Today's Workout by default; mobile uses a bottom navigation bar |
 | Tables and nested feature pages are awkward on phones | Mobile tables scroll horizontally with readable action buttons; pages opened from My support swipe-right back |
 | Raw English status values appear in tables | Common business, sync, and draft statuses are mapped to localized Chinese labels in the UI |
+| You want coaching that remembers context and follows training feedback | Gilo supports controlled rich responses, opt-in memory, checked prescriptions and shadow-mode personal training observations |
 | You want AI help, but do not want AI to overwrite your real plan | AI creates editable drafts only; users must explicitly apply them |
 | You want to see the whole month's completion status at a glance | The training calendar shows planned workouts, completion states, today's highlight, and monthly summary |
 | Pace zones are hard to maintain by memory | Recent race results estimate VDOT-like ability and generate training pace zones |
