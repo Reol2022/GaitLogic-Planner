@@ -9,7 +9,7 @@ from server.main import app
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-EXPECTED_VERSION = "0.17.0"
+EXPECTED_VERSION = "0.17.1"
 
 
 def test_archive_release_commit_uses_manifest(tmp_path, monkeypatch):
@@ -63,8 +63,9 @@ def test_release_documents_declare_current_version_and_preserve_history() -> Non
         PROJECT_ROOT / "docs" / "release" / "v0.16.0.md"
     ).read_text(encoding="utf-8")
 
-    assert "v0.17.0" in readme
-    assert "v0.17.0" in readme_en
+    assert "v0.17.1" in readme
+    assert "v0.17.1" in readme_en
+    assert "## v0.17.1" in changelog
     assert "## v0.17.0" in changelog
     assert "## v0.16.8" in changelog
     # The product overview links to history instead of embedding release notes.

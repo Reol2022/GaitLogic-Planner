@@ -137,6 +137,19 @@ def resolve_required_facts_policy(
     *, intent: AgentIntent, message: str, current_time: datetime, task: AnalysisTask | None = None
 ) -> RequiredFactsPolicy:
     """Return the bounded policy for this request without executing any tool."""
+    if intent == AgentIntent.TODAY_RECOMMENDATION:
+        policy = _POLICIES[intent]
+        window = parse_training_date_range(message, current_time)
+        if window.kind == "CURRENT_CALENDAR_WEEK":
+            preloads = tuple(
+                (name, {"start_date": window.start_date.isoformat(), "end_date": window.end_date.isoformat(),
+                        "range_kind": window.kind, "range_label": window.label, "limit": 20})
+                if name == "get_recent_training" else (name, args)
+                for name, args in policy.tool_preloads
+            )
+            return RequiredFactsPolicy(intent, policy.required_fact_set, preloads, policy.knowledge_retrieval,
+                                       policy.optional_fact_set)
+        return policy
     if task is not None:
         window = task.window
         recent = ("get_recent_training", {

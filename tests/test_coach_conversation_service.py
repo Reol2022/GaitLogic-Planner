@@ -141,7 +141,7 @@ def test_plan_followup_reads_both_sessions_again_and_persists_text(monkeypatch):
                 db, settings=config, tracer=tracer, clock=lambda: NOW),
         )
         conversation = service.create(user_id=1, payload=CoachConversationCreate())
-        for idx, message in enumerate(("今天练什么", "那原计划是什么啊")):
+        for idx, message in enumerate(("今天的正式课表是什么", "那原计划是什么啊")):
             if idx:
                 workout.planned_content = "下午调整为慢跑"
                 db.commit()

@@ -38,7 +38,7 @@ from server.agent.schemas import (
     AgentValidationResult,
 )
 from server.agent.trace import AgentTrace
-from server.agent.training_context_builder import merge_agent_tool_results
+from server.agent.training_context_builder import merge_agent_tool_results, validate_bounded_context
 from server.agent.validator import AgentResponseValidator
 from server.agent.prompts import build_coach_agent_system_prompt
 from server.agent.professional_training_analysis import (
@@ -183,11 +183,19 @@ class GaitLogicCoachAgent:
             relevant_domains=domains,
             evidence=materialize_agent_evidence(context),
         )
-        self.last_evidence_result = result
         values = context.model_dump(mode="python")
-        values["evidence_assessments"] = result.assessments
-        values["decision_readiness"] = result.decision_readiness
-        updated = AgentContext.model_validate(values)
+        values["evidence_assessments"] = [item.model_dump(mode="python") for item in result.assessments]
+        values["decision_readiness"] = [item.model_dump(mode="python") for item in result.decision_readiness]
+        updated = validate_bounded_context(values, self.limits)
+        if updated.tool_results != context.tool_results:
+            result = self.evidence_judge.assess(
+                relevant_domains=domains, evidence=materialize_agent_evidence(updated),
+            )
+            values = updated.model_dump(mode="python")
+            values["evidence_assessments"] = [item.model_dump(mode="python") for item in result.assessments]
+            values["decision_readiness"] = [item.model_dump(mode="python") for item in result.decision_readiness]
+            updated = validate_bounded_context(values, self.limits)
+        self.last_evidence_result = result
         handle = active_trace_handle()
         if handle is not None:
             counts = Counter(item.status for item in result.assessments)
@@ -290,7 +298,7 @@ class GaitLogicCoachAgent:
                 stop_reasons.append("NO_REFLECT_ACTION_EXECUTED")
                 break
             previous_count = len(current.evidence)
-            context = merge_agent_tool_results(context, results)
+            context = merge_agent_tool_results(context, results, limits=self.limits)
             context, current = self._judge_context(
                 request=request,
                 context=context,
@@ -875,9 +883,14 @@ class GaitLogicCoachAgent:
         except TurnCancelled:
             raise
         except Exception as exc:
+            errors = exc.errors(include_input=False, include_context=False, include_url=False) if isinstance(exc, ValidationError) else []
+            size_exceeded = any(item["msg"] == "Value error, agent context is too large" for item in errors)
+            if type(exc) is ValueError:
+                size_exceeded = size_exceeded or str(exc) == "agent context exceeds configured size after deterministic trimming"
             logger.warning(
-                "coach_context_build_failed trace_id=%s intent=%s error_type=%s",
+                "coach_context_build_failed trace_id=%s intent=%s error_type=%s reason=%s",
                 trace.trace_id, request.intent.value, type(exc).__name__,
+                "CONTEXT_SIZE_LIMIT" if size_exceeded else "CONTEXT_VALIDATION",
             )
             trace.add_event(
                 AgentTraceEventType.CONTEXT_BUILT,
@@ -934,15 +947,21 @@ class GaitLogicCoachAgent:
                     request=request, trace=trace, context=context, status=AgentRunStatus.SUCCEEDED,
                     output=AgentModelOutput(intent=request.intent, answer=answer),
                 )
-        context, evidence_result = self._judge_context(request=request, context=context)
-        if (context.analysis_task is None and evidence_result.assessments
-                and all(item.status == EvidenceAssessmentStatus.SUFFICIENT for item in evidence_result.assessments)):
-            context = context.model_copy(update={"reflect_summary": ReflectSummary(stop_reasons=["EVIDENCE_SUFFICIENT"])})
-        elif context.analysis_task is None:
-            context, evidence_result = self._reflect_context(
-                request=request,
-                context=context,
-                initial=evidence_result,
+        try:
+            context, evidence_result = self._judge_context(request=request, context=context)
+            if (context.analysis_task is None and evidence_result.assessments
+                    and all(item.status == EvidenceAssessmentStatus.SUFFICIENT for item in evidence_result.assessments)):
+                context = context.model_copy(update={"reflect_summary": ReflectSummary(stop_reasons=["EVIDENCE_SUFFICIENT"])})
+            elif context.analysis_task is None:
+                context, evidence_result = self._reflect_context(
+                    request=request,
+                    context=context,
+                    initial=evidence_result,
+                )
+        except (ValidationError, ValueError):
+            return self._finish(
+                request=request, trace=trace, status=AgentRunStatus.REJECTED, context=context,
+                errors=[AgentErrorCode.AGENT_INVALID_REQUEST],
             )
         self.last_evidence_result = evidence_result
 
@@ -1111,13 +1130,13 @@ class GaitLogicCoachAgent:
                     safe_error_code=result.safe_error_code,
                 )
             try:
-                context = merge_agent_tool_results(context, round_results)
+                context = merge_agent_tool_results(context, round_results, limits=self.limits)
                 context, evidence_result = self._judge_context(
                     request=request,
                     context=context,
                     operation="rejudge",
                 )
-            except ValidationError:
+            except (ValidationError, ValueError):
                 return self._finish(
                     request=request,
                     trace=trace,

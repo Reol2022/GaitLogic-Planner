@@ -7,10 +7,10 @@ from datetime import date, timedelta
 from time import perf_counter
 from typing import Any, Callable
 
-from pydantic import ValidationError
 from server.domain.runner_memory import extract_candidate
 
 from server.agent.context import AgentContextBuilder
+from server.agent.context_budget import CONTEXT_FIELD_BY_TOOL, duplicate_receipt_fields, logical_context_chars
 from server.agent.execution_path import glossary_answer
 from server.agent.preload_scheduler import independent_read, execute_independent_batch
 from server.agent.coach_analysis_task import FOCUSED_ANALYSIS_KINDS, resolve_analysis_task
@@ -28,22 +28,10 @@ from server.domain.training_science_policy import science_topic
 from server.services.runner_memory_extraction import eligible as memory_statement
 from server.agent.required_facts_policy import resolve_required_facts_policy
 from server.agent.registry import AgentToolRegistry
-from server.agent.schemas import AgentContext, AgentContextSeed, AgentNotice, AgentRequest
+from server.agent.schemas import AgentContext, AgentContextSeed, AgentLimits, AgentNotice, AgentRequest, MAX_CONTEXT_JSON_CHARS
 from server.agent.trace import AgentTrace
 
-CONTEXT_FIELD_BY_TOOL = {
-    "get_workout_detail": "workout_detail",
-    "get_runner_state": "runner_state",
-    "get_runner_state_history": "runner_state_history",
-    "get_recent_training": "recent_training",
-    "get_today_workout": "today_workout",
-    "get_current_training_cycle": "current_cycle",
-    "get_training_plan_window": "plan_window",
-    "evaluate_today_workout": "today_evaluation",
-    "get_training_data_quality": "data_quality",
-}
-
-def merge_agent_tool_results(context: AgentContext, new_results: list) -> AgentContext:
+def merge_agent_tool_results(context: AgentContext, new_results: list, *, limits: AgentLimits | None = None) -> AgentContext:
     """Merge validated Tool Results into canonical request-local context."""
 
     values = context.model_dump(mode="python")
@@ -66,9 +54,95 @@ def merge_agent_tool_results(context: AgentContext, new_results: list) -> AgentC
             field = CONTEXT_FIELD_BY_TOOL.get(result.tool_name)
             if field:
                 values[field] = result.data
-    values["tool_results"] = [*context.tool_results, *new_results]
+    values["tool_results"] = [item.model_dump(mode="python") for item in [*context.tool_results, *new_results]]
     values["missing_reasons"] = missing
+    return validate_bounded_context(values, limits)
+
+
+def validate_bounded_context(values: dict, limits: AgentLimits | None = None, *, compact: bool = False) -> AgentContext:
+    """Enforce the real cap before Pydantic can reject an intermediate merge."""
+    limits = limits or AgentLimits()
+    budget = min(limits.max_context_chars, MAX_CONTEXT_JSON_CHARS)
+    if compact or logical_context_chars(values) > budget:
+        values = bound_context_values(values, limits, budget)
     return AgentContext.model_validate(values)
+
+
+def bound_context_values(values, limits, budget):
+    values = deepcopy(values)
+    aliases = duplicate_receipt_fields(values)
+    was_oversized = logical_context_chars(values) > budget
+    trimmed = False
+
+    def sync_receipts():
+        for index, field in aliases.items():
+            values["tool_results"][index]["data"] = values[field]
+
+    def size():
+        sync_receipts()
+        return logical_context_chars(values)
+
+    def trim_list(data, key, count):
+        nonlocal trimmed
+        if isinstance(data, dict) and isinstance(data.get(key), list) and len(data[key]) > count:
+            data[key] = data[key][:count]
+            trimmed = True
+            return True
+        return False
+
+    if trim_list(values, "applicable_rules", limits.max_rule_items):
+        for receipt in values["tool_results"]:
+            if receipt["tool_name"] == "get_training_rules":
+                trim_list(receipt.get("data"), "rules", limits.max_rule_items)
+    trim_list(values.get("runner_state_history"), "items", limits.max_history_items)
+    recent = values.get("recent_training")
+    if trim_list(recent, "items", limits.max_recent_training_items):
+        recent["details_complete"] = False
+    trim_list(values.get("runner_state"), "evidence", limits.max_evidence_items)
+    trimmed = was_oversized
+    if not trimmed and size() <= budget:
+        return values
+
+    if size() > budget:
+        trim_list(values.get("runner_state_history"), "items", 0)
+    if size() > budget and isinstance(recent, dict):
+        if trim_list(recent, "items", 3 if values.get("analysis_task") else 0):
+            recent["details_complete"] = False
+    if size() > budget:
+        trim_list(values, "applicable_rules", 0)
+        for receipt in values["tool_results"]:
+            if receipt["tool_name"] == "get_training_rules":
+                trim_list(receipt.get("data"), "rules", 0)
+    if size() > budget:
+        # Preserve record identity, summary, risk and quality flags even for two
+        # distinct detail reads. Drop only the bulky optional detail arrays.
+        details = [values.get("workout_detail")]
+        details.extend(receipt.get("data") for receipt in values["tool_results"]
+                       if receipt["tool_name"] == "get_workout_detail" and receipt.get("data"))
+        for detail in details:
+            for key in ("segments", "normalized_segments", "activities"):
+                trim_list(detail, key, 0)
+        for analysis in values["training_analysis"]:
+            trim_list(analysis, "segments", 0)
+    if size() > budget:
+        # Only remove a redundant receipt if another identical receipt remains.
+        seen = set()
+        for index in reversed(range(len(values["tool_results"]))):
+            receipt = values["tool_results"][index]
+            if receipt["status"] != "SUCCEEDED" or receipt.get("data") is None:
+                continue
+            fingerprint = (receipt["tool_name"], json.dumps(receipt["data"], sort_keys=True, ensure_ascii=False, default=str))
+            if fingerprint in seen and index not in aliases:
+                receipt["data"] = None
+                trimmed = True
+            seen.add(fingerprint)
+    if trimmed and not any(item["code"] == "CONTEXT_TRIMMED" for item in values["limitations"]):
+        if len(values["limitations"]) < 20:
+            values["limitations"].append(AgentNotice(code="CONTEXT_TRIMMED",
+                message="Low-priority context details were deterministically trimmed to the configured size limit.").model_dump())
+    if size() > budget:
+        raise ValueError("agent context exceeds configured size after deterministic trimming")
+    return values
 
 
 class AgentTrainingContextBuilder(AgentContextBuilder):
@@ -204,13 +278,13 @@ class AgentTrainingContextBuilder(AgentContextBuilder):
                     result = self._invoke("get_workout_detail", {"record_ref": ref}, context, trace)
                     if result.status != AgentToolStatus.SUCCEEDED or not isinstance(result.data, dict):
                         # Optional detail cannot suppress usable window-level facts.
-                        context = merge_agent_tool_results(context, [result.model_copy(update={"data": None})])
+                        context = merge_agent_tool_results(context, [result.model_copy(update={"data": None})], limits=self.limits)
                         continue
                     analysis = analyze_workout(result.data)
                     if analysis:
                         analyses.append(analysis)
                     compact = {k: v for k, v in result.data.items() if k not in {"segments", "normalized_segments"}}
-                    context = merge_agent_tool_results(context, [result.model_copy(update={"data": compact})])
+                    context = merge_agent_tool_results(context, [result.model_copy(update={"data": compact})], limits=self.limits)
                 context = context.model_copy(update={"training_analysis": analyses})
         if focused and task.kind in {"TODAY_WORKOUT_ANALYSIS", "ACTIVITY_ANALYSIS", "RACE_REVIEW"}:
             recent = context.recent_training or {}
@@ -238,7 +312,7 @@ class AgentTrainingContextBuilder(AgentContextBuilder):
                         compact = {key: value for key, value in result.data.items()
                                    if key not in {"segments", "normalized_segments"}}
                         result = result.model_copy(update={"data": compact})
-                    context = merge_agent_tool_results(context, [result])
+                    context = merge_agent_tool_results(context, [result], limits=self.limits)
             context = context.model_copy(update={"training_analysis": analyses})
             if (analyses and self.pace_reference_reader is not None
                     and re.search(r"强度|配速区间|阈值|intensity|threshold", request.message, re.I)):
@@ -268,7 +342,7 @@ class AgentTrainingContextBuilder(AgentContextBuilder):
                     })
             if task.knowledge_topic and analyses and KNOWLEDGE_TOOL_NAME in available_tools and len(context.tool_results) < self.limits.max_tool_calls:
                 result = self._invoke(KNOWLEDGE_TOOL_NAME, {"query": task.knowledge_topic}, context, trace)
-                context = merge_agent_tool_results(context, [result])
+                context = merge_agent_tool_results(context, [result], limits=self.limits)
         elif not focused and request.intent.value == "PERSONAL_TRAINING_ANALYSIS" and "get_workout_detail" in available_tools:
             explicit = re.search(r"(?:workout_log|external_activity):[1-9][0-9]{0,17}", request.message)
             recent = context.recent_training or {}
@@ -278,7 +352,7 @@ class AgentTrainingContextBuilder(AgentContextBuilder):
                 items[0].get("record_ref") if single_day and len(items)==1 and recent.get("details_complete") else None)
             if target_ref and len(context.tool_results) < self.limits.max_tool_calls:
                 result = self._invoke("get_workout_detail", {"record_ref":target_ref}, context, trace)
-                context = merge_agent_tool_results(context,[result])
+                context = merge_agent_tool_results(context,[result], limits=self.limits)
         if context.decision_context and context.decision_context.pending_constraints.get("segment_ordinal"):
             ordinal=int(context.decision_context.pending_constraints["segment_ordinal"])
             selected=None
@@ -302,7 +376,7 @@ class AgentTrainingContextBuilder(AgentContextBuilder):
             # Personal facts and dependent details take priority. The knowledge
             # query contains a controlled generic topic, never the user message.
             result=self._invoke(KNOWLEDGE_TOOL_NAME,{"query":topic},context,trace)
-            context=merge_agent_tool_results(context,[result])
+            context=merge_agent_tool_results(context,[result], limits=self.limits)
         if context.tool_results:
             self._report_progress("FACTS_READY", list(context.tool_results))
         ability_needed = (request.intent.value in {"PERSONAL_TRAINING_ANALYSIS", "PLAN_ADJUSTMENT_ANALYSIS",
@@ -373,7 +447,7 @@ class AgentTrainingContextBuilder(AgentContextBuilder):
             if rows:
                 values = bounded.model_dump(mode="python")
                 values["runner_memory"] = rows[:4]
-                if len(json.dumps(values, ensure_ascii=False, sort_keys=True, default=str)) <= self.limits.max_context_chars:
+                if logical_context_chars(values) <= min(self.limits.max_context_chars, MAX_CONTEXT_JSON_CHARS):
                     return AgentContext.model_validate(values)
         except Exception:
             # Memory retrieval is optional; retain the already-built canonical context.
@@ -387,7 +461,7 @@ class AgentTrainingContextBuilder(AgentContextBuilder):
             name, arguments = preloads[cursor]
             cursor += 1
             if not independent_read(self.registry, name, context):
-                context = merge_agent_tool_results(context, [self._invoke(name, arguments, context, trace)])
+                context = merge_agent_tool_results(context, [self._invoke(name, arguments, context, trace)], limits=self.limits)
                 continue
             while (cursor < len(preloads) and independent_read(self.registry, preloads[cursor][0], context)
                    and preloads[cursor][0] not in {item[0] for item in preloads[start:cursor]}):
@@ -412,7 +486,7 @@ class AgentTrainingContextBuilder(AgentContextBuilder):
                         trace.add_event(AgentTraceEventType.CONTEXT_TOOL_COMPLETED,
                             AgentTraceStatus.SUCCEEDED if item.status == AgentToolStatus.SUCCEEDED else AgentTraceStatus.FAILED,
                             tool_name=item.tool_name, safe_error_code=item.safe_error_code, duration_ms=duration)
-            context = merge_agent_tool_results(context, results)
+            context = merge_agent_tool_results(context, results, limits=self.limits)
         return context
 
     def _invoke(self, name, arguments, context, trace):
@@ -451,79 +525,4 @@ class AgentTrainingContextBuilder(AgentContextBuilder):
             return
 
     def _bounded_context(self, context: AgentContext) -> AgentContext:
-        values = deepcopy(context.model_dump(mode="python"))
-        trimmed = False
-        values["applicable_rules"] = values["applicable_rules"][: self.limits.max_rule_items]
-        if values.get("runner_state_history"):
-            history = values["runner_state_history"]
-            history["items"] = history.get("items", [])[: self.limits.max_history_items]
-        if values.get("recent_training"):
-            recent = values["recent_training"]
-            recent["items"] = recent.get("items", [])[: self.limits.max_recent_training_items]
-        if values.get("runner_state"):
-            state = values["runner_state"]
-            state["evidence"] = state.get("evidence", [])[: self.limits.max_evidence_items]
-        raw_history = values.pop("conversation_context")
-        raw_summary = values.pop("conversation_summary")
-        recall = values.pop("historical_recall")
-        values = self._trim_strings(values, 500)
-        values["conversation_context"] = raw_history
-        values["conversation_summary"] = raw_summary
-        values["historical_recall"] = recall
-
-        def size() -> int:
-            bounded = ({key: value for key, value in values.items() if key != "conversation_context"}
-                       if context.stored_history else values)
-            return len(json.dumps(bounded, ensure_ascii=False, sort_keys=True, default=str))
-
-        if size() > self.limits.max_context_chars:
-            trimmed = True
-            values["applicable_rules"] = []
-        if size() > self.limits.max_context_chars and values.get("runner_state_history"):
-            trimmed = True
-            values["runner_state_history"]["items"] = []
-        if size() > self.limits.max_context_chars and values.get("recent_training") and not values.get("analysis_task"):
-            trimmed = True
-            values["recent_training"]["items"] = []
-        if size() > self.limits.max_context_chars:
-            trimmed = True
-            for result in values["tool_results"]:
-                # Canonical knowledge catalog is materialized from the retrieval result.
-                if result["tool_name"] != KNOWLEDGE_TOOL_NAME or not values.get("analysis_task"):
-                    result["data"] = None
-        if size() > self.limits.max_context_chars and values.get("analysis_task"):
-            trimmed = True
-            for field in ("segments", "normalized_segments", "activities"):
-                if values.get("workout_detail"):
-                    values["workout_detail"].pop(field, None)
-            for analysis in values["training_analysis"]:
-                analysis["segments"] = []
-            if values.get("recent_training"):
-                values["recent_training"]["items"] = values["recent_training"].get("items", [])[:3]
-            if size() > self.limits.max_context_chars:
-                for result in values["tool_results"]:
-                    result["data"] = None
-        if trimmed:
-            values["limitations"] = [
-                *values.get("limitations", []),
-                AgentNotice(
-                    code="CONTEXT_TRIMMED",
-                    message="Low-priority context details were deterministically trimmed to the configured size limit.",
-                ).model_dump(),
-            ]
-        if size() > self.limits.max_context_chars:
-            raise ValueError("agent context exceeds configured size after deterministic trimming")
-        try:
-            return AgentContext.model_validate(values)
-        except ValidationError as exc:
-            raise ValueError("trimmed agent context is invalid") from exc
-
-    @classmethod
-    def _trim_strings(cls, value: Any, limit: int) -> Any:
-        if isinstance(value, str):
-            return value[:limit]
-        if isinstance(value, list):
-            return [cls._trim_strings(item, limit) for item in value]
-        if isinstance(value, dict):
-            return {key: cls._trim_strings(item, limit) for key, item in value.items()}
-        return value
+        return validate_bounded_context(context.model_dump(mode="python"), self.limits, compact=True)

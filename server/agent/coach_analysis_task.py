@@ -16,13 +16,30 @@ _ACTUAL_WORKOUT = re.compile(
 )
 _PLAN_FACT = re.compile(
     r"(?:请|帮我|看看|告诉我|查一下|我|的)*(今天|今日|明天|明日)(?:我|的)*"
-    r"(?:(?:原定?)?(?:训练)?(?:计划|课表)(?:是什么|有哪些|怎么安排)?|练(?:什么|啥)|训练什么)"
+    r"(?:(?:原定?)?(?:训练)?(?:计划|课表)(?:是什么|有哪些|怎么安排|(?:跑|练|训练)(?:什么|啥))?|练(?:什么|啥)|训练什么)"
     r"[啊呀呢吗]?[？?。！!]*"
 )
 _PLAN_FOLLOWUP = re.compile(
     r"(?:那么?|所以|我是说)?[，,：:]?(?:我的|你说的)?(?:原定?|正式)?(?:训练)?(?:计划|课表)"
     r"(?:具体)?(?:是(?:什么|啥)|怎么安排的?|有哪些|呢)[啊呀呢吗]?[？?。！!]*"
 )
+_TODAY_RECOMMENDATION = re.compile(
+    r"(?:今天|今日)(?:我)?(?:应该|该|适合|建议|要|还要|可以|能|是否|该不该|要不要)?(?:跑|练|训练)(?:什么|啥|哪种|哪类|多少)"
+    r"|(?:今天|今日)(?:我)?(?:怎么|如何)(?:跑|练|训练|安排)"
+    r"|(?:今天|今日)(?:我)?(?:要不要|该不该|还要不要|还能不能|能不能|是否)(?:跑|练|训练)"
+)
+
+
+def is_daily_recommendation_request(message: str) -> bool:
+    compact = re.sub(r"\s+", "", message)
+    # A recorded actual or explicitly named formal plan remains a factual query.
+    if _ACTUAL_WORKOUT.fullmatch(compact) or _DISTANCE.fullmatch(compact):
+        return False
+    if re.fullmatch(r"(?:请|帮我|看看|告诉我|查一下|我|的)*(?:今天|今日)(?:我|的)*(?:正式|原定?|训练)?(?:计划|课表).*", compact):
+        return False
+    return bool(_TODAY_RECOMMENDATION.search(compact))
+
+
 _PAIR_COMPARISON = re.compile(r"(?:比较|对比).{0,16}(?:两|2)(?:堂|次|节)(?:质量课|训练|活动)")
 _WINDOW_COMPARE = re.compile(r"(?:最近|近)([1-4一二两三四])周(?:和|与|对比|相比)(?:前|此前)([1-4一二两三四])周")
 _ADVICE = re.compile(r"(?:明天|下次|下一次|tomorrow).{0,12}(?:怎么|如何|该|建议|安排|how|should)", re.I)
@@ -90,6 +107,11 @@ def resolve_analysis_task(message: str, now: datetime, history=()) -> AnalysisTa
         return AnalysisTask("FACT_QUERY", parse_training_date_range(compact, now), distance_only=True)
     if _ACTUAL_WORKOUT.fullmatch(compact):
         return AnalysisTask("FACT_QUERY", parse_training_date_range(compact, now))
+    if is_daily_recommendation_request(text):
+        return None  # the daily coaching intent owns this question
+    if re.fullmatch(r"(?:请|帮我|看看|告诉我|查一下|我|的)*(?:今天|今日)(?:我|的)*正式(?:训练)?(?:计划|课表)(?:是什么|有哪些|怎么安排|(?:跑|练|训练)(?:什么|啥))?[？?。！!]*", compact):
+        day = now.date()
+        return AnalysisTask("PLAN_FACT", TrainingDateRange(day, day, "LOCAL_DAY", "计划日期"))
     plan_match = _PLAN_FACT.fullmatch(compact)
     if plan_match:
         day = now.date() + timedelta(days=int(plan_match[1].startswith("明")))

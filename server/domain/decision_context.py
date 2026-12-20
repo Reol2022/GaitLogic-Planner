@@ -93,7 +93,7 @@ def resolve_decision(message: str, now: datetime, turn: str, prior: DecisionCont
     """Resolve only bounded references; unrelated turns do not inherit stale tasks."""
     if _FOREIGN_OR_HYPOTHETICAL.search(message):
         return None
-    from server.agent.coach_analysis_task import resolve_analysis_task
+    from server.agent.coach_analysis_task import is_daily_recommendation_request, resolve_analysis_task
     from server.agent.training_date_range import parse_race_context
     task = explicit_task or resolve_analysis_task(message, now)
     text = message.strip()
@@ -113,7 +113,7 @@ def resolve_decision(message: str, now: datetime, turn: str, prior: DecisionCont
         if segment and segment[1]:
             constraints["segment_ordinal"]=str(_number(segment[1]))
         return _update(prior_active,now,turn,user_intent="analyze",pending_constraints=constraints)
-    daily=bool(re.search(r"(?:今天|今日).{0,16}(?:跑什么|该跑|怎么练|怎么跑|跑多少)",text))
+    daily=is_daily_recommendation_request(text) or bool(re.search(r"(?:今天|今日).{0,16}(?:该跑|该练|该训练|怎么练|怎么跑)",text))
     brief=bool(re.fullmatch(r"(?:所以呢|直接说|不要废话|说重点|那今天呢)[。！!？?]*",text))
     supplemental=bool(re.search(r"(?:昨天|昨日|前一天|刚刚).{0,18}(?:强度|间歇|阈值|长距离)|(?:本|这)?周[一二三四五六日天].{0,20}(?:长距离|递增|间歇|阈值)|比赛取消|不参赛|不比了",text))
     if daily or ((brief or supplemental) and prior_active and prior_active.task_type=="DAY_PLAN"):

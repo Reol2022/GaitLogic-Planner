@@ -168,7 +168,7 @@ def test_plan_query_without_model_handles_rest_empty_and_ambiguous(monkeypatch, 
     elif kind == "empty":
         deps.today[2].clear()
     response = service(monkeypatch, deps=deps, configured=settings(coach_agent_enabled=False)).query(
-        user_id=1303, payload=CoachQueryRequest(message="那原计划是什么啊" if kind == "ambiguous" else "今天练什么"))
+        user_id=1303, payload=CoachQueryRequest(message="那原计划是什么啊" if kind == "ambiguous" else "今天的正式课表是什么"))
     assert response.status == "SUCCEEDED" and response.provider_status == "NOT_CALLED"
     assert expected in response.answer and "按原计划执行" not in response.answer
     assert [call.tool_name for call in response.tool_calls] == ([] if kind == "ambiguous" else ["get_today_workout"])

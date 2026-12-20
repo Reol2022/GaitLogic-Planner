@@ -1,12 +1,12 @@
 from __future__ import annotations
 
-import json
 from datetime import datetime
 from typing import Literal
 from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
 
+from server.agent.context_budget import logical_context_chars
 from server.agent.enums import AgentIntent, AgentRiskLevel, AgentRunStatus, AgentToolStatus
 from server.agent.errors import AgentErrorCode
 from server.domain.decision_readiness import DomainReadiness
@@ -191,8 +191,7 @@ class AgentContext(AgentContractModel):
             values.pop("conversation_context")
             if sum(len(item.content) for item in self.conversation_context) > MAX_STORED_HISTORY_CHARS:
                 raise ValueError("stored conversation context is too large")
-        raw = json.dumps(values, ensure_ascii=False, sort_keys=True)
-        if len(raw) > MAX_CONTEXT_JSON_CHARS:
+        if logical_context_chars(values) > MAX_CONTEXT_JSON_CHARS:
             raise ValueError("agent context is too large")
         if self.current_time.tzinfo is None or self.current_time.utcoffset() is None:
             raise ValueError("current_time must be timezone-aware")
