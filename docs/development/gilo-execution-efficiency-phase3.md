@@ -1,5 +1,7 @@
 # Gilo Agent Execution Efficiency · Phase 3
 
+> 本文记录阶段开发及隔离验收时的状态。已纳入 v0.17.0，生产启用状态详见 [v0.17.0 发布说明](../release/v0.17.0.md)。
+
 状态为未发布候选。生产已知基线 0.16.8 / d603974，开发基线 Phase 2 / 4c1785e。沿用原 Agent Runtime、Intent Policy、Context Builder、Evidence Judge、Validator、Canonical Evidence、会话租约和既有计划审批。无需数据库迁移。
 
 ## 基线和优化依据

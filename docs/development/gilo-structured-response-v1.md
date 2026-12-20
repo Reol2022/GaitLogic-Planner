@@ -1,5 +1,7 @@
 # Gilo Coach Experience Phase 1 — Structured Response
 
+> 本文记录阶段开发及隔离验收时的状态。已纳入 v0.17.0，生产启用状态详见 [v0.17.0 发布说明](../release/v0.17.0.md)。
+
 状态：开发候选，未发布。基线 `0.16.8 / d603974ec6fefb04af6cbdfeb5e7313cb0410f29`，隔离分支 `codex/gilo-coach-experience`。应用版本沿用已发布的 0.16.8 标识，结构化协议单独标记 1.0。完整六阶段验收与正式版本号留待集成发布评审。
 
 ## 1. 现有机制与设计
