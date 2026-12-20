@@ -151,6 +151,6 @@ def project(db: Session, user_id: int, today: date) -> dict:
     }
     preferences=[{"kind":row.kind,"value":row.value,"valid_until":row.valid_until,
         "source_type":row.source_type,"source_ref":row.source_ref,"version":row.version}
-        for row in runner_memory.memories(db,user_id,today) if row.status=="active"] if runner_memory.enabled(db,user_id) else []
+        for row in runner_memory.memories(db,user_id,today) if row.status=="active" and row.kind!="RESPONSE_SUPPRESSION"] if runner_memory.enabled(db,user_id) else []
     projected["profile_sections"]=profile_sections(projected,preferences,observed_run_times(db,user_id,today))
     return projected

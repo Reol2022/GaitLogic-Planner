@@ -321,6 +321,7 @@ class AdaptivePlanApprovalService:
                 db.add(version)
                 db.flush()
                 record.status = "applied"
+                record.applied_at = datetime.now(timezone.utc).replace(tzinfo=None)
                 record.applied_result_json = {"version_id": version.id, "before": before, "after": after}
             with self.tracer.span(trace, "transaction"):
                 db.commit()

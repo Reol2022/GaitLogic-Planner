@@ -4,6 +4,7 @@ from datetime import date, datetime
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+from server.schemas.personal_training_response import PersonalResponseReport
 
 from planner_core.enums import (
     PlanAdjustmentAction,
@@ -186,6 +187,7 @@ class WeeklyReviewReportRead(BaseModel):
 class WeeklyReviewSummaryResponse(BaseModel):
     metrics: WeeklyReviewMetrics
     training_status: TrainingStatusResult
+    personal_response_shadow: PersonalResponseReport | None = None
 
 
 class WeeklyReviewDetailResponse(BaseModel):

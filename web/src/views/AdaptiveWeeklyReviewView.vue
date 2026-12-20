@@ -79,6 +79,18 @@
       <article v-if="legacyReview.report.next_week_strategy" class="strategy-card"><h3>下一周总体策略</h3><p>{{ legacyReview.report.next_week_strategy }}</p></article>
       <el-alert v-for="item in legacyReview.report.risk_notes_json || []" :key="item" :title="item" type="warning" :closable="false" show-icon />
     </section>
+    <section v-if="summary" class="panel">
+      <h2>个体训练响应观察</h2>
+      <p>Shadow Mode · 仅与复盘事实对照，不参与方案审批。</p>
+      <el-button :loading="shadowLoading" @click="readShadow">读取本周截至日观察</el-button>
+      <p v-if="shadowNotice">{{ shadowNotice }}</p>
+      <template v-if="shadow">
+        <p>{{ shadow.as_of }} · {{ shadow.phase_name || '阶段未知' }}</p>
+        <p v-for="item in shadow.hypotheses" :key="item.hypothesis_type">{{ item.statement }} · {{ responseStatus[item.status] }} · {{ item.sample_count }} 个样本</p>
+        <p v-if="!shadow.hypotheses.length">没有可展示的观察。</p>
+        <router-link to="/runner-memory">查看证据与纠正</router-link>
+      </template>
+    </section>
     <router-link v-if="proposal?.status === 'pending_approval'" :to="{path:'/coach',query:{proposal_id:String(proposal.id)}}">与 Gilo 讨论这份调整方案</router-link>
     <AdaptiveProposalDiff v-if="proposal" :proposal="proposal" @approve="approve" @reject="reject" />
     <el-button v-if="proposal?.status === 'pending_approval'" :disabled="!proposal.review_report_id" @click="feedbackVisible = true">反馈后重新生成方案</el-button>
@@ -96,6 +108,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
+import { responseStatus, type PersonalResponseReport } from "../../../mobile/utils/runnerMemory";
 import { useRoute } from "vue-router";
 import { ElMessage, ElMessageBox } from "element-plus";
 import AdaptiveProposalDiff from "@/components/weekly-review/AdaptiveProposalDiff.vue";
@@ -131,6 +144,7 @@ const legacyReview = ref<WeeklyReviewDetail | null>(null);
 const proposal = ref<AdaptiveProposal | null>(null);
 const loading = ref(false);
 const factsLoading = ref(false);
+const shadow = ref<PersonalResponseReport | null>(null), shadowLoading = ref(false), shadowNotice = ref('');
 const pageError = ref('');
 let factsRequest = 0;
 let blockRequest = 0;
@@ -187,6 +201,7 @@ async function loadFacts() {
   const request = ++factsRequest;
   ++historyRequest;
   factsLoading.value = false;
+  shadow.value = null; shadowLoading.value = false; shadowNotice.value = '';
   summary.value = null;
   history.value = [];
   selectedHistoryId.value = null;
@@ -215,6 +230,21 @@ async function loadFacts() {
   }
 }
 
+async function readShadow() {
+  if (shadowLoading.value || !cycleId.value || !sourceBlockId.value) return;
+  const request = factsRequest;
+  shadowLoading.value = true; shadowNotice.value = '';
+  try {
+    const result = await getWeeklyReviewSummary(cycleId.value, sourceBlockId.value, true);
+    if (request !== factsRequest) return;
+    shadow.value = result.personal_response_shadow || null;
+    if (!shadow.value || shadow.value.status === 'DISABLED') shadowNotice.value = '训练响应观察尚未启用。';
+  } catch {
+    if (request === factsRequest) shadowNotice.value = '当前观察暂不可读取。';
+  } finally {
+    if (request === factsRequest) shadowLoading.value = false;
+  }
+}
 async function loadHistoricalReview() {
   const request = ++historyRequest;
   const id = selectedHistoryId.value;

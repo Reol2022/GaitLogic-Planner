@@ -90,6 +90,20 @@ def insights(db: DB, user: User, response: Response):
     return project(db, user.id, local_today())
 
 
+@router.get("/responses")
+def personal_responses(db: DB, user: User, response: Response, as_of: date | None = None):
+    from server.services.personal_training_response import assess_personal_response
+    _available()
+    response.headers["Cache-Control"] = "no-store"
+    return assess_personal_response(db, user.id, min(as_of or local_today(), local_today()))
+
+
+@router.post("/responses/{kind}/suppress", response_model=MemoryRead)
+def suppress_response(kind: str, db: DB, user: User):
+    _available()
+    return _write(db, lambda: memory.suppress_training_response(db, user.id, kind))
+
+
 @router.post("", response_model=MemoryRead)
 def propose(payload: MemoryInput, db: DB, user: User):
     _available()

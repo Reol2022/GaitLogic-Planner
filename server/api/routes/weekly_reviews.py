@@ -76,6 +76,7 @@ def get_weekly_review_summary(
     block_id: int = Query(...),
     db: Session = Depends(get_db),
     current_user: UserAccount = Depends(get_current_user),
+    include_personal_response: bool = Query(False),
 ):
     metrics = build_weekly_review_metrics(db, current_user.id, cycle_id, block_id)
     assessment_date = min(metrics.week_end_date, local_today())
@@ -87,7 +88,13 @@ def get_weekly_review_summary(
     metrics.recovery_checkin_coverage_ratio = load_summary.recovery_checkin_coverage_ratio
     metrics.readiness_data_quality = readiness.data_quality.value if readiness else None
     metrics.readiness_status = readiness.status if readiness else None
-    return WeeklyReviewSummaryResponse(metrics=metrics, training_status=evaluate_training_status(metrics))
+    shadow = None
+    if include_personal_response is True and get_settings().runner_memory_enabled:
+        from server.services.personal_training_response import assess_personal_response
+        shadow = assess_personal_response(db, current_user.id, assessment_date,
+                                          expected_cycle_id=cycle_id, expected_block_id=block_id)
+    return WeeklyReviewSummaryResponse(metrics=metrics, training_status=evaluate_training_status(metrics),
+                                       personal_response_shadow=shadow)
 
 
 @router.post("/weekly-reviews/generate", response_model=WeeklyReviewDetailResponse)

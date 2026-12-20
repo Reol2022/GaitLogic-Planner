@@ -34,6 +34,7 @@ from server.domain.decision_context import task_from_decision, verified_decision
 from server.agent.training_context_builder import AgentTrainingContextBuilder
 from server.services.runner_memory import context_memory
 from server.services.runner_ability_assessment import assess_runner_ability
+from server.services.personal_response_presentation import is_shadow_request, shadow_response
 from server.agent.trace import AgentTrace
 from server.schemas.coach_agent import (
     CoachKnowledgeReferenceRead,
@@ -227,7 +228,7 @@ class CoachAgentQueryService:
         intent = payload.intent or self._infer_intent(
             payload.message, payload.conversation_context, payload.conversation_summary
         )
-        decision = payload.decision_context if isinstance(payload, StoredCoachQueryRequest) else None
+        decision = payload.decision_context if isinstance(payload, StoredCoachQueryRequest) and not is_shadow_request(payload.message) else None
         # An ambiguous continuation is not a personal-data search.
         if decision and (decision.status in {"NEEDS_CLARIFICATION","CANCELLED"}):
             from uuid import uuid4
@@ -331,6 +332,8 @@ class CoachAgentQueryService:
                     assessment={"risk_level":"HIGH","basis":"USER_REPORTED_SYMPTOM"},recommendations=[answer],
                     warnings=[warning.message],uncertainties=["症状原因与训练适宜性未知。"],reevaluation_condition="完成专业评估后再讨论训练。"),
                 presentation=build_presentation(None,payload.message,answer,[warning],[]),provider_status="NOT_CALLED",generated_at=self.clock())
+        if is_shadow_request(payload.message):
+            return shadow_response(self.db, self.settings, request, self.clock())
         limits = self._limits()
         if isinstance(payload, StoredCoachQueryRequest):
             # Public direct queries retain their compatibility envelope. Only

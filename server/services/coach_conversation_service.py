@@ -59,6 +59,7 @@ from server.domain.decision_context import read_decision, resolve_decision
 from server.services.runner_memory_extraction import eligible as memory_statement, extract_after_turn
 from server.services.runner_memory import generation as memory_generation
 from server.services.coach_presentation import attach_proposal
+from server.services.personal_response_presentation import is_shadow_request
 from planner_core.database.models import TrainingAdjustmentDraft
 
 MAX_TITLE_CHARS = 36
@@ -394,7 +395,7 @@ class CoachConversationService:
                     CoachMessage.conversation_id == user_message.conversation_id,
                     CoachMessage.sequence_no < user_message.sequence_no,
                     CoachMessage.status == "completed",
-                    or_(CoachMessage.response_kind.is_(None), CoachMessage.response_kind != "HISTORICAL_QUOTE"),
+                    or_(CoachMessage.response_kind.is_(None), CoachMessage.response_kind.notin_(("HISTORICAL_QUOTE", "SHADOW_OBSERVATION"))),
                 )
                 if self.adaptive_context:
                     rows = list(self.db.scalars(query.order_by(CoachMessage.sequence_no.desc()).limit(MAX_STORED_HISTORY_ITEMS + 1)))
@@ -505,8 +506,8 @@ class CoachConversationService:
                             raise
                         response = coach_service.query(user_id=user_id, payload=coach_payload)
                 if response.status in {"SUCCEEDED", "DEGRADED"} and response.answer and response.answer.strip():
-                    proposal_ref=response.decision_context.current_proposal_ref if response.decision_context else None
-                    if not proposal_ref and payload.context_ref and payload.context_ref.kind=="adaptive_proposal":
+                    proposal_ref=response.decision_context.current_proposal_ref if response.decision_context and not response.shadow_observation else None
+                    if not response.shadow_observation and not proposal_ref and payload.context_ref and payload.context_ref.kind=="adaptive_proposal":
                         proposal_ref=f"adaptive_proposal:{payload.context_ref.id}"
                     if proposal_ref and re.fullmatch(r"adaptive_proposal:[1-9][0-9]{0,17}",proposal_ref):
                         proposal = self.db.scalar(select(TrainingAdjustmentDraft).where(
@@ -532,7 +533,8 @@ class CoachConversationService:
                         client_turn_id=payload.client_turn_id,
                         lease_id=lease_id,
                         response=response,
-                        response_kind="HISTORICAL_QUOTE" if local_response is not None else None,
+                        response_kind=("HISTORICAL_QUOTE" if local_response is not None else
+                                       "SHADOW_OBSERVATION" if response.shadow_observation else None),
                     )
                 else:
                     finalized = self._fail_turn(
@@ -548,7 +550,7 @@ class CoachConversationService:
                     raise NotFoundError("Conversation was deleted before the response could be saved.")
                 if not finalized:
                     span.set_status("FAILED", error_code="CONVERSATION_TURN_SUPERSEDED")
-                elif fresh.status=="completed" and schedule_summary is not None:
+                elif fresh.status=="completed" and not response.shadow_observation and schedule_summary is not None:
                     epoch=(user_message.response_metadata_json or {}).get("memory_generation")
                     if self.settings.runner_memory_enabled and type(epoch) is int:
                         schedule_summary(extract_after_turn,bind,user_id,user_message.public_id,
@@ -609,7 +611,7 @@ class CoachConversationService:
             CoachMessage.conversation_id == conversation_id, CoachMessage.sequence_no < before,
             CoachMessage.completed_at >= query.since, CoachMessage.completed_at < query.until,
             CoachMessage.status == "completed",
-            or_(CoachMessage.response_kind.is_(None), CoachMessage.response_kind != "HISTORICAL_QUOTE"),
+            or_(CoachMessage.response_kind.is_(None), CoachMessage.response_kind.notin_(("HISTORICAL_QUOTE", "SHADOW_OBSERVATION"))),
         )
         if query.terms:
             base = base.where(or_(*(CoachMessage.content.contains(term, autoescape=True) for term in query.terms)))
@@ -659,7 +661,7 @@ class CoachConversationService:
                 .where(
                     CoachMessage.conversation_id == conversation.id,
                     CoachMessage.status == "completed",
-                    or_(CoachMessage.response_kind.is_(None), CoachMessage.response_kind != "HISTORICAL_QUOTE"),
+                    or_(CoachMessage.response_kind.is_(None), CoachMessage.response_kind.notin_(("HISTORICAL_QUOTE", "SHADOW_OBSERVATION"))),
                     CoachMessage.sequence_no > previous.through_sequence,
                     CoachMessage.sequence_no <= target_sequence,
                 )
@@ -857,7 +859,7 @@ class CoachConversationService:
             if not presentation or not any(q.id == payload.follow_up.question_id and q.question == payload.message for q in presentation.suggested_questions):
                 raise BadRequestError("Suggested question is unavailable.")
         decision_now = self._decision_now()
-        decision = resolve_decision(payload.message, decision_now, payload.client_turn_id,
+        decision = None if is_shadow_request(payload.message) else resolve_decision(payload.message, decision_now, payload.client_turn_id,
             self._previous_decision(conversation.id, decision_now,payload.message),
             proposal_ref=f"{payload.context_ref.kind}:{payload.context_ref.id}" if payload.context_ref and payload.context_ref.kind in {"proposal","adaptive_proposal"} else None)
         request_metadata = {"request_metadata_version": 1, **{key:value.model_dump(mode="json") for key,value in

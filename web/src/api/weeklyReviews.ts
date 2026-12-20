@@ -7,9 +7,9 @@ import type {
   WorkoutMainTypeNormalized,
 } from "@/types/models";
 
-export function getWeeklyReviewSummary(cycleId: number, blockId: number) {
+export function getWeeklyReviewSummary(cycleId: number, blockId: number, includePersonalResponse = false) {
   return request.get<WeeklyReviewSummary>("/weekly-reviews/summary", {
-    params: { cycle_id: cycleId, block_id: blockId },
+    params: { cycle_id: cycleId, block_id: blockId, ...(includePersonalResponse ? { include_personal_response: true } : {}) },
   });
 }
 

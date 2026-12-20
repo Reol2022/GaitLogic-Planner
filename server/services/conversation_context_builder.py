@@ -88,6 +88,7 @@ class ConversationContextBuilder:
             item
             for item in messages
             if item.status == "completed" and item.role in {"user", "assistant"} and item.content
+            and getattr(item, "response_kind", None) != "SHADOW_OBSERVATION"
             and not (self.raw_first and item.role == "user" and (
                 is_non_owner_training_subject(item.content) or is_history_control_message(item.content)
             ))

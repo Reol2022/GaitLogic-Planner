@@ -15,6 +15,33 @@
           <button class="secondary" :disabled="busy" @click="candidate=null">取消</button>
         </view>
       </view>
+      <view v-if="state.enabled" class="card">
+        <text class="item-title">个人训练响应观察</text><text class="muted">Shadow Mode · 仅供观察与人工审阅。</text>
+        <button class="secondary" :disabled="busy" @click="loadResponses">读取最新观察</button>
+        <template v-if="responses">
+          <text class="body">{{responses.as_of}} · {{responses.phase_name||'阶段未知'}}</text>
+          <text v-if="!responses.hypotheses.length" class="muted">没有可展示的有效样本。</text>
+          <view v-for="item in responses.hypotheses" :key="item.hypothesis_type" class="notice">
+            <text class="item-title">{{item.statement}}</text>
+            <text class="muted">{{responseStatus[item.status]||item.status}} · {{item.sample_count}} 个样本 · {{item.observation_window.start}} 至 {{item.observation_window.end}}</text>
+            <text v-if="item.previous_status && item.previous_status!==item.status" class="muted">上次 {{responseStatus[item.previous_status]}}</text>
+            <text v-if="describeResponseSummary(item)" class="body">{{describeResponseSummary(item)}}</text>
+            <text class="body">{{item.limitations[item.limitations.length-1]}}</text>
+            <button class="secondary" :disabled="busy" @click="expanded=expanded===item.hypothesis_type?'':item.hypothesis_type">查看证据</button>
+            <view v-if="expanded===item.hypothesis_type"><text class="muted">{{item.limitations.join(' ')}}</text>
+              <view v-for="(sample,index) in item.observations" :key="index"><text class="body">{{sample.date}} · {{responseStatus[sample.direction]}} · {{describeResponseObservation(sample)}}</text><text class="muted">来源 {{sample.evidence_refs.join('、')}}</text></view>
+            </view>
+            <button class="secondary" :disabled="busy" @click="suppress(item.hypothesis_type)">这项观察不准确，停止使用</button>
+          </view>
+          <text v-if="responses.suppressed_types.length" class="muted">已停止使用 {{responses.suppressed_types.length}} 类观察。</text>
+          <text class="item-title">已确认调整的后续观察</text>
+          <text v-if="!responses.feedback_links.length" class="muted">暂无已确认调整的后续观察。</text>
+          <view v-for="link in responses.feedback_links" :key="link.version_ref+link.planned_workout_ref">
+            <text class="body">{{link.planned_date}} · {{feedbackStatus[link.status]||link.status}} · 计划 {{link.planned_distance_km??'未知'}} km · 实际 {{link.actual_distance_km??'未记录'}} km · 次日疲劳 {{link.fatigue_next_day??'未记录'}}</text>
+            <text class="muted">{{link.proposal_ref}} · {{link.version_ref}} · {{link.actual_record_ref||'暂无关联日志'}}</text>
+          </view>
+        </template>
+      </view>
       <text class="section-title">有效记忆及待确认候选</text>
       <text v-if="!state.items.length" class="muted">暂无记忆。</text>
       <view v-for="item in state.items" :key="item.id" class="card">
@@ -38,12 +65,13 @@ import {api,auth,requireAuth} from '../../services/runtime'
 import {PageScope} from '../../services/page-scope'
 import {useTheme} from '../../services/theme'
 import StatePanel from '../../components/common/StatePanel.uvue'
-import {describeMemory,type MemoryCandidate,type MemoryRow} from '../../utils/runnerMemory'
+import {describeMemory,type MemoryCandidate,type MemoryRow,feedbackStatus,responseStatus,describeResponseObservation,describeResponseSummary,type PersonalResponseReport} from '../../utils/runnerMemory'
 interface MemoryState {available:boolean;enabled:boolean;items:MemoryRow[]}
 const scope=new PageScope(()=>auth.epoch()), themeClass=useTheme()
 const state=ref<MemoryState|null>(null),loading=ref(false),busy=ref(false),error=ref('')
 const command=ref(''),candidate=ref<MemoryCandidate|null>(null),deleteId=ref<number|null>(null),sourceId=ref<number|null>(null),sourceText=ref('')
 const root='/runner-memory'
+const responses=ref<PersonalResponseReport|null>(null),expanded=ref('')
 async function load():Promise<void>{const version=scope.begin();loading.value=true;error.value='';sourceId.value=null;sourceText.value=''
   try{if(!await requireAuth()||!scope.current(version))return;const result=await scope.wait(api.get<MemoryState>(root));if(scope.current(version))state.value=result}
   catch{if(scope.current(version))error.value='记忆暂不可读取。'}
@@ -54,13 +82,15 @@ async function action(run:(version:number)=>Promise<void>,refresh=true):Promise<
   try{if(!await requireAuth()||!scope.current(version))return;await run(version);if(scope.current(version)&&refresh){const result=await scope.wait(api.get<MemoryState>(root));if(scope.current(version))state.value=result}}
   catch{if(scope.current(version))error.value='操作未完成，请刷新后核对。'}finally{if(scope.current(version))busy.value=false}
 }
-function toggle(){if(state.value)void action(async()=>{await scope.wait(api.put(root+'/setting',{enabled:!state.value?.enabled}))})}
+function toggle(){if(state.value)void action(async()=>{await scope.wait(api.put(root+'/setting',{enabled:!state.value?.enabled}));responses.value=null;expanded.value=''})}
+function loadResponses(){void action(async version=>{const result=await scope.wait(api.get<PersonalResponseReport>(root+'/responses'));if(scope.current(version))responses.value=result},false)}
+function suppress(kind:string){void action(async version=>{await scope.wait(api.post(root+'/responses/'+kind+'/suppress'));const result=await scope.wait(api.get<PersonalResponseReport>(root+'/responses'));if(scope.current(version)){responses.value=result;expanded.value=''}})}
 function preview(){void action(async version=>{const result=await scope.wait(api.post<MemoryCandidate|null>(root+'/extract',{message:command.value.trim()}));if(scope.current(version)){candidate.value=result;if(!result)error.value='未识别可保存的明确偏好。'}},false)}
 function propose(){const value=candidate.value;if(!value)return;void action(async version=>{await scope.wait(api.post(root,value));if(scope.current(version)){candidate.value=null;command.value=''}})}
 function decide(id:number,accept:boolean){void action(async()=>{await scope.wait(api.post(root+'/'+id+(accept?'/confirm':'/reject')))})}
 function showSource(id:number){void action(async version=>{const result=await scope.wait(api.get<{message?:string|null}>(root+'/'+id+'/source'));if(scope.current(version)){sourceId.value=id;sourceText.value=result.message??'原始消息已不可用。'}},false)}
-function erase(){const id=deleteId.value;if(id===null)return;void action(async version=>{await scope.wait(api.delete(id===0?root:root+'/'+id));if(scope.current(version)){deleteId.value=null;sourceId.value=null;sourceText.value=''}})}
-function hide(){scope.stop();state.value=null;command.value='';candidate.value=null;sourceId.value=null;sourceText.value='';deleteId.value=null;loading.value=false;busy.value=false}
+function erase(){const id=deleteId.value;if(id===null)return;void action(async version=>{await scope.wait(api.delete(id===0?root:root+'/'+id));if(scope.current(version)){deleteId.value=null;sourceId.value=null;sourceText.value='';responses.value=null;expanded.value=''}})}
+function hide(){scope.stop();state.value=null;responses.value=null;expanded.value='';command.value='';candidate.value=null;sourceId.value=null;sourceText.value='';deleteId.value=null;loading.value=false;busy.value=false}
 onShow(()=>{void load()});onHide(hide);onUnload(hide)
 </script>
 <style>@import '../../styles/tokens.css';</style>

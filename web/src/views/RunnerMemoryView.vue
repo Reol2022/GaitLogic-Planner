@@ -39,6 +39,38 @@
           </p>
           <p v-if="!insights.experiences.length">暂无调整提案。</p>
         </template>
+        <section v-if="state.enabled">
+          <h2>个人训练响应观察</h2>
+          <p>Shadow Mode · 仅供观察与人工审阅，不能用于自动调整正式训练。</p>
+          <button :disabled="busy" @click="loadResponses">读取最新观察</button>
+          <template v-if="responses">
+            <p>{{ responses.as_of }} · {{ responses.phase_name || '阶段未知' }}</p>
+            <p v-if="!responses.hypotheses.length">没有可展示的有效样本。</p>
+            <article v-for="item in responses.hypotheses" :key="item.hypothesis_type" class="response-observation">
+              <strong>{{ item.statement }}</strong>
+              <p>{{ responseStatus[item.status] || item.status }} · {{ item.sample_count }} 个样本 · {{ item.observation_window.start }} 至 {{ item.observation_window.end }}
+                <span v-if="item.previous_status && item.previous_status !== item.status">· 上次 {{ responseStatus[item.previous_status] }}</span></p>
+              <p v-if="describeResponseSummary(item)" class="response-stat">{{ describeResponseSummary(item) }}</p>
+              <small>{{ item.limitations[item.limitations.length-1] }}</small>
+              <details><summary>查看支持与反对证据</summary>
+                <small>{{ item.limitations.join(' ') }}</small>
+                <p v-for="(sample,index) in item.observations" :key="index">
+                  {{ sample.date }} · {{ responseStatus[sample.direction] }} · {{ describeResponseObservation(sample) }}<br/>
+                  <small>来源 {{ sample.evidence_refs.join('、') }}</small>
+                </p>
+              </details>
+              <button :disabled="busy" @click="suppress(item.hypothesis_type)">这项观察不准确，停止使用</button>
+            </article>
+            <p v-if="responses.suppressed_types.length">已停止使用 {{ responses.suppressed_types.length }} 类观察；可在下方记忆管理中删除对应限制。</p>
+            <h3>已确认调整的后续观察</h3>
+            <p v-if="!responses.feedback_links.length">暂无已确认调整的后续观察。</p>
+            <p v-for="link in responses.feedback_links" :key="link.version_ref+link.planned_workout_ref">
+              {{ link.planned_date }} · {{ feedbackStatus[link.status] || link.status }} · 计划 {{ link.planned_distance_km ?? '未知' }} km · 实际 {{ link.actual_distance_km ?? '未记录' }} km · 次日疲劳 {{ link.fatigue_next_day ?? '未记录' }}
+              <small>{{ link.proposal_ref }} · {{ link.version_ref }} · {{ link.actual_record_ref || '暂无关联日志' }}</small>
+            </p>
+            <p v-for="line in responses.limitations" :key="line">{{ line }}</p>
+          </template>
+        </section>
         <form v-if="state.enabled" @submit.prevent="preview">
           <label for="memory-command">拟保存的偏好</label>
           <input id="memory-command" v-model="command" placeholder="例如：记住我以后每周五休息" maxlength="200" required />
@@ -73,6 +105,7 @@
 import { onMounted, ref } from 'vue'
 import request from '@/api/request'
 import { describeMemory as description } from '@/api/runnerMemory'
+import { feedbackStatus, responseStatus, describeResponseObservation, describeResponseSummary, type PersonalResponseReport } from '../../../mobile/utils/runnerMemory'
 
 interface Candidate { kind: string; value: string; valid_until: string | null }
 interface MemoryItem extends Candidate { id: number; version: number; status: string; updated_at: string; source_type?:string; source_ref?:string|null }
@@ -89,6 +122,7 @@ interface Insights {
   experiences: { source_ref: string; plan_applied: boolean; updated_at: string; linked_records: unknown[] }[]
 }
 const insights = ref<Insights | null>(null)
+const responses = ref<PersonalResponseReport | null>(null)
 const draft = ref<Candidate | null>(null)
 const command = ref('')
 const notice = ref('')
@@ -97,7 +131,7 @@ const busy = ref(false)
 async function refresh() {
   sourceId.value=null; sourceText.value="";
   state.value = await request.get<State>(root)
-  insights.value = null
+  insights.value = null; responses.value = null
   if (state.value.enabled) {
     try { insights.value = await request.get<Insights>(root + '/insights', { skipErrorMessage: true }) }
     catch { notice.value = '记忆可正常管理，训练画像暂不可用。' }
@@ -108,6 +142,13 @@ async function action(run: () => Promise<void>) {
   busy.value = true; notice.value = ''
   try { await run() } catch { notice.value = '操作未完成，请刷新后再试。' }
   finally { busy.value = false }
+}
+function loadResponses() {
+  void action(async ()=> { responses.value = await request.get<PersonalResponseReport>(root+'/responses') })
+}
+function suppress(kind:string) {
+  void action(async ()=> { await request.post(root+'/responses/'+kind+'/suppress'); await refresh()
+    responses.value = await request.get<PersonalResponseReport>(root+'/responses') })
 }
 function showSource(id:number) {
   void action(async()=> {
@@ -145,6 +186,10 @@ onMounted(() => action(refresh))
 form, article { display: flex; gap: .65rem; flex-wrap: wrap; align-items: center; margin: .8rem 0; }
 article { padding: .8rem 0; border-bottom: 1px solid var(--card-border); }
 button, input { min-height: 2.25rem; padding: .35rem .5rem; }
+.response-observation { display: grid; gap: .5rem; align-items: start; }
+.response-observation p { margin: 0; }
+.response-observation .response-stat { font-weight: 600; }
+.response-observation button { justify-self: start; }
 input[type="checkbox"] { min-height: auto; }
 small { opacity: .8; }
 </style>

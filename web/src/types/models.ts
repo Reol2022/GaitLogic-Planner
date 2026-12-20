@@ -1221,6 +1221,7 @@ export interface TrainingStatusResult {
 }
 
 export interface WeeklyReviewSummary {
+  personal_response_shadow?: import('../../../mobile/utils/runnerMemory').PersonalResponseReport | null;
   metrics: WeeklyReviewMetrics;
   training_status: TrainingStatusResult;
 }

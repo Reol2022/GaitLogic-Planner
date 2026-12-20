@@ -211,7 +211,7 @@ def context_memory(db: Session, user_id: int, today: date, kinds: tuple[str, ...
             values[row.kind] = {"kind": row.kind, "value": row.value, "status": "goal_candidate",
                                 "source": "user_confirmed_for_discussion", "date": None}
             continue
-        if row.value not in VALUES.get(row.kind, ()):
+        if row.kind == "RESPONSE_SUPPRESSION" or row.value not in VALUES.get(row.kind, ()):
             continue
         # A future temporary constraint is only an exception for its explicit date.
         values[key] = {"kind": row.kind, "value": row.value, "status": "confirmed_preference",
@@ -240,3 +240,26 @@ def read_source(db:Session,user_id:int,memory_id:int) -> dict:
         if message is not None and message.response_kind!="DELETED":
             result.update(message=message.content,occurred_at=message.completed_at)
     return result
+
+def suppress_training_response(db: Session, user_id: int, kind: str) -> RunnerMemory:
+    """An explicit owner correction suppresses a response type until erased."""
+    from server.domain.personal_training_response import LABELS
+    if kind not in LABELS:
+        raise ValueError("unsupported response type")
+    _lock_owner(db, user_id)
+    if not enabled(db, user_id, for_update=True):
+        raise PermissionError
+    subject = f"RESPONSE_SUPPRESSION:{kind}"
+    active = _active(db, user_id, subject)
+    if active is not None:
+        db.commit()
+        return active
+    previous = db.scalar(select(RunnerMemory.version).where(
+        RunnerMemory.user_id == user_id, RunnerMemory.subject == subject
+    ).order_by(RunnerMemory.version.desc()).limit(1).with_for_update()) or 0
+    row = RunnerMemory(user_id=user_id, subject=subject, kind="RESPONSE_SUPPRESSION",
+                       value=kind, status="active", source_type="user_structured", version=previous+1)
+    db.add(row)
+    _bump(db, user_id)
+    db.commit()
+    return row
