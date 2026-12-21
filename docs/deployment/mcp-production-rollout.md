@@ -87,3 +87,50 @@ bash /path/to/mcp_production_readonly_audit.sh
 完成安全修复后，根据实际 Nginx 配置分别代理 `/mcp`、`/oauth/` 和 `/.well-known/`，保留 Host 与 Authorization，确认 HTTPS 元数据地址、回调白名单、流式超时和缓冲；只信任受控代理的转发头。先备份经验证可恢复的应用、配置及数据库，记录原版本、依赖、环境变量与迁移状态；上线前拟定按原版本恢复代码、配置和数据库的具体操作，并演练 `nginx -t` 与服务回滚。
 
 部署后分别验证原 Web/API、无令牌拒绝、OAuth discovery、PKCE、重启后授权状态、工具调用、双用户隔离及日志脱敏。失败时执行已演练的回滚。以上均未执行。
+
+
+## Google Gemini OAuth 兼容补丁（候选，尚未上线）
+
+### 根因和实现
+
+生产 0.17.2 的回调白名单仅覆盖 ChatGPT 与本地回环地址。使用合成 Google callback 对同版本 OAuth 路由复现了注册请求返回 `400 invalid_redirect_uri`，同时 issuer 路径 `/oauth/.well-known/oauth-authorization-server` 返回 404，两个域根 metadata 路径返回 200。生产只读校验确认三个官方 Google callback host 均未获准。Google 客户端实际 DCR 请求体尚未采集，不能推断其认证方法。
+
+补丁复用已持久化的客户端、授权码、Grant 和 Refresh Token；三个 discovery 路径共享同一 metadata builder。Google host 必须精确列入配置，HTTPS callback 只接受 `/r/` 或 `/a/` 后带应用标识的路径，禁止任意 Google 子域名、userinfo、非默认端口、fragment、query 与路径穿越。授权页和 Token 交换仍精确匹配注册值。DCR 默认 `none`（PKCE S256），显式请求不支持的客户端认证方式返回 `invalid_client_metadata`。原有训练写入、恢复及同步权限的单独确认规则保持有效。
+
+### 生产配置（批准发布后）
+
+在共享 `.env` 更新以下非敏感配置。保留历史 ChatGPT 和本地回环白名单，并加入三个 Google 官方回调 host。如果现场配置还有其他已确认的可信客户端，应保留其现有条目。
+
+```dotenv
+MCP_HTTP_ENABLED=true
+MCP_OAUTH_ENABLED=true
+MCP_PUBLIC_BASE_URL=https://gait.reol2020.cn
+MCP_RESOURCE_URI=https://gait.reol2020.cn/mcp
+MCP_ALLOWED_HOSTS=gait.reol2020.cn,localhost:8000,127.0.0.1:8000
+MCP_OAUTH_ALLOWED_REDIRECT_HOSTS=chatgpt.com,chat.openai.com,localhost,127.0.0.1,oauth-redirect.googleusercontent.com,oauth-redirect-test.googleusercontent.com,oauth-redirect-sandbox.googleusercontent.com
+```
+
+Nginx 生产只读检查已确认 `/oauth/` 前缀路由及两个域根 discovery 路由存在。发布时应确认 `/oauth/.well-known/oauth-authorization-server` 不被重写，且三个 discovery 路径返回 200、JSON 和相同 issuer/endpoint。只有实际代理有缺陷时才更新 Nginx，更新前执行 `nginx -t`。本补丁无 SQL 迁移，保留原 OAuth 表、签名密钥、issuer、资源 URI 和全部授权记录。
+
+### Gemini 连接步骤
+
+1. 发布并验证 discovery 后，在 Gemini 的 MCP 添加界面填写 `https://gait.reol2020.cn/mcp`。
+2. 选择 OAuth 自动注册，客户端 ID 和密钥交由动态注册流程。申请 `mcp:read`。
+3. 在 GaitLogic 授权页登录并确认只读访问，返回 Gemini。
+4. 验证工具列表、训练事实只读查询以及过期后的 Token 续期。使用专门测试账号，避免披露真实跑者信息。
+5. 如果 Google 仍要求手动 Client ID/Secret，先查看 Google 日志中具体的 DCR 失败原因和认证方法；当前服务仅实现 public client，不能填写伪造密钥。也需验证 Google 是否发送绑定的 `resource`，并兼容现有 Refresh Token rotation。Google 的 Persistent Linking 指南推荐稳定的 Refresh Token，因此该实际客户端行为仍须单独端到端验证，现有轮换和重放保护保留。
+
+参考 [Google OAuth 2.1 implementation guide](https://developers.google.com/connected-apps/mcp/oauth)。
+
+### 本地测试证据
+
+- OAuth routes、OAuth MySQL security、MCP HTTP 和 plan write 合约共 80 passed / 23 skipped。四种回调（loopback、ChatGPT、Google `/r/`、Google `/a/`）均通过真实 MySQL 注册、精确绑定、PKCE、state 回传、Token 换取、续期、重放保护、Scope、用户隔离及撤销测试。
+- 23 个测试跳过，其中计划写入 MySQL 分支要求专用 33307 端口和空 schema，本轮未配置；已有合成计划授权测试通过。
+- 真 TCP 扩展验证已完成合成 Google / ChatGPT 注册、登录、Token 和刷新、tools/list、训练明细查询与跨用户拒绝，但在 `get_runner_intelligence` 缺少 `structuredContent` 时失败。原始提交的原 TCP 测试复现同一 KeyError。完整 TCP 回归仍失败，未将其标记为通过。
+- Nginx 只读检查确认 `/oauth/` 前缀代理保留请求 URI，因此候选路由无需新 Nginx location。
+
+### 发布与回滚
+
+批准后记录当前发布提交、备份共享配置，发布后重启后端使 Settings 生效。检查 protected-resource 与三个 discovery 路径，核验现有 ChatGPT 授权及合成 Gemini OAuth 连接。回滚时恢复原发布代码及白名单配置，重启服务，使用现有 OAuth 表及签名密钥；无需恢复数据库快照或删除新旧客户端及授权记录。若需撤销单个恶意或有问题的授权，使用现有用户撤销流程。
+
+实际 Google UI 登录、Google 发出的 DCR/Token 请求、真实客户端续期与 MCP 调用仍为 UNVERIFIED；本地 TCP 使用合成回调和真实 MySQL，不等同于 Google 实际接入。生产现有 ChatGPT Token 本次未重新使用，生产部署尚未执行。

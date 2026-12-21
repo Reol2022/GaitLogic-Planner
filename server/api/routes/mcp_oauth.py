@@ -32,6 +32,11 @@ from server.mcp.catalog import CHANGESET_SCOPE, EXPLICIT_SYNC_SCOPE, MANAGEMENT_
 router = APIRouter(tags=["mcp oauth"])
 _SCOPE = "mcp:read"
 _RECOVERY_SCOPE = "mcp:recovery:read"
+_GOOGLE_REDIRECT_HOSTS = frozenset({
+    "oauth-redirect.googleusercontent.com",
+    "oauth-redirect-test.googleusercontent.com",
+    "oauth-redirect-sandbox.googleusercontent.com",
+})
 
 
 def _supported_scopes():
@@ -103,13 +108,33 @@ def _pkce_challenge(verifier: str) -> str:
 
 
 def _allowed_redirect_uri(uri: str) -> bool:
-    parsed = urlparse(uri)
-    if parsed.scheme not in {"https", "http"} or not parsed.netloc:
+    if any(char.isspace() or ord(char) < 32 or ord(char) == 127 for char in uri) or "\\" in uri:
         return False
-    if parsed.scheme == "http" and parsed.hostname not in {"localhost", "127.0.0.1"}:
+    try:
+        parsed = urlparse(uri)
+        host = parsed.hostname or ""
+        port = parsed.port
+    except ValueError:
+        return False
+    if parsed.scheme not in {"https", "http"} or not host:
+        return False
+    if parsed.username is not None or parsed.password is not None or "#" in uri:
+        return False
+    if parsed.scheme == "http" and host not in {"localhost", "127.0.0.1"}:
         return False
     allowed = {item.strip().lower() for item in get_settings().mcp_oauth_allowed_redirect_hosts.split(",") if item.strip()}
-    host = (parsed.hostname or "").lower()
+    if host == "googleusercontent.com" or host.endswith(".googleusercontent.com"):
+        # Google callbacks are app-specific HTTPS URLs, never wildcard hosts.
+        return (
+            host in _GOOGLE_REDIRECT_HOSTS
+            and host in allowed
+            and parsed.scheme == "https"
+            and port in {None, 443}
+            and not parsed.params
+            and "?" not in uri
+            and re.fullmatch(r"/[ra]/[A-Za-z0-9._~-]+", parsed.path) is not None
+            and parsed.path.rsplit("/", 1)[-1] not in {".", ".."}
+        )
     return host in allowed or any(host.endswith("." + item) for item in allowed)
 
 
@@ -200,6 +225,7 @@ def _login_page(params: dict[str, str], message: str | None = None) -> HTMLRespo
 
 @router.get("/.well-known/oauth-authorization-server")
 @router.get("/.well-known/oauth-authorization-server/oauth")
+@router.get("/oauth/.well-known/oauth-authorization-server")
 def oauth_metadata():
     if not _enabled():
         return _oauth_error("temporarily_unavailable", 404)
@@ -240,6 +266,8 @@ async def register_client(request: Request):
         return _oauth_error("invalid_client_metadata")
     if not isinstance(redirect_uris, list) or not redirect_uris or not all(isinstance(uri, str) and _allowed_redirect_uri(uri) for uri in redirect_uris):
         return _oauth_error("invalid_redirect_uri")
+    if payload.get("token_endpoint_auth_method", "none") != "none":
+        return _oauth_error("invalid_client_metadata")
     client_id = secrets.token_urlsafe(32)
     scope_text = payload.get('scope', _SCOPE)
     if not isinstance(scope_text, str):

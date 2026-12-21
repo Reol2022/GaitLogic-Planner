@@ -93,7 +93,7 @@ class Settings(BaseSettings):
         default=30, ge=1, le=90, validation_alias="MCP_OAUTH_REFRESH_TOKEN_EXPIRE_DAYS"
     )
     mcp_oauth_allowed_redirect_hosts: str = Field(
-        default="chatgpt.com,chat.openai.com,localhost,127.0.0.1",
+        default="chatgpt.com,chat.openai.com,localhost,127.0.0.1,oauth-redirect.googleusercontent.com,oauth-redirect-test.googleusercontent.com,oauth-redirect-sandbox.googleusercontent.com",
         validation_alias="MCP_OAUTH_ALLOWED_REDIRECT_HOSTS",
     )
     mcp_allowed_origins: str = Field(

@@ -43,7 +43,12 @@ def test_mcp_oauth_metadata_is_available_when_enabled(monkeypatch):
     issuer_metadata = client.get("/.well-known/oauth-authorization-server/oauth")
     resource = client.get("/.well-known/oauth-protected-resource/mcp")
     assert metadata.status_code == 200
-    assert issuer_metadata.json() == metadata.json()
+    google_metadata = client.get("/oauth/.well-known/oauth-authorization-server")
+    for response in (issuer_metadata, google_metadata):
+        assert response.status_code == 200
+        assert response.headers["content-type"].startswith("application/json")
+        assert response.json() == metadata.json()
+    assert metadata.json()["token_endpoint_auth_methods_supported"] == ["none"]
     assert metadata.json()["code_challenge_methods_supported"] == ["S256"]
     assert resource.json()["resource"] == "https://mcp.example.test/mcp"
     challenge = client.post("/mcp", json={})
@@ -118,3 +123,78 @@ def test_authorization_page_preserves_escaped_oauth_fields_and_errors():
     assert 'name="untrusted"' not in body
     assert 'name="approve" value="yes" required' in body
     assert 'name="password"' in body
+
+
+@pytest.mark.parametrize("host", [
+    "oauth-redirect.googleusercontent.com",
+    "oauth-redirect-test.googleusercontent.com",
+    "oauth-redirect-sandbox.googleusercontent.com",
+])
+@pytest.mark.parametrize("prefix", ["r", "a"])
+def test_google_official_callback_is_allowed(monkeypatch, host, prefix):
+    from planner_core.config import Settings
+    from server.api.routes import mcp_oauth
+
+    settings = Settings(MCP_OAUTH_ALLOWED_REDIRECT_HOSTS=host)
+    monkeypatch.setattr(mcp_oauth, "get_settings", lambda: settings)
+    assert mcp_oauth._allowed_redirect_uri(f"https://{host}/{prefix}/synthetic-app_1")
+
+
+@pytest.mark.parametrize("uri", [
+    "https://oauth-redirect.googleusercontent.com.evil.test/r/app",
+    "https://evil.oauth-redirect.googleusercontent.com/r/app",
+    "https://evil.googleusercontent.com/r/app",
+    "https://oauth-redirect.googleusercontent.com@evil.test/r/app",
+    "https://evil.test@oauth-redirect.googleusercontent.com/r/app",
+    "http://oauth-redirect.googleusercontent.com/r/app",
+    "https://oauth-redirect.googleusercontent.com:8443/r/app",
+    "https://oauth-redirect.googleusercontent.com/r/",
+    "https://oauth-redirect.googleusercontent.com/r/..",
+    "https://oauth-redirect.googleusercontent.com/r/%2e%2e",
+    "https://oauth-redirect.googleusercontent.com/r/app/../other",
+    "https://oauth-redirect.googleusercontent.com/other/app",
+    "https://oauth-redirect.googleusercontent.com/r/app?redirect=https://evil.test",
+    "https://oauth-redirect.googleusercontent.com/r/app#fragment",
+    "https://unrelated.example.test/r/app",
+])
+def test_google_dcr_rejects_invalid_callback(monkeypatch, uri):
+    from planner_core.config import Settings
+    from server.api.routes import mcp_oauth
+    from fastapi import FastAPI
+
+    settings = Settings(MCP_HTTP_ENABLED=True, MCP_OAUTH_ENABLED=True,
+                        MCP_OAUTH_ALLOWED_REDIRECT_HOSTS="googleusercontent.com,oauth-redirect.googleusercontent.com")
+    monkeypatch.setattr(mcp_oauth, "get_settings", lambda: settings)
+    app = FastAPI()
+    app.include_router(mcp_oauth.router)
+    response = TestClient(app).post("/oauth/register", json={"redirect_uris": [uri]})
+    assert response.status_code == 400
+    assert response.json()["error"] == "invalid_redirect_uri"
+
+
+def test_google_callback_requires_explicit_host_configuration(monkeypatch):
+    from planner_core.config import Settings
+    from server.api.routes import mcp_oauth
+
+    monkeypatch.setattr(mcp_oauth, "get_settings", lambda: Settings(MCP_OAUTH_ALLOWED_REDIRECT_HOSTS="chatgpt.com"))
+    assert not mcp_oauth._allowed_redirect_uri("https://oauth-redirect.googleusercontent.com/r/app")
+    assert mcp_oauth._allowed_redirect_uri("https://chatgpt.com/callback")
+
+
+@pytest.mark.parametrize("method", ["client_secret_basic", "client_secret_post"])
+def test_dcr_does_not_claim_unsupported_client_authentication(monkeypatch, method):
+    from planner_core.config import Settings
+    from server.api.routes import mcp_oauth
+    from fastapi import FastAPI
+
+    settings = Settings(MCP_HTTP_ENABLED=True, MCP_OAUTH_ENABLED=True,
+                        MCP_OAUTH_ALLOWED_REDIRECT_HOSTS="oauth-redirect.googleusercontent.com")
+    monkeypatch.setattr(mcp_oauth, "get_settings", lambda: settings)
+    app = FastAPI()
+    app.include_router(mcp_oauth.router)
+    response = TestClient(app).post("/oauth/register", json={
+        "redirect_uris": ["https://oauth-redirect.googleusercontent.com/r/app"],
+        "token_endpoint_auth_method": method,
+    })
+    assert response.status_code == 400
+    assert response.json()["error"] == "invalid_client_metadata"

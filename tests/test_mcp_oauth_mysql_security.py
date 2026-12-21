@@ -22,7 +22,13 @@ from server.mcp.http import McpHttpDependencies, create_mcp_http_app
 from server.services.auth_service import hash_password, decode_mcp_access_token, create_access_token
 
 
-def test_two_user_oauth_token_rotation_and_revocation_on_isolated_mysql(monkeypatch):
+@pytest.mark.parametrize("redirect_uri", [
+    "http://127.0.0.1/callback",
+    "https://chatgpt.com/callback",
+    "https://oauth-redirect.googleusercontent.com/r/synthetic-app",
+    "https://oauth-redirect.googleusercontent.com/a/synthetic-app",
+])
+def test_two_user_oauth_token_rotation_and_revocation_on_isolated_mysql(monkeypatch, redirect_uri):
     raw = os.getenv("GAITLOGIC_COACH_CHAT_TEST_DATABASE_URL")
     if not raw:
         pytest.skip("isolated MySQL test database is not configured")
@@ -33,6 +39,7 @@ def test_two_user_oauth_token_rotation_and_revocation_on_isolated_mysql(monkeypa
     monkeypatch.setenv("MCP_OAUTH_ENABLED", "true")
     monkeypatch.setenv("MCP_PUBLIC_BASE_URL", "http://127.0.0.1:8000")
     monkeypatch.setenv("MCP_ALLOWED_HOSTS", "testserver")
+    monkeypatch.setenv("MCP_OAUTH_ALLOWED_REDIRECT_HOSTS", "127.0.0.1,chatgpt.com,oauth-redirect.googleusercontent.com")
     monkeypatch.setenv("JWT_SECRET_KEY", "fictional-mcp-mysql-test-secret")
     get_settings.cache_clear()
     engine = create_engine(url)
@@ -68,21 +75,34 @@ def test_two_user_oauth_token_rotation_and_revocation_on_isolated_mysql(monkeypa
             tokens = []
             refreshes = []
             for user_index, name in enumerate(names):
-                registration = client.post("/oauth/register", json={"redirect_uris": ["http://127.0.0.1/callback"]})
+                registration = client.post("/oauth/register", json={"redirect_uris": [redirect_uri], "token_endpoint_auth_method": "none"})
                 assert registration.status_code == 201
+                assert registration.json()["redirect_uris"] == [redirect_uri]
+                assert registration.json()["token_endpoint_auth_method"] == "none"
                 client_id = registration.json()["client_id"]
                 client_ids.append(client_id)
                 verifier = "v" * 43
                 challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
-                form = {"client_id": client_id, "redirect_uri": "http://127.0.0.1/callback", "resource": "http://127.0.0.1:8000/mcp", "code_challenge": challenge, "code_challenge_method": "S256", "scope": "mcp:read", "approve": "yes", "username": name, "password": password}
+                form = {"client_id": client_id, "redirect_uri": redirect_uri, "resource": "http://127.0.0.1:8000/mcp", "code_challenge": challenge, "code_challenge_method": "S256", "scope": "mcp:read", "approve": "yes", "username": name, "password": password}
                 if user_index == 1:
                     form['scope'] = 'mcp:read mcp:recovery:read'
                     without_consent = client.post('/oauth/authorize', data=form, follow_redirects=False)
                     assert without_consent.status_code == 200 and 'approve_recovery' in without_consent.text
                     form['approve_recovery'] = 'yes'
+                form["state"] = "synthetic-state"
+                authorization = {key: value for key, value in form.items() if key not in {"username", "password", "approve", "approve_recovery"}}
+                authorization["response_type"] = "code"
+                assert client.get("/oauth/authorize", params=authorization).status_code == 200
+                assert client.get("/oauth/authorize", params={**authorization, "redirect_uri": redirect_uri + "-other"}).status_code == 400
                 authorized = client.post("/oauth/authorize", data=form, follow_redirects=False)
                 assert authorized.status_code == 302
-                code = parse_qs(urlparse(authorized.headers["location"]).query)["code"][0]
+                callback = parse_qs(urlparse(authorized.headers["location"]).query)
+                assert callback["state"] == [form["state"]]
+                assert authorized.headers["location"].startswith(redirect_uri + "?")
+                code = callback["code"][0]
+                assert client.post("/oauth/token", data={"grant_type": "authorization_code", "client_id": client_id,
+                    "code": code, "redirect_uri": redirect_uri + "-other", "code_verifier": verifier,
+                    "resource": form["resource"]}).status_code == 400
                 wrong_resource = client.post("/oauth/token", data={"grant_type": "authorization_code", "client_id": client_id, "code": code, "redirect_uri": form["redirect_uri"], "code_verifier": verifier, "resource": "http://127.0.0.1:8000/wrong"})
                 assert wrong_resource.status_code == 400
                 assert wrong_resource.json()["error"] == "invalid_target"
