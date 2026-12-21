@@ -1,8 +1,5 @@
 <template>
-  <view :class="themeClass" class="chat-shell" @touchstart="navSwipe.start" @touchmove="navSwipe.move" @touchend="navSwipe.end" @touchcancel="navSwipe.cancel"><view class="coach-page-head"><PageHeader title="洛教练"><view class="chat-head"><view class="coach-identity"><image class="coach-head-icon" src="/static/tools/spark.png" /><view><text class="chat-name">洛教练</text></view></view><view class="head-actions"><button class="secondary head-button" :disabled="loading || sending || pendingTurn.length > 0" @click="create">新对话</button><button class="head-button" :disabled="loading || sending || pendingTurn.length > 0" @click="platform.navigate('/pages/workspace/conversations')">历史</button></view></view></PageHeader></view>
-    <scroll-view direction="horizontal" @touchstart.stop="navSwipe.cancel" v-if="conversations.length > 1" class="conversation-scroll"><view class="conversation-row">
-      <button v-for="item in conversations" :key="item.id" :class="item.id === selected ? 'conversation-button conversation-current' : 'conversation-button'" :disabled="loading || sending || pendingTurn.length > 0" @click="select(item.id)">{{ item.title || '训练对话' }}</button>
-    </view></scroll-view>
+  <view :class="themeClass" class="chat-shell" @touchstart="navSwipe.start" @touchmove="navSwipe.move" @touchend="navSwipe.end" @touchcancel="navSwipe.cancel"><view class="coach-page-head"><PageHeader title="洛教练"><view class="chat-head"><view class="coach-identity"><image class="coach-head-icon" src="/static/tools/spark.png" /><view><text class="chat-name">洛教练</text></view></view></view></PageHeader></view>
     <scroll-view direction="vertical" class="chat-feed" :scroll-into-view="scrollTarget"><view class="feed-pad"><StatePanel :loading="loading" :error="error" @retry="load" />
     <view v-if="!loading && !error && history.length === 0" class="coach-welcome"><image class="coach-symbol" src="/static/navigation/coach-active.png" /><text class="welcome-title">今天想聊什么？</text><text class="body">{{ selected ? '选一个问题，或写下你关心的事。' : '新建对话，聊聊你的训练。' }}</text>
       <view v-if="selected && !pendingTurn && !sending"><button v-for="question in starters" :key="question.label" class="starter" @click="draft = question.text">{{ question.label }}</button></view>
@@ -16,9 +13,9 @@
     <button v-if="history.length < total" :disabled="loading || sending" class="more-messages" @click="more">查看更早的消息</button>
     <view v-for="message in history" :key="message.id" :class="message.role === 'user' ? 'card user-message' : 'card coach-message'">
       <view class="row"><text class="label">{{ message.role === 'user' ? '你' : message.role === 'assistant' ? '洛教练' : '系统' }}</text><text v-if="message.status !== 'completed'" class="muted">{{ messageStatus(message.status) }}</text></view>
-      <MarkdownMessage v-if="(message.content ?? '').trim().length > 0" :content="message.content ?? ''" :annotations="visibleTerms(message.presentation)" />
-      <CoachStructuredResponse v-if="message.role === 'assistant' && message.status === 'completed'" :presentation="message.presentation" :disabled="sending || loading || pendingTurn.length > 0" @question="sendSuggested(message.id,$event)" @proposal="platform.navigate('/pages/workspace/weekly?proposal_id='+$event)" />
+      <MarkdownMessage v-if="(message.content ?? '').trim().length > 0" class="coach-md-host" :content="message.content ?? ''" :annotations="visibleTerms(message.presentation)" />
       <text v-else class="muted">{{ emptyMessageText(message.status) }}</text>
+      <CoachStructuredResponse v-if="message.role === 'assistant' && message.status === 'completed'" :presentation="message.presentation" :disabled="sending || loading || pendingTurn.length > 0" @question="sendSuggested(message.id,$event)" @proposal="platform.navigate('/pages/workspace/weekly?proposal_id='+$event)" />
       <text v-for="(warning, index) in message.warnings" :key="'w' + index" class="coach-warning">{{ warning.message }}</text>
       <button v-if="(message.limitations?.length ?? 0) > 0" class="copy-action" :aria-expanded="openLimitId === message.id" @click="openLimitId = openLimitId === message.id ? '' : message.id">{{ openLimitId === message.id ? '收起数据说明' : '查看数据说明' }}</button>
       <view v-if="openLimitId === message.id"><text v-for="(limit, index) in message.limitations" :key="'l' + index" class="muted spaced">{{ limitationLabel(limit.message) }}</text></view>
@@ -30,7 +27,7 @@
   </view></scroll-view>
     <view v-if="selected.length > 0" class="composer">
       <view class="send-row"><textarea v-model="draft" class="input chat-input" auto-height :adjust-position="true" :cursor-spacing="14" placeholder="询问训练记录、计划或复盘" :maxlength="4000" :disabled="sending || pendingTurn.length > 0" @touchstart.stop="navSwipe.cancel" @focus="scrollLatest" />
-      <button class="primary send-button" :disabled="loading || sending || pendingTurn.length > 0 || draft.trim().length === 0" @click="send">{{ sending ? '等待中' : '发送' }}</button></view>
+      <button :class="loading || sending || pendingTurn.length > 0 || draft.trim().length === 0 ? 'primary send-button send-button-disabled' : 'primary send-button'" :disabled="loading || sending || pendingTurn.length > 0 || draft.trim().length === 0" @click="send">{{ sending ? '等待中' : '发送' }}</button></view>
       <button v-if="sending" class="secondary" @click="cancelWait">停止等待</button>
     </view>
     <text class="chat-note">建议仅供训练参考，不替代医疗诊断；修改课表需确认。</text>
@@ -205,41 +202,45 @@ const themeClass = useTheme(true)
 <style scoped>
 /* #ifdef MP-WEIXIN || WEB */
 .progress-dot { animation: pulse 1.2s ease-in-out infinite alternate; }
-.coach-message { animation: reveal .22s ease-out; }
-@keyframes pulse { from { opacity: .35; } to { opacity: 1; } }
-@keyframes reveal { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+.coach-message { animation: reveal 0.2s ease-out; }
+@keyframes pulse { from { opacity: 0.35; } to { opacity: 1; } }
+@keyframes reveal { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
 /* #endif */
-.coach-welcome { padding:22px 5px; margin-top:13px; }
-.coach-symbol { width:44px; height:44px; margin-bottom:18px; }
-.welcome-title { font-size:26px; font-weight:700; color:var(--tone-text); margin-bottom:8px; }
-.starter { align-self:stretch; margin:8px 0 0; padding:0 16px; border:1px solid; border-color:var(--tone-field-line); background-color:var(--tone-surface); border-radius:16px; font-size:14px; color:var(--tone-text); line-height:44px; }
-.copy-action { align-self:flex-start; background-color:transparent; color:var(--tone-muted); margin:8px 0 0; padding:0; font-size:12px; line-height:36px; }
+.coach-welcome { padding: 24px 6px; margin-top: 8px; }
+.coach-symbol { width: 46px; height: 46px; margin-bottom: 16px; }
+.welcome-title { font-size: 24px; font-weight: 700; color: var(--tone-text); margin-bottom: 8px; }
+.starter { align-self: stretch; margin: 8px 0 0; padding: 0 16px; border: 1px solid; border-color: var(--tone-line); background-color: var(--tone-surface); border-radius: 12px; font-size: 14px; font-weight: 500; color: var(--tone-text); line-height: 44px; text-align: left; }
+.copy-action { align-self: flex-start; background-color: transparent; color: var(--tone-muted); margin: 6px 0 0; padding: 0; font-size: 12px; line-height: 34px; border: 0; }
 .latest-anchor { height: 1px; width: 100%; }
-.conversation-scroll { height:46px; margin-top:6px; }
-.conversation-row { display:flex; flex-direction:row; padding:0 16px; }
-.conversation-button { flex-shrink: 0; margin: 0 8px 0 0; border-radius: 18px; background-color: var(--tone-soft); color: var(--tone-muted); font-size: 12px; line-height: 36px; }
-.user-message { background-color: var(--tone-purple-bg); border-color: var(--tone-purple-bg); margin-left: 32px; border-radius: 16px 16px 4px 16px; }
-.coach-message { background-color:transparent; border-width:0; padding:12px 0 16px; margin-right:0; }
-.chat-shell { display:flex; flex-direction:column; height:100%; background-color:var(--tone-canvas); }
-.progress-card { margin:10px 0; padding:14px; border-radius:16px; background-color:var(--tone-purple-bg); }
-.progress-head { display:flex; flex-direction:row; align-items:center; margin-bottom:6px; }
-.progress-dot { width:8px; height:8px; border-radius:4px; margin-right:8px; background-color:var(--tone-purple); }
-.progress-title { color:var(--tone-purple); font-size:15px; font-weight:700; }
-.coach-identity { display:flex; flex-direction:row; align-items:center; }
-.coach-head-icon { width:25px; height:25px; margin-right:8px; }
-.coach-page-head { padding:0 16px; }
-.chat-head { display:flex; flex-direction:row; align-items:center; justify-content:space-between; min-height:30px; }
-.conversation-current { background-color:var(--tone-blue-soft); color:var(--tone-accent); }
-.coach-caption { color:var(--tone-muted); font-size:11px; margin-top:2px; }
-.more-messages { background-color:transparent; color:var(--tone-accent); font-size:12px; margin:0 0 10px; line-height:35px; }
-.chat-name { font-size:17px; font-weight:700; color:var(--tone-text); }
-.head-actions,.send-row { display:flex; flex-direction:row; align-items:center; }
-.head-button { margin:0 0 0 6px; border:0; padding:0 3px; font-size:12px; line-height:32px; color:var(--tone-primary-ink); background-color:transparent; }
-.coach-warning { color:var(--tone-error); background-color:var(--tone-danger-bg); padding:7px 9px; border-radius:6px; margin:4px 0; }
-.chat-feed { flex:1; min-height:0; }
-.feed-pad { padding:16px; }
-.composer { padding:10px 14px 4px; background-color:var(--tone-surface); border-top:1px solid; border-top-color:var(--tone-line); }
-.chat-input { flex:1; min-width:0; min-height:44px; max-height:104px; padding-top:7px; padding-bottom:7px; }
-.send-button { margin:0 0 0 8px; }
-.chat-note { background-color:var(--tone-surface); text-align:center; padding:5px 10px; color:var(--tone-muted); font-size:11px; }
+.conversation-scroll { height: 44px; margin-top: 4px; }
+.conversation-row { display: flex; flex-direction: row; padding: 0 16px; }
+.conversation-button { flex-shrink: 0; margin: 0 8px 0 0; padding: 0 12px; border-radius: 999px; border: 1px solid; border-color: var(--tone-line); background-color: var(--tone-surface); color: var(--tone-muted); font-size: 12px; line-height: 32px; }
+.user-message { background-color: var(--tone-blue-soft); border-color: var(--tone-blue-soft); margin-left: 36px; border-radius: 16px 4px 16px 16px; padding: 12px 14px; }
+.coach-message { background-color: var(--tone-surface); border: 1px solid; border-color: var(--tone-line); border-radius: 4px 16px 16px 16px; padding: 14px 15px; margin-right: 0; }
+.chat-shell { display: flex; flex-direction: column; height: 100%; background-color: var(--tone-canvas); }
+.progress-card { margin: 10px 0; padding: 13px 15px; border: 1px solid; border-color: var(--tone-primary); border-radius: 12px; background-color: var(--tone-primary-soft); }
+.progress-head { display: flex; flex-direction: row; align-items: center; margin-bottom: 5px; }
+.progress-dot { width: 8px; height: 8px; border-radius: 4px; margin-right: 8px; background-color: var(--tone-primary); }
+.progress-title { color: var(--tone-primary-ink); font-size: 14px; font-weight: 700; }
+.coach-identity { display: flex; flex-direction: row; align-items: center; }
+.coach-head-icon { width: 24px; height: 24px; margin-right: 8px; }
+.coach-page-head { padding: 0 16px; }
+.chat-head { display: flex; flex-direction: row; align-items: center; justify-content: space-between; min-height: 32px; }
+.conversation-current { background-color: var(--tone-blue-soft); border-color: var(--tone-brand); color: var(--tone-brand); font-weight: 600; }
+.coach-caption { color: var(--tone-muted); font-size: 11px; margin-top: 2px; }
+.more-messages { background-color: transparent; color: var(--tone-brand); font-size: 12px; font-weight: 600; margin: 0 0 10px; line-height: 34px; border: 0; }
+.chat-name { font-size: 17px; font-weight: 700; color: var(--tone-text); }
+.head-actions,.send-row { display: flex; flex-direction: row; align-items: center; }
+.head-button { margin: 0 0 0 8px; border: 0; padding: 0 6px; font-size: 12px; font-weight: 600; line-height: 32px; color: var(--tone-brand); background-color: transparent; }
+.coach-warning { color: var(--tone-warning); background-color: var(--tone-warning-bg); border-left: 3px solid; border-left-color: var(--tone-warning-line); padding: 8px 10px; border-radius: 6px; margin: 8px 0 4px; font-size: 13px; line-height: 20px; }
+.chat-feed { flex: 1; min-height: 0; }
+.feed-pad { padding: 14px 16px; }
+.composer { padding: 10px 14px 6px; background-color: var(--tone-surface); border-top: 1px solid; border-top-color: var(--tone-line); }
+.chat-input { flex: 1; min-width: 0; min-height: 42px; max-height: 104px; padding-top: 8px; padding-bottom: 8px; }
+.send-button { margin: 0 0 0 8px; padding: 0 16px; line-height: 42px; }
+.send-button-disabled { background-color: var(--tone-control); color: var(--tone-muted); }
+/* #ifdef MP-WEIXIN */
+button[disabled].send-button-disabled { background-color: var(--tone-control); color: var(--tone-muted); }
+/* #endif */
+.chat-note { background-color: var(--tone-surface); text-align: center; padding: 4px 10px 8px; padding-bottom: calc(8px + env(safe-area-inset-bottom)); color: var(--tone-muted); font-size: 11px; }
 </style>

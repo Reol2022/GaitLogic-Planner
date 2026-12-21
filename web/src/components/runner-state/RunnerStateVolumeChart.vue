@@ -19,6 +19,7 @@ import type { ECharts } from "echarts";
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import type { RunnerStateTimelineItem } from "@/types/runnerState";
 import { formatDate, formatDistance } from "@/utils/runnerStateFormat";
+import { baseCategoryAxis, baseLegend, baseTooltip, baseValueAxis, CHART_COLORS } from "@/utils/chartTheme";
 
 const props = defineProps<{ items: RunnerStateTimelineItem[] }>();
 const chartRef = ref<HTMLDivElement | null>(null);
@@ -29,15 +30,18 @@ async function renderChart() {
   if (!chartRef.value || !props.items.length) return;
   chart ||= echarts.init(chartRef.value);
   chart.setOption({
-    color: ["#1976d2", "#1f7a68"],
-    tooltip: { trigger: "axis", valueFormatter: (value: number | null) => value === null ? "暂无数据" : `${value} km` },
-    legend: { top: 0, data: ["最近7天", "28天周均"] },
-    grid: { left: 48, right: 22, top: 46, bottom: 48 },
-    xAxis: { type: "category", data: props.items.map((item) => item.data_cutoff_date.slice(5)), axisLabel: { interval: props.items.length > 12 ? "auto" : 0 } },
-    yAxis: { type: "value", name: "km", min: 0, splitLine: { lineStyle: { color: "#e8edf2" } } },
+    color: [CHART_COLORS.brand, CHART_COLORS.actual],
+    tooltip: baseTooltip({ valueFormatter: (value: number | null) => value === null ? "暂无数据" : `${value} km` }),
+    legend: baseLegend({ data: ["最近7天", "28天周均"] }),
+    grid: { left: 46, right: 20, top: 44, bottom: 40 },
+    xAxis: baseCategoryAxis(
+      props.items.map((item) => item.data_cutoff_date.slice(5)),
+      { axisLabel: { interval: props.items.length > 12 ? "auto" : 0, color: CHART_COLORS.textMuted, fontSize: 11 } },
+    ),
+    yAxis: baseValueAxis("km", { min: 0 }),
     series: [
-      { name: "最近7天", type: "line", connectNulls: false, symbolSize: 7, data: props.items.map((item) => item.distance_7d_km ?? null) },
-      { name: "28天周均", type: "line", connectNulls: false, symbolSize: 7, data: props.items.map((item) => item.distance_28d_weekly_average_km ?? null) },
+      { name: "最近7天", type: "line", connectNulls: false, smooth: 0.2, symbolSize: 7, lineStyle: { width: 2.5 }, data: props.items.map((item) => item.distance_7d_km ?? null) },
+      { name: "28天周均", type: "line", connectNulls: false, smooth: 0.2, symbolSize: 6, lineStyle: { width: 2, type: "dashed" }, data: props.items.map((item) => item.distance_28d_weekly_average_km ?? null) },
     ],
   }, true);
 }

@@ -29,5 +29,90 @@ function distance(value?: number | string | null) { return value == null ? 'Ë∑ùÁ
 onMounted(load);
 </script>
 <style scoped>
-.recent-activities{padding:20px}.recent-activities header,.recent-activities article{display:flex;gap:16px;justify-content:space-between;align-items:center}.recent-activities h2{margin:0;font-size:18px}.recent-activities p{color:var(--muted);font-size:13px;margin:7px 0}.recent-activities article{border-top:1px solid var(--line-soft);padding:14px 0}.recent-activities article:first-of-type{margin-top:12px}.recent-activities small{color:var(--muted)}.recent-activities a{color:var(--primary);white-space:nowrap}@media(max-width:640px){.recent-activities article{align-items:flex-start;flex-direction:column}}
+.recent-activities {
+  padding: 20px 22px;
+}
+
+.recent-activities header,
+.recent-activities article {
+  display: flex;
+  gap: 16px;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.recent-activities h2 {
+  margin: 0;
+  color: var(--gl-text-primary);
+  font-size: 16px;
+  font-weight: 650;
+}
+
+.recent-activities p {
+  color: var(--gl-text-muted);
+  font-size: 13px;
+  margin: 4px 0 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.recent-activities article {
+  border-top: 1px solid var(--gl-border-subtle);
+  padding: 13px 10px;
+  margin: 0 -10px;
+  border-radius: var(--gl-radius-sm);
+  transition: background var(--gl-duration-fast) var(--gl-ease);
+}
+
+.recent-activities article:hover {
+  background: var(--gl-bg-subtle);
+}
+
+.recent-activities article:first-of-type {
+  margin-top: 14px;
+}
+
+.recent-activities article strong {
+  color: var(--gl-text-primary);
+  font-size: 14px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.recent-activities small {
+  display: block;
+  margin-top: 3px;
+  color: var(--gl-text-muted);
+  font-size: 12px;
+}
+
+.recent-activities a {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 12px;
+  border: 1px solid var(--gl-brand-border);
+  border-radius: var(--gl-radius-sm);
+  background: var(--gl-brand-soft);
+  color: var(--gl-brand-strong);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.recent-activities a:hover {
+  background: var(--gl-brand);
+  border-color: var(--gl-brand);
+  color: #ffffff;
+}
+
+@media (max-width: 640px) {
+  .recent-activities {
+    padding: 16px;
+  }
+
+  .recent-activities article {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 10px;
+  }
+}
 </style>

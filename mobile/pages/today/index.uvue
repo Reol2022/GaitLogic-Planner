@@ -28,7 +28,7 @@
           </view>
           <text v-if="record.record_ref != null && detailLoading[record.record_ref]" class="muted">正在读取活动明细…</text>
           <button v-if="record.record_ref != null && !breakdowns[record.record_ref] && !detailLoading[record.record_ref]" class="today-action" @click="loadBreakdown(record.record_ref, generation)">{{ detailErrors[record.record_ref] ? '重试读取明细' : '展开活动明细' }}</button>
-          <button v-if="record.record_ref != null" class="today-action" @click="platform.navigate('/pages/training/detail?record_ref=' + encodeURIComponent(record.record_ref))">查看详情 ›</button>
+          <button v-if="record.record_ref != null" class="today-action" @click="openRecordDetail(record.record_ref)">查看详情 ›</button>
         </view>
       </view>
       <text v-if="(actual?.summary.unresolved_activity_count ?? 0) > 0" class="notice-text spaced">另有 {{ actual?.summary.unresolved_activity_count }} 条活动尚未归并，不计入今日跑量。</text>
@@ -57,6 +57,10 @@
       <button class="today-more" :aria-expanded="showMore" @click="showMore = !showMore">{{ showMore ? '收起更多数据' : '查看本周走势和数据说明' }} {{ showMore ? '⌃' : '⌄' }}</button>
 
       <view v-if="garmin != null" class="row sync-strip"><text class="muted">佳明 · {{ connectionStatus(garmin.status) }}</text><button class="today-action" @click="platform.navigate('/pages/workspace/sync')">同步管理 ›</button></view>
+      <view class="gilo-quick-card" role="button" @click="platform.tab('/pages/coach/index')">
+        <view class="col"><text class="gilo-quick-title">Gilo 智能教练</text><text class="muted">结合今日课表与恢复数据，获取可执行建议</text></view>
+        <text class="gilo-quick-arrow">去问问 ›</text>
+      </view>
       <text v-if="garmin?.last_error_code != null || errors.garmin" class="error-text spaced">设备同步状态异常，请在同步管理中查看。</text>
       <view v-if="showMore">
         <view v-if="snapshot != null && (snapshot.recovery.body_battery_end != null || snapshot.recovery.subjective_fatigue != null)" class="row recovery-preview">
@@ -86,6 +90,7 @@ import { api, requireAuth, platform } from '../../services/runtime'
 import { tabSwipe } from '../../utils/swipe'
 import { ApiError } from '../../services/api/client'
 import { metric, duration, dateOffset, weekStart, connectionStatus, pace } from '../../utils/display'
+import { trainingDetailPage } from '../../utils/training-ref'
 import type { TodayDetail } from '../../utils/today-breakdown'
 import TodayBreakdown from '../../components/training/TodayBreakdown.uvue'
 import StatePanel from '../../components/common/StatePanel.uvue'
@@ -126,8 +131,12 @@ async function refresh(): Promise<void> { refreshing.value = true; try { await l
 function hasTodayParts(detail: TodayDetail): boolean {
   return detail.activities.some(item => item.date === today.value)
 }
+function openRecordDetail(ref: string): void {
+  const path = trainingDetailPage(ref)
+  if (path != null) platform.navigate(path)
+}
 function openActivity(ref: string): void {
-  if (/^external_activity:[1-9][0-9]{0,17}$/.test(ref)) platform.navigate('/pages/training/detail?record_ref=' + encodeURIComponent(ref))
+  if (/^external_activity:[1-9][0-9]{0,17}$/.test(ref)) openRecordDetail(ref)
 }
 function todayLabel(day: string): string {
   const words = ['日', '一', '二', '三', '四', '五', '六']
@@ -202,34 +211,36 @@ const themeClass = useTheme(true)
 @import '../../styles/tokens.css';
 </style>
 <style scoped>
-.shell-page { padding-top:0; }
-.today-screen { background-color:var(--tone-canvas); }
-.today-page { padding-top:0; }
-.today-date { color:var(--tone-muted); font-size:13px; margin-bottom:4px; }
-.today-title { font-size:30px; line-height:38px; margin-bottom:5px; }
-.today-section { margin-top:15px; margin-bottom:8px; }
-.compact-total { color:var(--tone-muted); font-size:13px; font-weight:650; }
-.daily-total { color:var(--tone-accent); font-size:13px; margin-left:8px; }
-.today-activities { padding:0; border:0; background-color:transparent; }
-.actual-item { border-bottom:1px solid; border-bottom-color:var(--tone-line); }
-.actual-item { padding:6px 0; }
-.simple-run { padding:8px 0; }
-.run-mark { width:8px; height:8px; border-radius:4px; background-color:var(--tone-activity); margin-right:10px; }
-.run-name,.run-distance { color:var(--tone-text); font-size:15px; font-weight:650; }
-.today-action { align-self:flex-end; margin:0; padding:0 2px; line-height:34px; font-size:12px; color:var(--tone-accent); background-color:transparent; border:0; }
-.today-plan { padding:13px; border-left-width:3px; border-left-color:var(--tone-plan); }
-.plan-distance { color:var(--tone-text); font-size:17px; font-weight:700; }
-.plan-pace { color:var(--tone-plan); font-size:13px; margin-top:5px; }
-.today-summary { --tone-text:#f5fbff; --tone-muted:#b9d0db; background-color:var(--tone-hero); border-radius:14px; padding:12px 15px; margin-bottom:8px; }
-.summary-label { color:#c5dae3; font-size:12px; line-height:19px; }
-.week-totals { padding:2px 0; }
-.summary-secondary { align-items:flex-end; }
-.sync-strip { border-bottom:1px solid transparent; border-bottom-color:var(--tone-line); }
-.plan-heading { justify-content:flex-start; margin-bottom:4px; }
-.plan-icon { width:21px; height:21px; margin-right:9px; }
-.plan-name { flex:1; }
-.recovery-preview { display:flex; flex-direction:row; padding:8px 0; border-top:1px solid; border-top-color:var(--tone-line); }
-.recovery-stat { flex:1; min-width:0; margin-right:5px; }
-.recovery-value { color:var(--tone-text); font-size:16px; font-weight:650; }
-.today-more { align-self:flex-start; color:var(--tone-primary); background-color:transparent; border:0; font-size:13px; line-height:36px; margin:2px 0 0; padding:0; }
+.shell-page { padding-top: 0; }
+.today-screen { background-color: var(--tone-canvas); }
+.today-page { padding-top: 0; }
+.today-date { color: var(--tone-muted); font-size: 12px; font-weight: 600; margin-bottom: 4px; font-variant-numeric: tabular-nums; }
+.today-title { font-size: 28px; line-height: 36px; margin-bottom: 4px; }
+.today-section { margin-top: 16px; margin-bottom: 8px; }
+.compact-total { color: var(--tone-primary-ink); font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.daily-total { color: var(--tone-accent); font-size: 13px; margin-left: 8px; }
+.today-activities { padding: 4px 14px; border: 1px solid; border-color: var(--tone-line); background-color: var(--tone-surface); }
+.actual-item { border-bottom: 1px solid; border-bottom-color: var(--tone-line); padding: 8px 0; }
+.simple-run { padding: 6px 0; }
+.run-mark { width: 8px; height: 8px; border-radius: 4px; background-color: var(--tone-activity); margin-right: 10px; }
+.run-name,.run-distance { color: var(--tone-text); font-size: 15px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.today-action { align-self: flex-end; margin: 0; padding: 0 2px; line-height: 34px; font-size: 12px; font-weight: 600; color: var(--tone-brand); background-color: transparent; border: 0; }
+.today-plan { padding: 14px 16px; border-left-width: 3px; border-left-color: var(--tone-brand); }
+.plan-distance { color: var(--tone-text); font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.plan-pace { color: var(--tone-brand); font-size: 13px; font-weight: 600; margin-top: 6px; font-variant-numeric: tabular-nums; }
+.today-summary { --tone-text: #f8fafc; --tone-muted: #cbd5e1; background-color: var(--tone-hero); border-radius: 14px; padding: 14px 16px; margin-bottom: 10px; }
+.summary-label { color: #cbd5e1; font-size: 12px; line-height: 19px; font-variant-numeric: tabular-nums; }
+.week-totals { padding: 4px 0; }
+.summary-secondary { align-items: flex-end; }
+.sync-strip { border-top: 1px solid; border-top-color: var(--tone-line); border-bottom: 1px solid; border-bottom-color: var(--tone-line); padding: 4px 0; margin-top: 6px; }
+.plan-heading { justify-content: flex-start; margin-bottom: 6px; }
+.plan-icon { width: 20px; height: 20px; margin-right: 9px; }
+.plan-name { flex: 1; }
+.recovery-preview { display: flex; flex-direction: row; padding: 4px 0; }
+.recovery-stat { flex: 1; min-width: 0; margin-right: 8px; padding: 12px 10px; border-radius: 12px; border: 1px solid; border-color: var(--tone-line); background-color: var(--tone-surface); display: flex; flex-direction: column; }
+.recovery-value { color: var(--tone-text); font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.today-more { align-self: flex-start; color: var(--tone-brand); background-color: transparent; border: 0; font-size: 13px; font-weight: 600; line-height: 36px; margin: 4px 0 0; padding: 0; }
+.gilo-quick-card { display: flex; flex-direction: row; align-items: center; justify-content: space-between; margin-top: 10px; padding: 13px 15px; border-radius: 12px; border: 1px solid; border-color: var(--tone-primary); background-color: var(--tone-primary-soft); }
+.gilo-quick-title { color: var(--tone-primary-ink); font-size: 14px; font-weight: 700; margin-bottom: 2px; }
+.gilo-quick-arrow { color: var(--tone-primary-ink); font-size: 13px; font-weight: 700; margin-left: 10px; }
 </style>

@@ -9,8 +9,20 @@
       <div class="focus-heading"><div><span class="focus-kicker">{{ today }} · {{ activeCycle?.name || '你的训练' }}</span><h2>先看安排，再决定下一步</h2></div><el-date-picker v-model="today" :clearable="false" value-format="YYYY-MM-DD" type="date" @change="load" /></div>
       <el-alert v-if="loadError" :title="loadError" type="error" :closable="false" show-icon />
       <article v-for="row in workouts" :key="row.id" class="focus-workout">
-        <div><el-tag :class="statusClass(row.workout_log?.status_normalized)" effect="plain">{{ labelFor(statusOptions, row.workout_log?.status_normalized) }}</el-tag><h3>{{ row.planned_content }}</h3><p>计划距离：{{ row.planned_distance_km == null ? '未设置' : `${row.planned_distance_km} km` }}<span v-if="row.target_pace_text"> · {{ row.target_pace_text }}</span></p></div>
-        <el-button type="primary" @click="goLog(row.id)">{{ row.workout_log ? '查看记录 / 补充感受' : '查看课表 / 记录训练' }}</el-button>
+        <div class="focus-workout-body">
+          <div class="focus-workout-tags">
+            <TrainingTypeBadge v-if="row.main_type_normalized" :type="row.main_type_normalized" />
+            <el-tag :class="statusClass(row.workout_log?.status_normalized)" effect="plain">{{ labelFor(statusOptions, row.workout_log?.status_normalized) }}</el-tag>
+          </div>
+          <h3>{{ row.planned_content }}</h3>
+          <div class="focus-workout-metrics gl-num">
+            <span class="focus-metric-chip"><strong>{{ row.planned_distance_km == null ? '未设置' : `${row.planned_distance_km} km` }}</strong><small>计划距离</small></span>
+            <span v-if="row.target_pace_text" class="focus-metric-chip"><strong>{{ row.target_pace_text }}</strong><small>目标配速</small></span>
+          </div>
+        </div>
+        <div class="focus-workout-cta">
+          <el-button type="primary" @click="goLog(row.id)">{{ row.workout_log ? '查看记录 / 补充感受' : '查看课表 / 记录训练' }}</el-button>
+        </div>
       </article>
       <p v-if="!loading && !loadError && !workouts.length" class="focus-empty">{{ showOnboarding ? '还没有课表？可以先创建计划，也可以只同步和记录训练。' : '所选日期没有课表。这不代表休息日，也不代表没有实际活动。' }}</p>
       <div class="focus-actions"><el-button v-if="!workouts.length" type="primary" @click="router.push('/welcome')">选择开始方式</el-button><el-button v-if="connectedDataSources > 0" :loading="syncingLatest" @click="syncLatestActivity">同步最新活动</el-button><el-button v-else @click="router.push('/data-management')">导入或记录训练</el-button><el-button text @click="router.push(coachEntry('today', today))">请教练解释这天的安排</el-button></div>
@@ -333,6 +345,7 @@ import { ElMessage } from "element-plus";
 import RpeHelp from "@/components/RpeHelp.vue";
 import { coachEntry, localDate } from "@/utils/coreExperience";
 import TrainingJourney from "@/components/common/TrainingJourney.vue";
+import TrainingTypeBadge from "@/components/common/TrainingTypeBadge.vue";
 import { listTodayWorkouts } from "@/api/plannedWorkouts";
 import { getActiveTrainingCycle, listTrainingCycles } from "@/api/trainingCycles";
 import { listTrainingBlocks } from "@/api/trainingBlocks";
@@ -700,7 +713,174 @@ onBeforeUnmount(() => window.removeEventListener('garmin-facts-updated', refresh
 </script>
 
 <style scoped>
-.today-focus{padding:24px}.focus-heading{display:flex;justify-content:space-between;gap:16px;align-items:center}.focus-heading h2{margin:6px 0 18px;font-size:24px}.focus-kicker{color:var(--muted);font-size:13px}.focus-workout{display:flex;justify-content:space-between;gap:18px;align-items:center;padding:18px 0;border-top:1px solid var(--line-soft)}.focus-workout h3{font-size:19px;line-height:1.6;white-space:pre-wrap;margin:10px 0}.focus-workout p,.focus-empty{color:var(--muted)}.focus-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}.focus-actions :deep(.el-button){margin-left:0}.today-evidence{padding:16px;border:1px solid var(--line-soft);border-radius:var(--card-radius);background:var(--surface)}.today-evidence>summary{cursor:pointer;color:var(--muted);font-weight:600}.today-evidence[open]>summary{margin-bottom:16px}@media(max-width:640px){.today-focus{padding:18px}.focus-heading,.focus-workout{align-items:stretch;flex-direction:column}.focus-heading :deep(.el-date-editor){max-width:100%}.focus-actions{display:grid}.focus-actions :deep(.el-button){width:100%;margin:0}}
+.today-focus {
+  padding: 24px 26px;
+  border-top: 3px solid var(--gl-brand);
+}
+
+.focus-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  align-items: center;
+  padding-bottom: 16px;
+}
+
+.focus-heading h2 {
+  margin: 4px 0 0;
+  color: var(--gl-text-primary);
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.focus-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--gl-brand);
+  font-size: 12px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.focus-workout {
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+  align-items: center;
+  padding: 18px 20px;
+  margin-top: 4px;
+  border: 1px solid var(--gl-border);
+  border-radius: var(--gl-radius-md);
+  background: var(--gl-bg-subtle);
+}
+
+.focus-workout-body {
+  min-width: 0;
+  flex: 1;
+}
+
+.focus-workout-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.focus-workout h3 {
+  font-size: 17px;
+  font-weight: 650;
+  color: var(--gl-text-primary);
+  line-height: 1.55;
+  white-space: pre-wrap;
+  margin: 10px 0 12px;
+}
+
+.focus-workout-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.focus-metric-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 1px solid var(--gl-border);
+  border-radius: var(--gl-radius-sm);
+  background: var(--gl-bg-surface);
+}
+
+.focus-metric-chip strong {
+  color: var(--gl-text-primary);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.focus-metric-chip small {
+  color: var(--gl-text-muted);
+  font-size: 11px;
+}
+
+.focus-workout-cta {
+  flex: 0 0 auto;
+}
+
+.focus-empty {
+  padding: 16px;
+  margin: 4px 0 0;
+  border: 1px dashed var(--gl-border-strong);
+  border-radius: var(--gl-radius-sm);
+  background: var(--gl-bg-subtle);
+  color: var(--gl-text-muted);
+  font-size: 13px;
+}
+
+.focus-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--gl-border-subtle);
+}
+
+.focus-actions :deep(.el-button) {
+  margin-left: 0;
+}
+
+.today-evidence {
+  padding: 14px 18px;
+  border: 1px solid var(--gl-border);
+  border-radius: var(--gl-radius-md);
+  background: var(--gl-bg-surface);
+  box-shadow: var(--gl-shadow-xs);
+}
+
+.today-evidence > summary {
+  cursor: pointer;
+  color: var(--gl-text-secondary);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.today-evidence[open] > summary {
+  margin-bottom: 16px;
+}
+
+@media (max-width: 640px) {
+  .today-focus {
+    padding: 16px;
+  }
+
+  .focus-heading,
+  .focus-workout {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .focus-workout {
+    padding: 14px;
+    gap: 14px;
+  }
+
+  .focus-heading :deep(.el-date-editor) {
+    max-width: 100%;
+    width: 100%;
+  }
+
+  .focus-workout-cta :deep(.el-button),
+  .focus-actions :deep(.el-button) {
+    width: 100%;
+    margin: 0;
+  }
+
+  .focus-actions {
+    display: grid;
+  }
+}
 .onboarding-card {
   display: grid;
   grid-template-columns: minmax(260px, 0.78fr) minmax(360px, 1fr);

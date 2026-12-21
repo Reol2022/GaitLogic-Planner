@@ -121,10 +121,61 @@ onMounted(() => { void load(); });
 </script>
 
 <style scoped>
-.plan-inbox { padding: 14px; border: 1px solid var(--el-border-color); border-radius: 8px; }
-.inbox-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-details { margin-top: 10px; }
-summary { cursor: pointer; }
-pre { white-space: pre-wrap; overflow-wrap: anywhere; }
-.entry { border-bottom: 1px solid var(--el-border-color); padding: 6px 0; }
+.plan-inbox {
+  padding: 12px 16px;
+  border: 1px solid var(--gl-border);
+  border-radius: var(--gl-radius-md);
+  background: var(--gl-bg-surface);
+  box-shadow: var(--gl-shadow-xs);
+}
+
+.inbox-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.inbox-heading strong {
+  color: var(--gl-text-primary);
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.plan-inbox > p {
+  margin: 6px 0 0;
+  color: var(--gl-text-muted);
+  font-size: 13px;
+}
+
+details {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--gl-border-subtle);
+  border-radius: var(--gl-radius-sm);
+  background: var(--gl-bg-subtle);
+}
+
+summary {
+  cursor: pointer;
+  color: var(--gl-text-primary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: var(--gl-font-mono);
+  font-size: 12px;
+  padding: 8px 10px;
+  border-radius: var(--gl-radius-xs);
+  background: var(--gl-bg-surface);
+  border: 1px solid var(--gl-border-subtle);
+}
+
+.entry {
+  border-bottom: 1px solid var(--gl-border-subtle);
+  padding: 8px 0;
+}
 </style>

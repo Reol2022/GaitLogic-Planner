@@ -9,7 +9,7 @@ from server.main import app
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-EXPECTED_VERSION = "0.17.3"
+EXPECTED_VERSION = "0.18.0"
 
 
 def test_archive_release_commit_uses_manifest(tmp_path, monkeypatch):

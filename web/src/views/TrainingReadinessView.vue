@@ -284,6 +284,7 @@ import { EditPen, Refresh, WarningFilled } from "@element-plus/icons-vue";
 import { ElButton, ElIcon, ElMessage, ElPopover } from "element-plus";
 import * as echarts from "echarts";
 import type { ECharts } from "echarts";
+import { baseCategoryAxis, baseLegend, baseTooltip, baseValueAxis, CHART_COLORS, nullableMetric } from "@/utils/chartTheme";
 
 import {
   getTodayRecoveryCheckin,
@@ -556,33 +557,32 @@ function renderLoadChart() {
   if (!loadChartRef.value || trendItems.value.length === 0) return;
   loadChart ||= echarts.init(loadChartRef.value);
   loadChart.setOption({
-    color: ["#1976d2", "#1f7a68"],
-    tooltip: { trigger: "axis" },
-    legend: { top: 0, data: ["sRPE", "跑量"] },
-    grid: { left: 48, right: 44, top: 48, bottom: 40 },
-    xAxis: {
-      type: "category",
-      data: trendItems.value.map((item) => item.load_date.slice(5)),
-      axisTick: { show: false },
-    },
+    color: [CHART_COLORS.brand, CHART_COLORS.actual],
+    tooltip: baseTooltip(),
+    legend: baseLegend({ left: "center", right: undefined, top: 0, data: ["sRPE", "跑量"] }),
+    grid: { left: 48, right: 48, top: 48, bottom: 38 },
+    xAxis: baseCategoryAxis(trendItems.value.map((item) => item.load_date.slice(5))),
     yAxis: [
-      { type: "value", name: "sRPE", splitLine: { lineStyle: { color: "#e5e7eb" } } },
-      { type: "value", name: "km", splitLine: { show: false } },
+      baseValueAxis("sRPE"),
+      baseValueAxis("km", { splitLine: { show: false } }),
     ],
     series: [
       {
         name: "sRPE",
         type: "line",
-        smooth: true,
+        smooth: 0.25,
         connectNulls: false,
-        data: trendItems.value.map((item) => item.srpe_load_au),
+        symbolSize: 6,
+        lineStyle: { width: 2.5 },
+        data: trendItems.value.map((item) => nullableMetric(item.srpe_load_au)),
       },
       {
         name: "跑量",
         type: "bar",
         yAxisIndex: 1,
-        barMaxWidth: 26,
-        data: trendItems.value.map((item) => item.distance_km),
+        barMaxWidth: 22,
+        itemStyle: { borderRadius: [5, 5, 0, 0], opacity: 0.85 },
+        data: trendItems.value.map((item) => nullableMetric(item.distance_km)),
       },
     ],
   });
@@ -762,7 +762,21 @@ onBeforeUnmount(() => {
 
 .recovery-device-grid span {
   display: grid;
-  gap: 4px;
+  gap: 6px;
+  padding: 14px 16px;
+  border: 1px solid var(--gl-border-subtle);
+  border-radius: var(--gl-radius-sm);
+  background: var(--gl-bg-subtle);
+  color: var(--gl-text-primary);
+  font-size: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.recovery-device-grid span strong {
+  color: var(--gl-text-muted);
+  font-size: 12px;
+  font-weight: 600;
 }
 
 .device-meta {
@@ -770,8 +784,9 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
   gap: 8px 18px;
   margin-top: 14px;
-  color: var(--app-text-secondary);
-  font-size: 13px;
+  color: var(--gl-text-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 
 .device-warning {

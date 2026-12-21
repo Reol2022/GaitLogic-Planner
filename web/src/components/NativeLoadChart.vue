@@ -27,6 +27,7 @@
 import { nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import * as echarts from "echarts";
 import { getNativeTrainingLoad, type NativeActivityLoad } from "@/api/trainingReadiness";
+import { baseCategoryAxis, baseTooltip, baseValueAxis, CHART_COLORS, nullableMetric } from "@/utils/chartTheme";
 
 const days = ref(28);
 const loading = ref(false), error = ref(false), truncated = ref(false);
@@ -58,11 +59,17 @@ async function load() {
   chart ??= echarts.init(chartRoot.value);
   chart.resize();
   chart.setOption({
-    grid: { left: 56, right: 20, top: 32, bottom: 45 },
-    tooltip: { trigger: "axis" },
-    xAxis: { type: "category", data: items.value.map(item => item.activity_date.slice(5)) },
-    yAxis: { type: "value", min: 0, name: "设备负荷分" },
-    series: [{ name: "活动负荷", type: "bar", data: items.value.map(item => item.exercise_load ?? "-"), itemStyle: { color: "#0d9488" } }],
+    grid: { left: 52, right: 20, top: 36, bottom: 38 },
+    tooltip: baseTooltip({ valueFormatter: (v: unknown) => (v === "-" || v == null ? "暂无" : `${v} 分`) }),
+    xAxis: baseCategoryAxis(items.value.map(item => item.activity_date.slice(5))),
+    yAxis: baseValueAxis("设备负荷分", { min: 0 }),
+    series: [{
+      name: "活动负荷",
+      type: "bar",
+      barMaxWidth: 26,
+      data: items.value.map(item => nullableMetric(item.exercise_load)),
+      itemStyle: { color: CHART_COLORS.actual, borderRadius: [5, 5, 0, 0] },
+    }],
   });
 }
 
@@ -79,6 +86,8 @@ onUnmounted(() => { generation++; observer?.disconnect(); chart?.dispose(); });
 
 <style scoped>
 .native-chart { width: 100%; min-height: 260px; }
-.native-panel p { margin: 12px 0; }
-.native-panel ul { max-height: 240px; overflow: auto; }
+.native-panel p { margin: 10px 0; color: var(--gl-text-muted); font-size: 13px; line-height: 1.6; }
+.native-panel ul { max-height: 220px; overflow: auto; padding-left: 18px; color: var(--gl-text-secondary); font-size: 13px; font-variant-numeric: tabular-nums; }
+.native-panel details { margin: 10px 0; padding: 10px 14px; border: 1px solid var(--gl-border-subtle); border-radius: var(--gl-radius-sm); background: var(--gl-bg-subtle); }
+.native-panel summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--gl-text-secondary); }
 </style>

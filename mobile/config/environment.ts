@@ -2,8 +2,9 @@ export const mobileVersion = '0.1.0';
 // Set the build profile deliberately before native compilation. Neither
 // profile contains credentials; production never accepts HTTP or disables TLS.
 export const buildEnvironment: 'development' | 'production' = 'development';
+// TODO(pre-release): restore development apiBaseUrl to placeholder before production release.
 export const profiles = {
-  development: { apiBaseUrl: 'https://dev.example.invalid/api' },
+  development: { apiBaseUrl: 'https://backgait.reol2020.cn/api' },
   production: { apiBaseUrl: 'https://backgait.reol2020.cn/api' },
 };
 const key = `gaitlogic.mobile.${buildEnvironment}.api-base.v1`;

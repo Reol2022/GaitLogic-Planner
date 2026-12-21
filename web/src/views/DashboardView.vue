@@ -81,34 +81,34 @@
     <template v-else>
       <section class="metric-strip">
         <div class="metric-tile">
-          <span>计划公里</span>
-          <strong>{{ fmt(summary?.planned_distance_km) }}</strong>
-          <em>planned km</em>
+          <span>计划跑量</span>
+          <strong class="gl-num">{{ fmt(summary?.planned_distance_km) }}<small>km</small></strong>
+          <em>所选周期计划合计</em>
         </div>
-        <div class="metric-tile">
-          <span>实际公里</span>
-          <strong>{{ fmt(summary?.actual_distance_km) }}</strong>
-          <em>actual km</em>
+        <div class="metric-tile is-actual">
+          <span>实际跑量</span>
+          <strong class="gl-num">{{ fmt(summary?.actual_distance_km) }}<small>km</small></strong>
+          <em>已记录实际距离</em>
         </div>
         <div class="metric-tile highlight">
-          <span>完成率</span>
-          <strong>{{ fmt(summary?.completion_rate) }}%</strong>
-          <em>completion</em>
+          <span>计划完成率</span>
+          <strong class="gl-num">{{ fmt(summary?.completion_rate) }}<small>%</small></strong>
+          <em>已完成 {{ summary?.completed_count ?? 0 }} / {{ summary?.workout_count ?? 0 }} 课</em>
         </div>
         <div class="metric-tile">
-          <span>训练次数</span>
-          <strong>{{ summary?.workout_count ?? 0 }}</strong>
-          <em>sessions</em>
+          <span>训练课次</span>
+          <strong class="gl-num">{{ summary?.workout_count ?? 0 }}<small>次</small></strong>
+          <em>缺课 {{ summary?.missed_count ?? 0 }} 次</em>
         </div>
         <div class="metric-tile">
           <span>平均 RPE</span>
-          <strong>{{ fmt(summary?.avg_rpe) }}</strong>
-          <em>fatigue</em>
+          <strong class="gl-num">{{ fmt(summary?.avg_rpe) }}<small>/10</small></strong>
+          <em>主观疲劳均分</em>
         </div>
         <div class="metric-tile pain">
-          <span>最高疼痛</span>
-          <strong>{{ summary?.max_pain_level ?? "-" }}</strong>
-          <em>pain level</em>
+          <span>最高疼痛等级</span>
+          <strong class="gl-num">{{ summary?.max_pain_level ?? "—" }}<small v-if="summary?.max_pain_level != null">/10</small></strong>
+          <em>周期内记录峰值</em>
         </div>
       </section>
 
@@ -207,6 +207,16 @@ import { listTrainingBlocks } from "@/api/trainingBlocks";
 import { getActiveTrainingCycle, getTrainingCycleLifecycle, listTrainingCycles } from "@/api/trainingCycles";
 import type { DashboardSummary, PlannedWorkout, TrainingBlock, TrainingCycle, TrainingCycleLifecycle } from "@/types/models";
 import { labelFor, mainTypeOptions } from "@/types/options";
+import {
+  baseCategoryAxis,
+  baseLegend,
+  baseTooltip,
+  baseValueAxis,
+  CHART_COLORS,
+  CHART_FONT_FAMILY,
+  CHART_PALETTE,
+} from "@/utils/chartTheme";
+import { getTrainingTypeMeta, TRAINING_TYPE_HEX } from "@/utils/trainingTypeStyle";
 
 type ChartMode = "cycle" | "month" | "week";
 
@@ -244,7 +254,7 @@ let typeChart: echarts.ECharts | null = null;
 let statusChart: echarts.ECharts | null = null;
 let healthChart: echarts.ECharts | null = null;
 
-const palette = ["#1976d2", "#1f7a68", "#ff8a00", "#7b68aa", "#bc4b4b", "#5f8d4e", "#8293a4"];
+const palette = CHART_PALETTE;
 
 const hasNoCycles = computed(() => cycles.value.length === 0);
 const hasCompletedCycle = computed(() => !hasNoCycles.value && lifecycle.value?.state === "completed" && !activeCycle.value);
@@ -342,12 +352,19 @@ function buildDistanceBuckets() {
   );
 }
 
+function resolveTypeLabel(raw?: string | null) {
+  const fromOptions = labelFor(mainTypeOptions, raw as never);
+  if (fromOptions && fromOptions !== raw) return fromOptions;
+  return getTrainingTypeMeta(raw).label;
+}
+
 function buildTypeRows() {
-  const map = new Map<string, { name: string; count: number; km: number }>();
+  const map = new Map<string, { key: string; name: string; count: number; km: number }>();
   for (const workout of workouts.value) {
     const key = workout.main_type_normalized;
     const current = map.get(key) || {
-      name: labelFor(mainTypeOptions, key as never),
+      key,
+      name: resolveTypeLabel(key),
       count: 0,
       km: 0,
     };
@@ -359,7 +376,7 @@ function buildTypeRows() {
 }
 
 function addTypeBucket(map: Map<string, TypeBucket>, key: string, name: string, order: string | number, workout: PlannedWorkout) {
-  const typeName = labelFor(mainTypeOptions, workout.main_type_normalized as never);
+  const typeName = resolveTypeLabel(workout.main_type_normalized);
   const bucket = map.get(key) || { name, order, values: new Map<string, number>() };
   bucket.values.set(typeName, (bucket.values.get(typeName) || 0) + workoutKm(workout));
   map.set(key, bucket);
@@ -392,31 +409,30 @@ function renderDistanceChart() {
   distanceChart ||= echarts.init(distanceChartRef.value);
   const buckets = buildDistanceBuckets();
   distanceChart.setOption({
-    color: ["#1976d2", "#1f7a68"],
-    tooltip: { trigger: "axis", valueFormatter: (value: number) => `${fmt(value)} km` },
-    legend: { top: 0, data: ["计划公里", "实际公里"] },
-    grid: { left: 48, right: 24, top: 48, bottom: 42 },
-    xAxis: {
-      type: "category",
-      data: buckets.map((item) => item.name),
-      axisTick: { show: false },
-      axisLabel: { interval: 0, rotate: buckets.length > 6 ? 28 : 0 },
-    },
-    yAxis: { type: "value", name: "km", splitLine: { lineStyle: { color: "#e5e5e5" } } },
+    color: [CHART_COLORS.brand, CHART_COLORS.actual],
+    tooltip: baseTooltip({ valueFormatter: (value: number) => `${fmt(value)} km` }),
+    legend: baseLegend({ data: ["计划公里", "实际公里"] }),
+    grid: { left: 46, right: 20, top: 44, bottom: 38 },
+    xAxis: baseCategoryAxis(
+      buckets.map((item) => item.name),
+      { axisLabel: { interval: 0, rotate: buckets.length > 6 ? 28 : 0, color: CHART_COLORS.textMuted, fontSize: 11 } },
+    ),
+    yAxis: baseValueAxis("km"),
     series: [
       {
         name: "计划公里",
         type: "bar",
-        barMaxWidth: 34,
+        barMaxWidth: 32,
+        barGap: "24%",
         data: buckets.map((item) => Number(item.planned.toFixed(1))),
-        itemStyle: { borderRadius: [4, 4, 0, 0] },
+        itemStyle: { borderRadius: [5, 5, 0, 0] },
       },
       {
         name: "实际公里",
         type: "bar",
-        barMaxWidth: 34,
+        barMaxWidth: 32,
         data: buckets.map((item) => Number(item.actual.toFixed(1))),
-        itemStyle: { borderRadius: [4, 4, 0, 0] },
+        itemStyle: { borderRadius: [5, 5, 0, 0] },
       },
     ],
   });
@@ -427,28 +443,30 @@ function renderTypeChart() {
   typeChart ||= echarts.init(typeChartRef.value);
 
   if (typeMode.value === "cycle") {
-    const data = buildTypeRows().map((row) => ({
+    const data = buildTypeRows().map((row, idx) => ({
       name: row.name,
       value: Number(row.km.toFixed(1)),
       count: row.count,
+      itemStyle: { color: TRAINING_TYPE_HEX[row.key] || palette[idx % palette.length] },
     }));
     typeChart.setOption(
       {
         color: palette,
-        tooltip: {
+        tooltip: baseTooltip({
           trigger: "item",
           formatter: (params: any) =>
-            `${params.name}<br/>公里：${fmt(params.value)} km<br/>次数：${params.data.count}`,
-        },
-        legend: { bottom: 0, type: "scroll" },
+            `<strong>${params.name}</strong><br/>跑量：${fmt(params.value)} km（${params.percent}%）<br/>课次：${params.data.count} 次`,
+        }),
+        legend: baseLegend({ top: undefined, bottom: 0, right: undefined, type: "scroll" }),
         series: [
           {
             name: "训练类型",
             type: "pie",
-            radius: ["46%", "70%"],
+            radius: ["52%", "74%"],
             center: ["50%", "44%"],
+            itemStyle: { borderColor: "#ffffff", borderWidth: 2, borderRadius: 4 },
             data,
-            label: { formatter: "{b}" },
+            label: { color: CHART_COLORS.textSecondary, fontSize: 12, fontFamily: CHART_FONT_FAMILY, formatter: "{b} {d}%" },
           },
         ],
       },
@@ -462,21 +480,19 @@ function renderTypeChart() {
   typeChart.setOption(
     {
       color: palette,
-      tooltip: { trigger: "axis", axisPointer: { type: "shadow" }, valueFormatter: (value: number) => `${fmt(value)} km` },
-      legend: { top: 0, type: "scroll", data: typeNames },
-      grid: { left: 48, right: 24, top: 54, bottom: 42 },
-      xAxis: {
-        type: "category",
-        data: buckets.map((bucket) => bucket.name),
-        axisTick: { show: false },
-        axisLabel: { interval: 0, rotate: buckets.length > 6 ? 28 : 0 },
-      },
-      yAxis: { type: "value", name: "km", splitLine: { lineStyle: { color: "#e5e5e5" } } },
+      tooltip: baseTooltip({ axisPointer: { type: "shadow" }, valueFormatter: (value: number) => `${fmt(value)} km` }),
+      legend: baseLegend({ type: "scroll", data: typeNames }),
+      grid: { left: 46, right: 20, top: 48, bottom: 38 },
+      xAxis: baseCategoryAxis(
+        buckets.map((bucket) => bucket.name),
+        { axisLabel: { interval: 0, rotate: buckets.length > 6 ? 28 : 0, color: CHART_COLORS.textMuted, fontSize: 11 } },
+      ),
+      yAxis: baseValueAxis("km"),
       series: typeNames.map((name) => ({
         name,
         type: "bar",
         stack: "type-km",
-        barMaxWidth: 38,
+        barMaxWidth: 34,
         emphasis: { focus: "series" },
         data: buckets.map((bucket) => Number((bucket.values.get(name) || 0).toFixed(1))),
       })),
@@ -489,17 +505,18 @@ function renderStatusChart() {
   if (!statusChartRef.value || !summary.value || hasNoWorkoutData.value) return;
   statusChart ||= echarts.init(statusChartRef.value);
   statusChart.setOption({
-    color: ["#1f7a68", "#bc4b4b", "#1976d2"],
-    tooltip: { trigger: "item" },
-    legend: { bottom: 0, data: ["已完成", "缺课", "待完成"] },
+    color: [CHART_COLORS.success, CHART_COLORS.danger, CHART_COLORS.brand],
+    tooltip: baseTooltip({ trigger: "item", formatter: "{b}：{c} 次（{d}%）" }),
+    legend: baseLegend({ top: undefined, bottom: 0, right: undefined, data: ["已完成", "缺课", "待完成"] }),
     series: [
       {
         name: "完成状态",
         type: "pie",
-        radius: "68%",
+        radius: ["50%", "72%"],
         center: ["50%", "44%"],
+        itemStyle: { borderColor: "#ffffff", borderWidth: 2, borderRadius: 4 },
         data: statusRows.value,
-        label: { formatter: "{b}: {c}" },
+        label: { color: CHART_COLORS.textSecondary, fontSize: 12, fontFamily: CHART_FONT_FAMILY, formatter: "{b} {c}" },
       },
     ],
   });
@@ -517,25 +534,29 @@ function renderHealthChart() {
       : 0;
 
   healthChart.setOption({
-    color: ["#1976d2"],
-    tooltip: {},
+    color: [CHART_COLORS.brand],
+    tooltip: baseTooltip({ trigger: "item" }),
     radar: {
-      radius: "68%",
+      radius: "66%",
       indicator: [
         { name: "完成率", max: 100 },
         { name: "完成课次", max: 100 },
-        { name: "RPE强度", max: 100 },
-        { name: "疼痛风险", max: 100 },
+        { name: "RPE 强度", max: 100 },
+        { name: "疼痛信号", max: 100 },
       ],
-      splitArea: { areaStyle: { color: ["#ffffff", "#f3f8fc"] } },
-      axisName: { color: "#384353" },
+      splitArea: { areaStyle: { color: ["#ffffff", "#f8fafc"] } },
+      splitLine: { lineStyle: { color: CHART_COLORS.axisLine } },
+      axisLine: { lineStyle: { color: CHART_COLORS.axisLine } },
+      axisName: { color: CHART_COLORS.textSecondary, fontSize: 12, fontFamily: CHART_FONT_FAMILY },
     },
     series: [
       {
         name: "训练反馈",
         type: "radar",
+        symbolSize: 6,
+        lineStyle: { width: 2 },
         data: [{ name: "训练反馈", value: [completion, doneRate, rpe, pain] }],
-        areaStyle: { color: "rgba(25, 118, 210, 0.16)" },
+        areaStyle: { color: CHART_COLORS.brandSoft },
       },
     ],
   });
@@ -617,78 +638,51 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .dashboard-page {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-  max-width: 1300px;
-  min-height: calc(100vh - 98px);
-  margin: 0 auto;
-  padding: 24px 50px 42px;
-  background: #ffffff;
-}
-
-.dashboard-hero,
-.onboarding-card,
-.empty-data-card {
-  border: 1px solid var(--card-border);
-  border-radius: var(--card-radius);
-  background: #ffffff;
-  box-shadow: var(--card-shadow);
-}
-
-.dashboard-hero {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 18px;
-  min-height: 118px;
-  padding: 22px;
-  color: #182230;
-}
-
-.hero-kicker,
-.onboarding-kicker {
-  margin-bottom: 8px;
-  color: #1976d2;
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.dashboard-hero h2,
-.onboarding-card h3,
-.empty-data-card h3 {
-  margin: 0;
-  color: #172033;
-  font-size: 28px;
-  line-height: 1.2;
-}
-
-.dashboard-hero p,
-.onboarding-card p,
-.empty-data-card p {
-  margin: 10px 0 0;
-  color: #667085;
+  gap: var(--gl-space-5);
 }
 
 .hero-actions {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 10px;
-  border: 1px solid var(--line-soft);
-  border-radius: 6px;
-  background: #f8fafc;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.onboarding-card,
+.empty-data-card {
+  border: 1px solid var(--gl-border);
+  border-radius: var(--gl-radius-md);
+  background: var(--gl-bg-surface);
+  box-shadow: var(--gl-shadow-xs);
+}
+
+.onboarding-kicker {
+  margin-bottom: 8px;
+  color: var(--gl-brand);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.onboarding-card h3,
+.empty-data-card h3 {
+  margin: 0;
+  color: var(--gl-text-primary);
+  font-size: 22px;
+  line-height: 1.25;
+}
+
+.onboarding-card p,
+.empty-data-card p {
+  margin: 8px 0 0;
+  color: var(--gl-text-muted);
 }
 
 .onboarding-card {
   display: grid;
   grid-template-columns: minmax(260px, 0.78fr) minmax(360px, 1fr);
-  gap: 26px;
+  gap: 24px;
   align-items: stretch;
-  padding: 30px;
-  background:
-    radial-gradient(circle at 18% 10%, rgba(25, 118, 210, 0.08), transparent 28%),
-    #ffffff;
+  padding: 28px;
 }
 
 .onboarding-copy {
@@ -704,69 +698,66 @@ onBeforeUnmount(() => {
 }
 
 .start-option {
-  min-height: 168px;
+  min-height: 160px;
   padding: 18px;
-  border: 1px solid var(--card-border);
-  border-radius: var(--card-radius);
-  background: #fbfdff;
-  color: #172033;
+  border: 1px solid var(--gl-border);
+  border-radius: var(--gl-radius-md);
+  background: var(--gl-bg-subtle);
+  color: var(--gl-text-primary);
   text-align: left;
   cursor: pointer;
-  box-shadow: var(--card-shadow);
   transition:
-    transform 0.18s ease,
-    border-color 0.18s ease,
-    box-shadow 0.18s ease,
-    background 0.18s ease;
+    transform var(--gl-duration-fast) var(--gl-ease),
+    border-color var(--gl-duration-fast) var(--gl-ease),
+    box-shadow var(--gl-duration-fast) var(--gl-ease),
+    background var(--gl-duration-fast) var(--gl-ease);
 }
 
 .start-option:hover {
   transform: translateY(-2px);
-  border-color: #1976d2;
-  background: #ffffff;
-  box-shadow: 0 14px 34px rgba(25, 118, 210, 0.14);
+  border-color: var(--gl-brand);
+  background: var(--gl-bg-surface);
+  box-shadow: var(--gl-shadow-md);
 }
 
 .start-option-icon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 42px;
-  height: 42px;
-  margin-bottom: 18px;
-  border-radius: 8px;
+  width: 40px;
+  height: 40px;
+  margin-bottom: 14px;
+  border-radius: var(--gl-radius-sm);
   color: #ffffff;
   font-size: 12px;
   font-weight: 800;
-  letter-spacing: 0;
 }
 
 .excel-option .start-option-icon {
-  background: #13a366;
+  background: var(--gl-primary);
 }
 
 .ai-option .start-option-icon {
-  background: #1976d2;
+  background: var(--gl-brand);
 }
 
 .start-option strong {
   display: block;
-  color: #172033;
-  font-size: 18px;
-  line-height: 1.25;
+  color: var(--gl-text-primary);
+  font-size: 16px;
 }
 
 .start-option em {
   display: block;
-  margin-top: 10px;
-  color: #667085;
+  margin-top: 8px;
+  color: var(--gl-text-muted);
   font-size: 13px;
   font-style: normal;
-  line-height: 1.7;
+  line-height: 1.65;
 }
 
 .empty-data-card {
-  padding: 30px;
+  padding: 32px;
   text-align: center;
 }
 
@@ -781,43 +772,64 @@ onBeforeUnmount(() => {
 }
 
 .metric-tile {
-  min-height: 112px;
-  padding: 16px;
-  border: 1px solid var(--line-soft);
-  border-radius: 8px;
-  background: #ffffff;
-  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 108px;
+  padding: 16px 18px;
+  border: 1px solid var(--gl-border);
+  border-radius: var(--gl-radius-md);
+  background: var(--gl-bg-surface);
+  box-shadow: var(--gl-shadow-xs);
 }
 
 .metric-tile span {
   display: block;
-  color: #667085;
-  font-size: 13px;
+  color: var(--gl-text-muted);
+  font-size: 12px;
+  font-weight: 600;
 }
 
 .metric-tile strong {
   display: block;
-  margin-top: 10px;
-  color: #1976d2;
-  font-size: 28px;
-  line-height: 1;
+  margin-top: 8px;
+  color: var(--gl-text-primary);
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+
+.metric-tile strong small {
+  margin-left: 3px;
+  color: var(--gl-text-muted);
+  font-size: 13px;
+  font-weight: 500;
 }
 
 .metric-tile em {
   display: block;
-  margin-top: 10px;
-  color: #98a2b3;
-  font-size: 12px;
+  margin-top: 8px;
+  color: var(--gl-text-muted);
+  font-size: 11px;
   font-style: normal;
 }
 
+.metric-tile.is-actual strong {
+  color: var(--gl-primary-strong);
+}
+
 .metric-tile.highlight {
-  border-color: #cfe2f3;
-  background: #f7fbff;
+  border-color: var(--gl-brand-border);
+  background: var(--gl-brand-soft);
+}
+
+.metric-tile.highlight strong {
+  color: var(--gl-brand-strong);
 }
 
 .metric-tile.pain strong {
-  color: #bc4b4b;
+  color: var(--gl-danger);
 }
 
 .chart-grid {
@@ -830,11 +842,11 @@ onBeforeUnmount(() => {
 .summary-table-card {
   min-width: 0;
   overflow-x: auto;
-  padding: 16px;
-  border: 1px solid #d7d7d7;
-  border-radius: 6px;
-  background: #ffffff;
-  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.2);
+  padding: 18px 20px;
+  border: 1px solid var(--gl-border);
+  border-radius: var(--gl-radius-md);
+  background: var(--gl-bg-surface);
+  box-shadow: var(--gl-shadow-xs);
 }
 
 .chart-card.wide {
@@ -846,29 +858,30 @@ onBeforeUnmount(() => {
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 10px;
+  margin-bottom: 12px;
 }
 
 .chart-card-head h3 {
   margin: 0;
-  color: #384353;
-  font-size: 16px;
-  font-weight: 500;
+  color: var(--gl-text-primary);
+  font-size: 15px;
+  font-weight: 650;
 }
 
 .chart-card-head p {
-  margin: 5px 0 0;
-  color: #667085;
-  font-size: 13px;
+  margin: 4px 0 0;
+  color: var(--gl-text-muted);
+  font-size: 12px;
 }
 
 .chart-badge {
-  padding: 4px 9px;
-  border-radius: 999px;
-  color: #1976d2;
-  background: #e7f1f8;
-  font-size: 12px;
-  font-weight: 700;
+  padding: 3px 10px;
+  border: 1px solid var(--gl-brand-border);
+  border-radius: var(--gl-radius-pill);
+  color: var(--gl-brand-strong);
+  background: var(--gl-brand-soft);
+  font-size: 11px;
+  font-weight: 650;
 }
 
 .chart {
@@ -882,29 +895,35 @@ onBeforeUnmount(() => {
   border-collapse: separate;
   border-spacing: 0;
   overflow: hidden;
-  border: 1px solid var(--line-soft);
-  border-radius: 6px;
+  border: 1px solid var(--gl-border-subtle);
+  border-radius: var(--gl-radius-sm);
   font-size: 13px;
+  font-variant-numeric: tabular-nums;
 }
 
 .summary-table th {
-  padding: 10px 9px;
-  color: #344054;
-  background: #f8fafc;
+  padding: 10px 10px;
+  color: var(--gl-text-secondary);
+  background: var(--gl-bg-subtle);
+  font-size: 12px;
+  font-weight: 650;
   text-align: center;
 }
 
 .summary-table td {
-  padding: 10px 9px;
-  border-top: 1px solid var(--line-soft);
-  background: #ffffff;
+  padding: 11px 10px;
+  border-top: 1px solid var(--gl-border-subtle);
+  background: var(--gl-bg-surface);
+  color: var(--gl-text-primary);
   text-align: center;
 }
 
 .summary-table td:first-child {
-  color: #1976d2;
-  background: #f7fbff;
-  font-weight: 700;
+  color: var(--gl-brand-strong);
+  background: var(--gl-brand-soft);
+  font-weight: 650;
+  text-align: left;
+  padding-left: 14px;
 }
 
 @media (max-width: 1200px) {
@@ -914,7 +933,6 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 980px) {
-  .dashboard-hero,
   .hero-actions,
   .onboarding-card {
     align-items: stretch;
@@ -922,32 +940,21 @@ onBeforeUnmount(() => {
     flex-direction: column;
   }
 
-  .onboarding-actions {
-    grid-template-columns: 1fr;
-  }
-
+  .onboarding-actions,
   .chart-grid {
     grid-template-columns: 1fr;
   }
 }
 
 @media (max-width: 680px) {
-  .dashboard-page {
-    padding: 16px 10px 84px;
-  }
-
   .metric-strip {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
   }
 
   .metric-tile {
-    min-height: 76px;
-    padding: 10px 12px;
-  }
-
-  .metric-tile span {
-    font-size: 12px;
+    min-height: 82px;
+    padding: 12px 14px;
   }
 
   .metric-tile strong {
@@ -955,16 +962,13 @@ onBeforeUnmount(() => {
     font-size: 22px;
   }
 
-  .metric-tile em {
-    display: none;
-  }
-
-  .summary-table-card {
-    padding: 10px;
+  .summary-table-card,
+  .chart-card {
+    padding: 14px;
   }
 
   .summary-table {
-    min-width: 660px;
+    min-width: 640px;
     font-size: 12px;
   }
 }

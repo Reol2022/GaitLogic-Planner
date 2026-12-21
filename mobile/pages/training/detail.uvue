@@ -52,7 +52,6 @@
       </view>
       <button v-if="data.selected_activity != null && (data.segments?.length || 0) > 0" class="secondary" @click="showRaw = !showRaw">{{ showRaw ? '收起原始圈' : '查看原始存储圈（不参与求和）' }}</button>
       <view v-if="showRaw" class="card spaced"><text class="muted">以下保留原始圈序号和类型，不默认每圈为一公里；汇总圈可能重叠，不自动与规范化分段相加。</text><view v-for="segment in data.segments" :key="'raw' + segment.index" class="spaced"><text class="body">原始圈 {{ segment.index }} · {{ segment.lap_type || segment.role || '未知类型' }}</text><text class="muted">{{ metric(segment.distance_m, 'm') }} · {{ duration(segment.duration_seconds) }}</text></view></view>
-      <view v-if="data.limitations.length > 0" class="card"><text class="item-title">数据边界</text><text v-for="(note, index) in data.limitations" :key="index" class="muted">{{ note }}</text></view>
     </view>
   </view></scroll-view>
 </template>
@@ -62,6 +61,8 @@ import { useTheme } from '../../services/theme'
 import { ref } from 'vue'
 import { onLoad, onShow, onHide, onUnload } from '@dcloudio/uni-app'
 import { api, requireAuth } from '../../services/runtime'
+import { ApiError } from '../../services/api/client'
+import { trainingRef } from '../../utils/training-ref'
 import { metric, pace, duration, effort } from '../../utils/display'
 import StatePanel from '../../components/common/StatePanel.uvue'
 interface Activity { activity_ref: string; date: string; distance_km: number | null; duration_seconds: number | null }
@@ -82,10 +83,18 @@ async function load(activityRef: string = ''): Promise<void> {
     const operation = api.get<Detail>('/mobile/training/detail?record_ref=' + encodeURIComponent(recordRef) + (activityRef.length > 0 ? '&activity_ref=' + encodeURIComponent(activityRef) : ''))
     cancel = () => operation.cancel(); const result = await operation.promise
     if (current === generation) { data.value = result; error.value = '' }
-  } catch { if (current === generation) error.value = '详情读取失败，记录可能不存在或登录已失效。请重试。' }
+  } catch (cause: unknown) {
+    if (current !== generation) return
+    if (!(cause instanceof ApiError)) error.value = '训练详情暂未读取到，请稍后重试。'
+    else if (cause.reason === 'RESOURCE_NOT_FOUND') error.value = '未找到这条训练记录，请返回活动列表刷新后再打开。'
+    else if (cause.reason === 'DATA_UNAVAILABLE') error.value = '记录缺少生成详情所需的数据。'
+    else if (cause.reason === 'INVALID_ARGUMENT') error.value = '训练记录引用无效，请返回活动列表重新打开。'
+    else if (cause.status === 404) error.value = '当前服务没有返回训练详情接口，请确认小程序连接的是已更新的后端。'
+    else error.value = cause.message
+  }
   finally { if (current === generation) loading.value = false }
 }
-onLoad((options) => { recordRef = options?.['record_ref'] ?? ''; selectedRef = options?.['activity_ref'] ?? '' })
+onLoad((options) => { recordRef = trainingRef(options?.['record_ref']) ?? ''; selectedRef = trainingRef(options?.['activity_ref'], true) ?? '' })
 onShow(() => { void load(selectedRef) }); onHide(hide); onUnload(hide)
 const themeClass = useTheme()
 </script>

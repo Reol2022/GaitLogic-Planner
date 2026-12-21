@@ -15,5 +15,84 @@ const items = [
 ];
 </script>
 <style scoped>
-.training-journey{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.training-journey a{display:flex;align-items:center;gap:10px;padding:12px;color:var(--muted);border:1px solid var(--line-soft);border-radius:12px;background:var(--surface);text-decoration:none}.training-journey a.current{border-color:var(--primary);background:var(--el-color-primary-light-9)}.training-journey a>span{font-size:12px;font-weight:800;color:var(--primary)}.training-journey strong{display:block;font-size:13px;color:var(--text)}.training-journey small{font-size:11px}@media(max-width:640px){.training-journey{grid-template-columns:repeat(2,minmax(0,1fr))}.training-journey a{padding:9px}.training-journey small{display:none}}
+.training-journey {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.training-journey a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  color: var(--gl-text-muted);
+  border: 1px solid var(--gl-border);
+  border-radius: var(--gl-radius-md);
+  background: var(--gl-bg-surface);
+  box-shadow: var(--gl-shadow-xs);
+  text-decoration: none;
+  transition:
+    border-color var(--gl-duration-fast) var(--gl-ease),
+    background var(--gl-duration-fast) var(--gl-ease),
+    box-shadow var(--gl-duration-fast) var(--gl-ease);
+}
+
+.training-journey a:hover {
+  border-color: var(--gl-border-strong);
+  box-shadow: var(--gl-shadow-sm);
+}
+
+.training-journey a.current {
+  border-color: var(--gl-brand);
+  background: var(--gl-brand-soft);
+}
+
+.training-journey a > span {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  border-radius: var(--gl-radius-sm);
+  background: var(--gl-bg-muted);
+  color: var(--gl-text-secondary);
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.training-journey a.current > span {
+  background: var(--gl-brand);
+  color: #ffffff;
+}
+
+.training-journey strong {
+  display: block;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--gl-text-primary);
+}
+
+.training-journey small {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--gl-text-muted);
+}
+
+@media (max-width: 720px) {
+  .training-journey {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .training-journey a {
+    padding: 10px 12px;
+  }
+
+  .training-journey small {
+    display: none;
+  }
+}
 </style>

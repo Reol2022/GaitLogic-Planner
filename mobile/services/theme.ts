@@ -2,15 +2,15 @@ import { computed, ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 
 const storageKey = 'gaitlogic.mobile.appearance.v1'
-export const darkTheme = ref(true)
+export const darkTheme = ref(false)
 let restored = false
 
 function restoreTheme(): void {
   if (restored || typeof uni === 'undefined') return
   try {
-    darkTheme.value = uni.getStorageSync(storageKey) !== 'light'
+    darkTheme.value = uni.getStorageSync(storageKey) === 'dark'
     restored = true
-  } catch { /* Local storage is optional; default to dark. */ }
+  } catch { /* Local storage is optional; default to light. */ }
 }
 
 function syncChrome(tab: boolean): void {

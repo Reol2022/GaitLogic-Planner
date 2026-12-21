@@ -51,22 +51,103 @@ withDefaults(defineProps<{
 </script>
 
 <style scoped>
-.state-card { min-width: 0; padding: 16px; border: 1px solid var(--card-border); border-top: 3px solid #8293a4; border-radius: var(--card-radius); background: #fff; box-shadow: var(--card-shadow); }
-.state-card.tone-positive { border-top-color: var(--success); }
-.state-card.tone-notice { border-top-color: var(--accent); }
-.state-card.tone-attention { border-top-color: #b35b46; }
-.state-card__head { display: flex; align-items: center; gap: 12px; }
-.state-card__icon { display: grid; place-items: center; width: 38px; height: 38px; flex: 0 0 auto; border-radius: 8px; color: #1f4e79; background: var(--blue-soft); font-size: 20px; }
-.state-card__head span { color: var(--muted); font-size: 12px; }
-h3 { margin: 3px 0 0; overflow-wrap: anywhere; color: #172033; font-size: 17px; line-height: 1.35; }
-.state-card__note { min-height: 42px; margin: 12px 0; color: var(--muted); font-size: 13px; line-height: 1.6; }
-.state-card__metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; margin: 0; }
-.state-card__metrics div { min-width: 0; padding: 9px; border-radius: 5px; background: #f7f9fb; }
-dt { color: var(--muted); font-size: 11px; }
-dd { margin: 4px 0 0; overflow-wrap: anywhere; color: #344054; font-size: 13px; font-weight: 700; }
+.state-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 18px 20px;
+  border: 1px solid var(--gl-border);
+  border-top: 3px solid var(--gl-neutral-status);
+  border-radius: var(--gl-radius-md);
+  background: var(--gl-bg-surface);
+  box-shadow: var(--gl-shadow-xs);
+}
+
+.state-card.tone-positive {
+  border-top-color: var(--gl-success);
+}
+
+.state-card.tone-notice {
+  border-top-color: var(--gl-warning);
+}
+
+.state-card.tone-attention {
+  border-top-color: var(--gl-danger);
+}
+
+.state-card__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.state-card__icon {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  flex: 0 0 auto;
+  border-radius: var(--gl-radius-sm);
+  color: var(--gl-brand-strong);
+  background: var(--gl-brand-soft);
+  font-size: 19px;
+}
+
+.state-card__head span {
+  color: var(--gl-text-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+h3 {
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
+  color: var(--gl-text-primary);
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.state-card__note {
+  margin: 12px 0 14px;
+  color: var(--gl-text-secondary);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.state-card__metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+
+.state-card__metrics div {
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--gl-border-subtle);
+  border-radius: var(--gl-radius-sm);
+  background: var(--gl-bg-subtle);
+}
+
+dt {
+  color: var(--gl-text-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+dd {
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+  color: var(--gl-text-primary);
+  font-size: 14px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
 
 @media (max-width: 520px) {
-  .state-card { padding: 14px; }
-  .state-card__note { min-height: 0; }
+  .state-card {
+    padding: 14px;
+  }
 }
 </style>

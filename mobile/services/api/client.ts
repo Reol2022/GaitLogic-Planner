@@ -1,7 +1,7 @@
 import type { HttpMethod, Transport, RequestOperation } from '../../adapters/transport/types';
 
 export class ApiError extends Error {
-  constructor(public readonly code: string, message: string, public readonly status = 0, public readonly retryAfter: number | null = null) { super(message); }
+  constructor(public readonly code: string, message: string, public readonly status = 0, public readonly retryAfter: number | null = null, public readonly reason: string | null = null) { super(message); }
 }
 export interface IdentityPort { token(): string | null; epoch(): number; invalidate(): void }
 function validationHint(data: unknown): string | null {
@@ -56,7 +56,9 @@ export class ApiClient {
           : result.status >= 500 ? '服务暂不可用，请稍后重试' : '请求未完成，请检查填写内容');
         const rawRetry = result.headers?.['Retry-After'] ?? result.headers?.['retry-after'];
         const retry = typeof rawRetry === 'string' && /^\d+$/.test(rawRetry) ? Number(rawRetry) : null;
-        throw new ApiError(`HTTP_${result.status}`, message, result.status, retry);
+        const apiCode = (typeof result.data === 'object' && result.data !== null ? (result.data as { code?: unknown }).code : null);
+        const safeReason = apiCode === 'RESOURCE_NOT_FOUND' || apiCode === 'DATA_UNAVAILABLE' || apiCode === 'INVALID_ARGUMENT' ? apiCode : null;
+        throw new ApiError(`HTTP_${result.status}`, message, result.status, retry, safeReason);
       }
       return result.data as T;
     }).catch((error: unknown) => {

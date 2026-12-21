@@ -71,11 +71,22 @@
             ]"
             @click="selectDay(day)"
           >
-            <span class="day-number">{{ Number(day.date.slice(8, 10)) }}</span>
+            <span class="day-number gl-num">{{ Number(day.date.slice(8, 10)) }}</span>
             <span v-if="day.date === todayString" class="today-badge">今天</span>
-            <span class="day-status">{{ dayStatusSymbol(day) }}</span>
-            <strong>{{ shortMainType(day.main_type) }}</strong>
-            <em v-if="day.planned_distance_km">{{ Number(day.planned_distance_km).toFixed(1) }}km</em>
+            <span v-if="dayStatusSymbol(day)" class="day-status">{{ dayStatusSymbol(day) }}</span>
+            <span
+              v-if="day.main_type"
+              class="day-type-pill"
+              :style="{
+                '--pill-color': typeMeta(day.main_type).color,
+                '--pill-bg': typeMeta(day.main_type).bg,
+                '--pill-border': typeMeta(day.main_type).border,
+              }"
+            >
+              <i class="day-type-dot" aria-hidden="true" />
+              {{ shortMainType(day.main_type) }}
+            </span>
+            <em v-if="day.planned_distance_km" class="gl-num">{{ Number(day.planned_distance_km).toFixed(1) }} km</em>
           </button>
         </div>
       </article>
@@ -150,6 +161,7 @@ import { EditPen, Refresh } from "@element-plus/icons-vue";
 
 import { getTrainingCalendar } from "@/api/trainingCalendar";
 import { getActiveTrainingCycle, listTrainingCycles } from "@/api/trainingCycles";
+import { getTrainingTypeMeta } from "@/utils/trainingTypeStyle";
 import type {
   TrainingCalendarDay,
   TrainingCalendarResult,
@@ -310,18 +322,13 @@ function statusClass(status: WorkoutStatusNormalized) {
   return "is-pending";
 }
 
-function shortMainType(type?: WorkoutMainTypeNormalized | null) {
-  const labels: Partial<Record<WorkoutMainTypeNormalized, string>> = {
-    easy: "E",
-    easy_with_speed: "E+S",
-    interval_speed: "I/R",
-    tempo: "T",
-    recovery: "REC",
-    long_run: "L",
-    rest: "休",
-    mixed: "Mix",
-  };
-  return type ? labels[type] || "" : "";
+function typeMeta(type?: string | null) {
+  return getTrainingTypeMeta(type);
+}
+
+function shortMainType(type?: WorkoutMainTypeNormalized | string | null) {
+  if (!type) return "";
+  return getTrainingTypeMeta(type).shortLabel;
 }
 
 function formatKm(value?: number | string | null) {
@@ -404,29 +411,31 @@ onMounted(async () => {
 
 .calendar-cell {
   position: relative;
-  display: grid;
-  align-content: start;
-  min-height: 96px;
-  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  min-height: 102px;
+  padding: 9px;
   overflow: hidden;
-  border: 1px solid #d9e2ec;
-  border-radius: 8px;
-  color: #172033;
-  background: #ffffff;
+  border: 1px solid var(--gl-border);
+  border-radius: var(--gl-radius-sm);
+  color: var(--gl-text-primary);
+  background: var(--gl-bg-surface);
   text-align: left;
   cursor: pointer;
   transition:
-    border-color 0.18s ease,
-    box-shadow 0.18s ease,
-    transform 0.18s ease,
-    background-color 0.18s ease;
+    border-color var(--gl-duration-fast) var(--gl-ease),
+    box-shadow var(--gl-duration-fast) var(--gl-ease),
+    transform var(--gl-duration-fast) var(--gl-ease),
+    background-color var(--gl-duration-fast) var(--gl-ease);
 }
 
 @media (hover: hover) {
   .calendar-cell:not(.is-blank):hover {
     transform: translateY(-1px);
-    border-color: #9fb5cc;
-    box-shadow: 0 8px 18px rgba(23, 32, 51, 0.08);
+    border-color: var(--gl-brand-border);
+    box-shadow: var(--gl-shadow-sm);
   }
 }
 
@@ -437,33 +446,29 @@ onMounted(async () => {
 }
 
 .calendar-cell.selected {
-  border-color: #2563eb;
-  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.16);
+  border-color: var(--gl-brand);
+  box-shadow: 0 0 0 2px rgba(25, 118, 210, 0.18);
 }
 
 .calendar-cell.is-today {
-  border-color: #2563eb;
-  background:
-    linear-gradient(180deg, rgba(37, 99, 235, 0.08), rgba(255, 255, 255, 0) 62%),
-    #ffffff;
-  box-shadow:
-    inset 0 0 0 2px rgba(37, 99, 235, 0.28),
-    0 10px 22px rgba(37, 99, 235, 0.1);
+  border-color: var(--gl-brand);
+  background: var(--gl-brand-soft);
+  box-shadow: inset 0 0 0 1px var(--gl-brand);
 }
 
 .calendar-cell.is-today.selected {
   box-shadow:
-    inset 0 0 0 2px rgba(37, 99, 235, 0.34),
-    0 0 0 2px rgba(37, 99, 235, 0.18),
-    0 10px 22px rgba(37, 99, 235, 0.1);
+    inset 0 0 0 1px var(--gl-brand),
+    0 0 0 2px rgba(25, 118, 210, 0.22);
 }
 
 .day-number {
   position: relative;
   z-index: 1;
-  color: #172033;
-  font-size: 16px;
-  font-weight: 750;
+  color: var(--gl-text-primary);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.2;
 }
 
 .day-status {
@@ -473,14 +478,14 @@ onMounted(async () => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 24px;
-  height: 22px;
-  padding: 0 6px;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 5px;
   border-radius: 6px;
-  color: #64748b;
-  background: rgba(255, 255, 255, 0.82);
-  font-size: 12px;
-  font-weight: 850;
+  color: var(--gl-text-muted);
+  background: rgba(255, 255, 255, 0.85);
+  font-size: 11px;
+  font-weight: 700;
   line-height: 1;
 }
 
@@ -488,29 +493,50 @@ onMounted(async () => {
   position: absolute;
   right: 7px;
   bottom: 7px;
+  z-index: 2;
   padding: 2px 7px;
-  border-radius: 999px;
-  color: #ffffff;
-  background: #2563eb;
-  font-size: 11px;
-  font-weight: 800;
+  border-radius: var(--gl-radius-pill);
+  color: #ffffff !important;
+  background: var(--gl-brand) !important;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.3;
 }
 
-.calendar-cell strong {
+.day-type-pill {
   position: relative;
   z-index: 1;
-  margin-top: 15px;
-  color: #2563eb;
-  font-size: 13px;
-  letter-spacing: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+  padding: 2px 7px;
+  border: 1px solid var(--pill-border);
+  border-radius: var(--gl-radius-pill);
+  background: var(--pill-bg);
+  color: var(--pill-color);
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1.3;
+  max-width: 100%;
+  white-space: nowrap;
+}
+
+.day-type-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--pill-color);
+  flex-shrink: 0;
 }
 
 .calendar-cell em {
   position: relative;
   z-index: 1;
-  margin-top: 4px;
-  color: #667085;
-  font-size: 12px;
+  margin-top: auto;
+  color: var(--gl-text-secondary);
+  font-size: 11px;
+  font-weight: 600;
   font-style: normal;
 }
 
@@ -680,27 +706,34 @@ onMounted(async () => {
   }
 
   .calendar-cell {
-    min-height: 70px;
-    padding: 6px;
+    min-height: 74px;
+    padding: 5px 4px;
+    gap: 3px;
     border-radius: 7px;
   }
 
   .day-number {
-    font-size: 14px;
+    font-size: 12px;
   }
 
   .day-status {
-    top: 4px;
-    right: 4px;
-    min-width: 20px;
-    height: 19px;
-    padding: 0 4px;
+    top: 3px;
+    right: 3px;
+    min-width: 15px;
+    height: 16px;
+    padding: 0 3px;
+    font-size: 9px;
+  }
+
+  .day-type-pill {
+    margin-top: 4px;
+    padding: 1px 4px;
+    gap: 3px;
     font-size: 10px;
   }
 
-  .calendar-cell strong {
-    margin-top: 10px;
-    font-size: 12px;
+  .day-type-dot {
+    display: none;
   }
 
   .calendar-cell em {
@@ -708,10 +741,10 @@ onMounted(async () => {
   }
 
   .today-badge {
-    right: 4px;
-    bottom: 4px;
-    padding: 1px 5px;
-    font-size: 10px;
+    right: 3px;
+    bottom: 3px;
+    padding: 1px 4px;
+    font-size: 9px;
   }
 }
 </style>

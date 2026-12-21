@@ -13,12 +13,12 @@ withDefaults(defineProps<{ loading: boolean; error: string; empty?: boolean; emp
 defineEmits<{ (event: 'retry'): void }>()
 </script>
 <style scoped>
-.state-panel { padding:14px 16px; margin:8px 0 14px; background-color:var(--tone-control); border-radius:12px; }
-.state-copy { color:var(--tone-muted); font-size:14px; line-height:22px; }
-.state-dark { background-color:var(--tone-control); }
-.state-dark-copy { color:var(--tone-muted); }
-.state-dark-error { color:var(--tone-error); }
-.loading-lines { display:flex; flex-direction:column; }
-.loading-bar { height:8px; width:72%; border-radius:4px; margin-bottom:7px; background-color:var(--tone-line); }
-.loading-short { width:38%; }
+.state-panel { padding: 14px 16px; margin: 8px 0 12px; background-color: var(--tone-surface); border: 1px solid; border-color: var(--tone-line); border-radius: 12px; }
+.state-copy { color: var(--tone-muted); font-size: 13px; line-height: 21px; }
+.state-dark { background-color: var(--tone-control); border-color: var(--tone-line); }
+.state-dark-copy { color: var(--tone-muted); }
+.state-dark-error { color: var(--tone-error); }
+.loading-lines { display: flex; flex-direction: column; }
+.loading-bar { height: 9px; width: 72%; border-radius: 5px; margin-bottom: 8px; background-color: var(--tone-control); }
+.loading-short { width: 42%; }
 </style>

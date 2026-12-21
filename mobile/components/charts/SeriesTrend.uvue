@@ -36,12 +36,12 @@ const lines = computed((): Line[] => {
 })
 </script>
 <style scoped>
-.trend-scroll { height: 184px; margin-top: 10px; margin-bottom: 10px; }
-.trend-canvas { position: relative; height: 180px; }
+.trend-scroll { height: 186px; margin-top: 10px; margin-bottom: 8px; }
+.trend-canvas { position: relative; height: 182px; }
 .trend-baseline { position: absolute; top: 128px; left: 0; height: 1px; background-color: var(--tone-line); }
-.trend-column { position: absolute; top: 0; width: 54px; height: 180px; }
-.trend-dot { position: absolute; left: 24px; width: 6px; height: 6px; background-color: var(--tone-brand); border-radius: 3px; }
-.trend-line { position: absolute; height: 2px; background-color: #6fa9df; transform-origin: 0% 50%; }
-.trend-value { position: absolute; top: 142px; width: 54px; text-align: center; font-size: 10px; color: var(--tone-muted); }
-.trend-date { position: absolute; top: 160px; width: 54px; text-align: center; font-size: 10px; color: var(--tone-muted); }
+.trend-column { position: absolute; top: 0; width: 54px; height: 182px; }
+.trend-dot { position: absolute; left: 23px; width: 8px; height: 8px; background-color: var(--tone-brand); border-radius: 4px; }
+.trend-line { position: absolute; height: 2px; background-color: var(--tone-brand); opacity: 0.7; transform-origin: 0% 50%; }
+.trend-value { position: absolute; top: 142px; width: 54px; text-align: center; font-size: 11px; font-weight: 600; color: var(--tone-text-secondary); font-variant-numeric: tabular-nums; }
+.trend-date { position: absolute; top: 161px; width: 54px; text-align: center; font-size: 10px; color: var(--tone-muted); font-variant-numeric: tabular-nums; }
 </style>

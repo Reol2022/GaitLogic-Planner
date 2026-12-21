@@ -11,11 +11,14 @@ export class AuthSession {
   constructor(public readonly state: AuthState, private storage: StoragePort, private tokenKey = TOKEN_KEY) { this.state.token = storage.get(tokenKey); }
   connect(client: ApiClient) { this.client = client; }
   epoch() { return this.generation; }
-  onInvalidate(handler: () => void): void { this.invalidationHandlers.push(handler); }
+  onInvalidate(handler: () => void): () => void {
+    this.invalidationHandlers.push(handler);
+    return () => { this.invalidationHandlers = this.invalidationHandlers.filter(value => value !== handler); };
+  }
   invalidate() {
     this.generation++; this.client?.abortAll();
     this.storage.remove(this.tokenKey); this.state.token = null; this.state.user = null; this.state.ready = true; this.restoring = null;
-    for (const handler of this.invalidationHandlers) { try { handler(); } catch { /* Cleanup must not prevent identity invalidation. */ } }
+    for (const handler of this.invalidationHandlers.slice()) { try { handler(); } catch { /* Cleanup must not prevent identity invalidation. */ } }
   }
   logout() { this.invalidate(); }
   async login(username: string, password: string) {

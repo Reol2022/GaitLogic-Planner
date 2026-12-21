@@ -118,22 +118,13 @@ onMounted(async () => {
 <style scoped>
 .register-auth-page {
   position: relative;
-  display: block;
-  min-height: 100vh;
-  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  overflow-x: hidden;
   background:
-    linear-gradient(90deg, rgba(4, 10, 18, 0.2), rgba(10, 19, 34, 0.36)),
+    linear-gradient(105deg, rgba(15, 23, 42, 0.72) 0%, rgba(15, 23, 42, 0.45) 55%, rgba(15, 23, 42, 0.65) 100%),
     url("../assets/login-runner-bg.png") center / cover no-repeat;
-}
-
-.register-auth-page::after {
-  position: absolute;
-  inset: 68px 0 0;
-  pointer-events: none;
-  content: "";
-  background:
-    linear-gradient(90deg, rgba(5, 12, 22, 0.08) 0%, rgba(5, 12, 22, 0.18) 46%, rgba(5, 12, 22, 0.34) 100%),
-    linear-gradient(0deg, rgba(3, 7, 12, 0.28), transparent 34%);
 }
 
 .register-topbar {
@@ -141,124 +132,144 @@ onMounted(async () => {
   z-index: 2;
   display: flex;
   align-items: center;
-  height: 70px;
-  padding: 0 24px;
-  background: #151515;
-  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06);
+  height: 62px;
+  padding: 0 clamp(20px, 4vw, 48px);
+  background: rgba(15, 23, 42, 0.88);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 .register-brand {
   color: #ffffff;
-  font-size: 34px;
-  font-weight: 300;
-  letter-spacing: -1px;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
   line-height: 1;
 }
 
 .register-stage {
   position: relative;
   z-index: 1;
+  flex: 1;
   display: grid;
-  grid-template-columns: minmax(320px, 1fr) 494px minmax(24px, 0.72fr);
-  min-height: calc(100vh - 118px);
-  padding-top: 34px;
+  grid-template-columns: minmax(280px, 1fr) minmax(320px, 444px);
+  align-items: center;
+  gap: clamp(28px, 5vw, 72px);
+  width: min(100%, 1240px);
+  margin: 0 auto;
+  padding: clamp(20px, 4vw, 42px) clamp(20px, 4vw, 48px);
 }
 
 .register-caption {
   align-self: end;
-  max-width: 520px;
-  margin: 0 0 74px clamp(24px, 5vw, 82px);
+  max-width: 500px;
+  padding-bottom: 24px;
   color: #ffffff;
-  text-shadow: 0 2px 20px rgba(0, 0, 0, 0.36);
+  text-shadow: 0 4px 24px rgba(0, 0, 0, 0.4);
 }
 
 .register-caption span {
-  display: block;
-  margin-bottom: 12px;
-  color: rgba(255, 255, 255, 0.8);
-  font-size: 14px;
-  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 12px;
+  margin-bottom: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.48);
+  color: #e2e8f0;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
 }
 
 .register-caption strong {
   display: block;
-  font-size: clamp(28px, 3vw, 44px);
-  font-weight: 760;
-  line-height: 1.16;
+  font-size: clamp(28px, 3vw, 40px);
+  font-weight: 700;
+  line-height: 1.24;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+  word-break: keep-all;
 }
 
 .register-panel {
-  align-self: start;
+  align-self: center;
   width: 100%;
   margin: 0;
-  padding: 30px 34px 28px;
-  border: 0;
-  border-radius: 0;
+  padding: 28px 32px 24px;
+  border: 1px solid var(--gl-border);
+  border-radius: var(--gl-radius-lg);
   background: rgba(255, 255, 255, 0.98);
-  box-shadow: 0 16px 38px rgba(0, 0, 0, 0.28);
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.34);
 }
 
 .register-panel h2 {
-  color: #05070a;
-  font-size: 28px;
-  font-weight: 500;
-  letter-spacing: 0;
+  color: var(--gl-text-primary);
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
 }
 
 .register-divider {
   height: 1px;
-  margin: 16px 0;
-  background: #e9e2d4;
+  margin: 14px 0 18px;
+  background: var(--gl-border-subtle);
 }
 
 .register-panel :deep(.el-form-item) {
-  margin-bottom: 15px;
+  margin-bottom: 14px;
 }
 
 .register-panel :deep(.el-form-item__label) {
-  color: #05070a;
-  font-size: 15px;
-  font-weight: 760;
+  color: var(--gl-text-primary);
+  font-size: 13px;
+  font-weight: 650;
 }
 
 .register-panel :deep(.el-input__wrapper) {
-  border-radius: 2px;
-  background: #eef4ff;
-  box-shadow: 0 0 0 1px #d3dbe8 inset;
+  border-radius: var(--gl-radius-sm);
+  background: var(--gl-bg-subtle);
+  box-shadow: 0 0 0 1px var(--gl-border) inset;
 }
 
 .register-panel :deep(.el-input__wrapper.is-focus) {
   background: #ffffff;
-  box-shadow: 0 0 0 1px #1976d2 inset;
+  box-shadow:
+    0 0 0 1px var(--gl-brand) inset,
+    0 0 0 3px rgba(25, 118, 210, 0.14);
 }
 
 .register-panel .auth-submit {
   width: 100%;
-  height: 42px;
+  height: 44px;
   margin-top: 6px;
-  border-radius: 3px;
-  font-size: 16px;
+  border-radius: var(--gl-radius-sm);
+  font-size: 15px;
+  font-weight: 650;
 }
 
 .register-panel .auth-switch {
-  margin-top: 18px;
-  color: #05070a;
-  font-size: 15px;
+  margin-top: 16px;
+  color: var(--gl-text-secondary);
+  font-size: 14px;
   text-align: center;
 }
 
 .register-panel .auth-switch a {
-  color: #05070a;
-  font-weight: 500;
+  color: var(--gl-brand);
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.register-panel .auth-switch a:hover {
   text-decoration: underline;
 }
 
-@media (max-width: 980px) {
+@media (max-width: 960px) {
   .register-stage {
-    display: flex;
-    justify-content: center;
-    min-height: calc(100vh - 118px);
-    padding: 34px 18px;
+    grid-template-columns: 1fr;
+    justify-items: center;
+    padding: 20px 16px;
   }
 
   .register-caption {
@@ -266,27 +277,27 @@ onMounted(async () => {
   }
 
   .register-panel {
-    max-width: 494px;
+    max-width: 444px;
   }
 }
 
 @media (max-width: 560px) {
   .register-topbar {
-    height: 62px;
+    height: 54px;
+    padding: 0 16px;
   }
 
   .register-brand {
-    font-size: 28px;
+    font-size: 20px;
   }
 
   .register-stage {
-    min-height: calc(100vh - 132px);
-    padding: 24px 14px;
+    padding: 16px 14px;
   }
 
   .register-panel {
-    padding: 24px 20px;
+    padding: 22px 18px 20px;
+    border-radius: var(--gl-radius-md);
   }
-
 }
 </style>

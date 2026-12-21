@@ -109,11 +109,21 @@ onMounted(async () => {
 }
 
 .shortcut-card {
-  padding: 16px;
-  border: 1px solid var(--card-border);
-  border-radius: var(--card-radius);
-  background: #ffffff;
-  box-shadow: var(--card-shadow);
+  padding: 16px 18px;
+  border: 1px solid var(--gl-border);
+  border-radius: var(--gl-radius-md);
+  background: var(--gl-bg-surface);
+  box-shadow: var(--gl-shadow-xs);
+  transition:
+    border-color var(--gl-duration-fast) var(--gl-ease),
+    box-shadow var(--gl-duration-fast) var(--gl-ease),
+    transform var(--gl-duration-fast) var(--gl-ease);
+}
+
+.shortcut-card:hover {
+  border-color: var(--gl-brand-border);
+  box-shadow: var(--gl-shadow-sm);
+  transform: translateY(-1px);
 }
 
 .shortcut-card .el-icon,

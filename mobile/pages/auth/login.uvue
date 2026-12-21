@@ -21,9 +21,12 @@ import { useTheme } from '../../services/theme'
 import { ref } from 'vue'
 import { onShow, onHide, onUnload } from '@dcloudio/uni-app'
 import { auth, platform } from '../../services/runtime'
-import { getApiBaseUrl, setApiBaseUrl } from '../../config/environment'
+import { buildEnvironment, getApiBaseUrl, setApiBaseUrl } from '../../config/environment'
 import { ApiError } from '../../services/api/client'
-const baseUrl = ref(''); const username = ref(''); const password = ref(''); const error = ref(''); const saved = ref(''); const loading = ref(false)
+// TODO(pre-release): remove temporary dev test credentials before production release.
+const tempDevUsername = buildEnvironment === 'development' ? 'demo' : ''
+const tempDevPassword = buildEnvironment === 'development' ? 'demo123456' : ''
+const baseUrl = ref(''); const username = ref(tempDevUsername); const password = ref(tempDevPassword); const error = ref(''); const saved = ref(''); const loading = ref(false)
 const advanced = ref(false)
 let generation = 0
 function saveAddress(): boolean {
@@ -50,7 +53,11 @@ async function submit(): Promise<void> {
   finally { if (current === generation) { loading.value = false; password.value = '' } }
 }
 function stop(): void { generation++; if (loading.value) auth.logout(); loading.value = false; password.value = '' }
-onShow(() => { baseUrl.value = getApiBaseUrl() }); onHide(stop); onUnload(stop)
+onShow(() => {
+  baseUrl.value = getApiBaseUrl()
+  if (tempDevUsername && !username.value) username.value = tempDevUsername
+  if (tempDevPassword && !password.value) password.value = tempDevPassword
+}); onHide(stop); onUnload(stop)
 const themeClass = useTheme()
 </script>
 <style>

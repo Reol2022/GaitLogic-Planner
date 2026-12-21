@@ -1,6 +1,8 @@
 // Minimal static-analysis boundary, NOT a substitute for the HBuilderX compiler
 // or a claim that every uni API is implemented on each native target.
+declare const process: { readonly env: { readonly NODE_ENV?: string } };
 declare const uni: {
+  createSelectorQuery?(): unknown;
   getWindowInfo(): { windowWidth: number; statusBarHeight?: number; safeArea?: { top: number } };
   getMenuButtonBoundingClientRect(): { top: number; bottom: number; left: number };
   chooseFile(options: { count: number; type: string; extension: string[]; success(result: { tempFiles: Array<{ name: string; path: string; size: number }> }): void; fail(error: { errCode?: number }): void }): void;
@@ -28,6 +30,7 @@ declare module '@dcloudio/uni-app' {
   export function onHide(fn: () => void): void;
   export function onUnload(fn: () => void): void;
   export function onLoad(fn: (query: Record<string, string | undefined>) => void): void;
+  export function onShareAppMessage(fn: () => { title: string; path: string }): void;
 }
 declare module '*.uvue' { const component: import('vue').DefineComponent; export default component; }
 declare function defineProps<T>(): T;

@@ -1,5 +1,5 @@
 """Single source for public MCP discovery metadata and accepted arguments."""
-PRODUCT_VERSION = '0.17.3'
+PRODUCT_VERSION = '0.18.0'
 MCP_SERVER_VERSION = PRODUCT_VERSION + '-facts-v3.4-quality'
 TOOL_ARGUMENTS = {
     'get_today_plan': frozenset(),
