@@ -35,7 +35,7 @@ def _app_version() -> str:
     try:
         return version("gaitlogic-planner")
     except PackageNotFoundError:
-        return "0.17.1"
+        return "0.17.2"
 
 
 @lru_cache(maxsize=1)
