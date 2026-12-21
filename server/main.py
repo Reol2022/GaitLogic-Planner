@@ -79,7 +79,7 @@ def create_app() -> FastAPI:
 
     app = FastAPI(
         title="Gaitlogic Planner API",
-        version="0.17.2",
+        version="0.17.3",
         description="Backend API for training plans, logs, dashboard stats, and pace rules.",
         lifespan=lifespan,
     )
