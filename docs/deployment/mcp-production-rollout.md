@@ -89,7 +89,7 @@ bash /path/to/mcp_production_readonly_audit.sh
 部署后分别验证原 Web/API、无令牌拒绝、OAuth discovery、PKCE、重启后授权状态、工具调用、双用户隔离及日志脱敏。失败时执行已演练的回滚。以上均未执行。
 
 
-## Google Gemini OAuth 兼容补丁（候选，尚未上线）
+## Google Gemini OAuth 兼容补丁（v0.17.3，已上线）
 
 ### 根因和实现
 
@@ -133,4 +133,4 @@ Nginx 生产只读检查已确认 `/oauth/` 前缀路由及两个域根 discover
 
 批准后记录当前发布提交、备份共享配置，发布后重启后端使 Settings 生效。检查 protected-resource 与三个 discovery 路径，核验现有 ChatGPT 授权及合成 Gemini OAuth 连接。回滚时恢复原发布代码及白名单配置，重启服务，使用现有 OAuth 表及签名密钥；无需恢复数据库快照或删除新旧客户端及授权记录。若需撤销单个恶意或有问题的授权，使用现有用户撤销流程。
 
-实际 Google UI 登录、Google 发出的 DCR/Token 请求、真实客户端续期与 MCP 调用仍为 UNVERIFIED；本地 TCP 使用合成回调和真实 MySQL，不等同于 Google 实际接入。生产现有 ChatGPT Token 本次未重新使用，生产部署尚未执行。
+实际 Google UI 登录、Google 发出的 DCR/Token 请求、真实客户端续期与 MCP 调用仍为 UNVERIFIED；本地 TCP 使用合成回调和真实 MySQL，不等同于 Google 实际接入。生产现有 ChatGPT Token 本次未重新使用。2026-12-21 已发布 cfd6155，三个 discovery 路径、两个生产域名健康、原有 Scope 和未认证保护、Web/Admin 资源及 Garmin Smart Sync 恢复均已验证。配置已备份，未执行数据库迁移。
