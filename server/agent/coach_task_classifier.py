@@ -5,6 +5,7 @@ from zoneinfo import ZoneInfo
 
 from server.agent.coach_analysis_task import FOCUSED_ANALYSIS_KINDS, is_non_owner_training_subject, is_daily_recommendation_request, rechecks_run, resolve_analysis_task
 from server.agent.enums import AgentIntent
+from server.agent.coaching_task_policy import is_race_scheduling_request
 from server.agent.schemas import AgentConversationMessage
 
 
@@ -65,6 +66,8 @@ class CoachTaskClassifier:
                 return AgentIntent.TODAY_RECOMMENDATION
         if is_daily_recommendation_request(normalized):
             return AgentIntent.TODAY_RECOMMENDATION
+        if is_race_scheduling_request(normalized):
+            return AgentIntent.PLAN_ADJUSTMENT_ANALYSIS
         if re.search(r"(?:我|我的|当前|最近|my |current).{0,30}(?:vdot|跑力|竞技能力|比赛能力|成绩预测|配速档案|pb)",normalized,re.I):
             return AgentIntent.PERSONAL_TRAINING_ANALYSIS
         if any(marker in normalized for marker in cls._STATUS_MARKERS):

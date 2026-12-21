@@ -2,8 +2,9 @@ from __future__ import annotations
 
 from server.agent.enums import AgentIntent
 from server.agent.coaching_inference import PROMPT_RULES
+from server.agent.coaching_task_policy import task_response_instructions
 
-COACH_AGENT_PROMPT_VERSION = "coach-agent-system-1.13.0"
+COACH_AGENT_PROMPT_VERSION = "coach-agent-system-1.14.0"
 
 _BASE = f"""GaitLogic Coach Agent system instructions
 Version: {COACH_AGENT_PROMPT_VERSION}
@@ -291,6 +292,7 @@ def build_coach_agent_system_prompt(
     *,
     intent: AgentIntent | None = None,
     message: str = "",
+    analysis_task: str | None = None,
     final_retry: bool = False,
     retry_intent: AgentIntent | None = None,
 ) -> str:
@@ -309,6 +311,10 @@ def build_coach_agent_system_prompt(
     ))
     style = reply_style(message, intent)
     prompt += f"\nAnswer style {style}: {_STYLE[style]} Preserve required safety warnings and JSON format.\n"
+    task_instructions = task_response_instructions(intent, message, analysis_task)
+    if task_instructions and analysis_task == "PERIOD_ANALYSIS":
+        prompt = prompt.replace("Use one referenced activity per line for its quantities.", "If the user asks for individual activities, scope each quantity to its own activity.")
+    prompt += task_instructions
     if not final_retry:
         return prompt
     if retry_intent == AgentIntent.EXPLAIN_RUNNER_STATE:

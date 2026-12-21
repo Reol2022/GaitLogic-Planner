@@ -75,6 +75,34 @@ def parse_race_context(message: str, current_time: datetime) -> RaceContext | No
     if not any(marker in text for marker in ("比赛", "半马", "马拉松", "race")):
         return None
     today = current_time.date()
+    explicit = next((match for match in re.finditer(
+        r"(?:(20\d{2})[年/-])?(\d{1,2})[月/-](\d{1,2})[日号]?", text
+    ) if (re.match(r"[^，。！？,]{0,12}(?:比赛|半马|全马|马拉松|race)", text[match.end():])
+           or re.search(r"(?:比赛|半马|全马|马拉松|race)[^，。！？,]{0,12}$", text[:match.start()]))), None)
+    if explicit:
+        year = int(explicit.group(1)) if explicit.group(1) else today.year
+        month, day = int(explicit.group(2)), int(explicit.group(3))
+        try:
+            target = date(year, month, day)
+            if explicit.group(1) is None and target < today:
+                target = target.replace(year=year + 1)
+        except ValueError:
+            return None
+        if today <= target <= today + timedelta(days=366):
+            return RaceContext(target, "USER_EXPLICIT_DATE")
+    # A date written as '27号某半马' can disambiguate '下周日'.
+    # Restrict it to a nearby race mention and a valid upcoming calendar day.
+    day_only = re.search(r"(?<![\d月/-])(\d{1,2})[号日](?=[^，。！？,]{0,12}(?:比赛|半马|全马|马拉松))", text)
+    if day_only:
+        calendar_month = today.replace(day=1)
+        if int(day_only[1]) < today.day:
+            calendar_month = (calendar_month + timedelta(days=32)).replace(day=1)
+        try:
+            target = calendar_month.replace(day=int(day_only[1]))
+        except ValueError:
+            return None
+        if today <= target <= today + timedelta(days=31):
+            return RaceContext(target, "USER_EXPLICIT_DATE")
     weekday = re.search(
         r"(本|这|下)(?:周|星期)([一二三四五六日天])(?=[^，。！？,]{0,12}(?:比赛|半马|全马|马拉松))", text
     )
@@ -91,16 +119,4 @@ def parse_race_context(message: str, current_time: datetime) -> RaceContext | No
         weeks = {"一": 1, "两": 2, "二": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8}.get(raw, int(raw) if raw.isdigit() else 0)
         if 1 <= weeks <= 8:
             return RaceContext(today + timedelta(weeks=weeks), "USER_RELATIVE_DATE")
-    explicit = re.search(r"(?:(20\d{2})[年/-])?(\d{1,2})[月/-](\d{1,2})[日号]?", text)
-    if explicit:
-        year = int(explicit.group(1)) if explicit.group(1) else today.year
-        month, day = int(explicit.group(2)), int(explicit.group(3))
-        try:
-            target = date(year, month, day)
-            if explicit.group(1) is None and target < today:
-                target = target.replace(year=year + 1)
-        except ValueError:
-            return None
-        if today <= target <= today + timedelta(days=366):
-            return RaceContext(target, "USER_EXPLICIT_DATE")
     return None

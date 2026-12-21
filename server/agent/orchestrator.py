@@ -595,6 +595,7 @@ class GaitLogicCoachAgent:
                 system_instructions=build_coach_agent_system_prompt(
                     message=request.message,
                     intent=request.intent,
+                    analysis_task=context.analysis_task,
                     final_retry=final_retry,
                     retry_intent=request.intent if final_retry else None,
                 ),

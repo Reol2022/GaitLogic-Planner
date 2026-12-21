@@ -14,6 +14,7 @@ from pydantic import ValidationError
 from planner_core.config import Settings
 from server.agent.capabilities import active_execution_context
 from server.agent.execution_path import safety_sensitive
+from server.agent.coaching_task_policy import project_coaching_context, selected_response_decision_contract
 from server.agent.enums import AgentIntent, AgentRiskLevel, AgentTraceEventType, AgentTraceStatus
 from server.agent.errors import AgentErrorCode
 from server.agent.gateway import AgentExecutionState, AgentLLMGateway
@@ -186,7 +187,7 @@ def provider_context_payload(context: AgentContext) -> dict[str, Any]:
         }
         for reference_id, item in knowledge_catalog.items.items()
     ]
-    return _redact_tree(payload)
+    return _redact_tree(project_coaching_context(context, payload))
 
 
 def _fit_history(messages: list[dict], *, tools, response_format, limit: int) -> tuple[list[dict], int]:
@@ -692,6 +693,9 @@ class OpenAICompatibleAgentGateway(AgentLLMGateway):
             "request": redact_provider_text(user_message),
             "context": safe_context,
         }
+        decision_contract = selected_response_decision_contract(context, user_message)
+        if decision_contract is not None:
+            provider_request["coaching_task_contract"] = decision_contract
         if context.intent == AgentIntent.TODAY_RECOMMENDATION:
             # Keep the most failure-prone TODAY constraints adjacent to the
             # request payload. These are server-owned and cannot be changed by

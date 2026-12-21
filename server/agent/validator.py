@@ -4,6 +4,7 @@ import re
 
 from pydantic import ValidationError
 
+from server.agent.coaching_task_policy import period_classification_errors
 from server.agent.coaching_inference import coaching_inference_violations
 from server.agent.enums import AgentIntent, AgentRiskLevel, AgentToolStatus
 from server.agent.errors import AgentErrorCode
@@ -484,6 +485,10 @@ class AgentResponseValidator:
                 for match in _NUMBER_WITH_TRAINING_UNIT.finditer(text)
             ):
                 reject(AgentErrorCode.AGENT_VALIDATION_FAILED, "UNSUPPORTED_TRAINING_NUMBER")
+        if final:
+            for reason in period_classification_errors("\n".join(value for value in (output.answer, output.summary) if value), context):
+                reject(AgentErrorCode.AGENT_VALIDATION_FAILED, reason)
+
         if final and context.analysis_task in {"TODAY_WORKOUT_ANALYSIS", "ACTIVITY_ANALYSIS", "RACE_REVIEW"}:
             for reason in _focused_claim_errors("\n".join(x for x in (output.answer, output.summary) if x), context):
                 reject(AgentErrorCode.AGENT_VALIDATION_FAILED, reason)

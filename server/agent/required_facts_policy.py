@@ -9,9 +9,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+import re
 from typing import Literal
 
 from server.agent.coach_analysis_task import AnalysisTask
+from server.agent.coaching_task_policy import imminent_race_schedule
 from server.agent.enums import AgentIntent
 from server.agent.training_date_range import parse_race_context, parse_training_date_range
 
@@ -228,6 +230,15 @@ def resolve_required_facts_policy(
                 knowledge_retrieval="never",
             )
         if race:
+            # Imminent race scheduling uses the last seven days of individual
+            # sessions and current Runner State for broader load context.
+            # Explicit requested review windows retain their original scope.
+            if (requested.kind == "ROLLING_28_DAYS" and not re.search(r"最近|近[\d一二三四]|过去|last 28", message, re.I)
+                    and imminent_race_schedule(intent, message, current_time)):
+                start = current_time.date() - timedelta(days=6)
+                recent_args.update(start_date=start.isoformat(), range_kind="ROLLING_7_DAYS",
+                                   range_label="最近 7 天", limit=20)
+                quality_args.update(window_days=7, start_date=start.isoformat())
             return RequiredFactsPolicy(
                 intent=intent,
                 required_fact_set=("runner_state", "recent_training", "current_cycle", "future_plan", "data_quality"),
