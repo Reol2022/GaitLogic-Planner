@@ -1,9 +1,18 @@
+from pathlib import Path
 import re
+import tomllib
 
 from fastapi.testclient import TestClient
 
 from server.main import app, create_app
 from tests.openapi_assertions import get_openapi_routes
+
+
+def _declared_product_version() -> str:
+    pyproject = tomllib.loads(
+        (Path(__file__).resolve().parents[1] / "pyproject.toml").read_text(encoding="utf-8")
+    )
+    return str(pyproject["project"]["version"]).strip()
 
 
 def test_app_can_be_created() -> None:
@@ -19,12 +28,13 @@ def test_health_route_works_without_database() -> None:
 
 
 def test_version_route_exposes_only_safe_build_fingerprint() -> None:
+    declared_version = _declared_product_version()
     client = TestClient(app)
     response = client.get("/api/system/version")
     assert response.status_code == 200
     payload = response.json()
     assert set(payload) == {"app_version", "git_commit", "environment", "build_time"}
-    assert payload["app_version"] == "0.17.1"
+    assert payload["app_version"] == declared_version == app.version
     assert re.fullmatch(r"(?:unknown|[0-9a-f]{7,40})", payload["git_commit"])
     assert "Gaitlogic-planner" not in str(payload)
 

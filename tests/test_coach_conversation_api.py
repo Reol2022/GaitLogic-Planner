@@ -15,7 +15,7 @@ from planner_core.database.models import UserAccount
 from server.agent.enums import AgentIntent, AgentRiskLevel
 from server.api.deps import get_current_user, get_db
 from server.api.routes import coach as coach_routes
-from server.main import app
+from server.main import create_app
 from server.schemas.coach_agent import CoachQueryResponse
 from server.services.coach_conversation_service import CoachConversationService
 
@@ -87,6 +87,7 @@ def conversation_client(monkeypatch):
     def override_current_user():
         return session.get(UserAccount, identity["user_id"])
 
+    app = create_app()
     _FakeCoach.contexts = []
     monkeypatch.setattr(coach_routes, "CoachConversationService", _ConversationServiceUnderTest)
     app.dependency_overrides[get_db] = override_get_db

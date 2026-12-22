@@ -2,6 +2,8 @@
 import asyncio
 import json
 from datetime import date
+from pathlib import Path
+import tomllib
 from unittest.mock import Mock
 
 from mcp import Client
@@ -18,6 +20,12 @@ from planner_core.config import get_settings
 
 
 def test_resource_capabilities_match_actual_tools_and_schema():
+    declared_version = str(
+        tomllib.loads(
+            (Path(__file__).resolve().parents[1] / 'pyproject.toml').read_text(encoding='utf-8')
+        )['project']['version']
+    ).strip()
+
     async def run():
         async with Client(create_mcp_server()) as client:
             tools=(await client.list_tools()).tools
@@ -25,8 +33,9 @@ def test_resource_capabilities_match_actual_tools_and_schema():
             return tools,json.loads(resource.contents[0].text)['data']
     tools,data=asyncio.run(run())
     assert set(data['exposed_tools'])=={tool.name for tool in tools}==set(TOOL_ARGUMENTS)
-    assert data['product_version']==PRODUCT_VERSION=='0.17.1'
+    assert data['product_version']==PRODUCT_VERSION==declared_version
     assert data['mcp_server_version']==MCP_SERVER_VERSION
+    assert MCP_SERVER_VERSION.startswith(f'{PRODUCT_VERSION}-')
     assert data['tool_scopes']['get_recovery_trend']=='mcp:recovery:read'
     assert data['pagination']['first_cursor']=='first'
     assert set(next(t for t in tools if t.name=='get_recent_training').input_schema['properties'])==TOOL_ARGUMENTS['get_recent_training']

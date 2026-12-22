@@ -6,6 +6,7 @@ import tomllib
 from pathlib import Path
 
 from server.main import app
+from server.mcp.catalog import MCP_SERVER_VERSION, PRODUCT_VERSION
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -41,6 +42,19 @@ def test_release_version_declarations_are_consistent() -> None:
     assert package_json["version"] == EXPECTED_VERSION
     assert package_lock["version"] == EXPECTED_VERSION
     assert package_lock["packages"][""]["version"] == EXPECTED_VERSION
+    assert PRODUCT_VERSION == EXPECTED_VERSION
+    assert MCP_SERVER_VERSION.startswith(f"{EXPECTED_VERSION}-")
+
+    # Mobile app maintains its own independent version track; validate internal consistency.
+    mobile_pkg = json.loads(
+        (PROJECT_ROOT / "mobile" / "package.json").read_text(encoding="utf-8")
+    )
+    mobile_env = (PROJECT_ROOT / "mobile" / "config" / "environment.ts").read_text(
+        encoding="utf-8"
+    )
+    match = re.search(r"export const mobileVersion\s*=\s*'([^']+)'", mobile_env)
+    assert match is not None
+    assert mobile_pkg["version"] == match.group(1)
 
 
 def test_frontend_version_is_derived_from_package_json() -> None:
