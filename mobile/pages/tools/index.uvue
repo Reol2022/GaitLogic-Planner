@@ -43,7 +43,7 @@ const groups = [
   ] },
 ]
 onShow(() => { void requireAuth() })
-const navSwipe = tabSwipe('/pages/workspace/index', path => platform.tab(path))
+const navSwipe = tabSwipe('/pages/tools/index', path => platform.tab(path))
 const themeClass = useTheme(true)
 </script>
 <style>

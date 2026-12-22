@@ -49,12 +49,12 @@ test('normal login has only account fields and a collapsed connection section', 
 test('tools have a first-level tab while statistics remain reachable from training and tools', () => {
   const config = JSON.parse(fs.readFileSync(path.join(root, 'pages.json'), 'utf8'));
   assert.deepEqual(config.tabBar.list.map(item => item.text), ['今日', '训练', 'Gilo', '工具', '我的']);
-  assert.equal(config.tabBar.list[3].pagePath, 'pages/workspace/index');
-  for (const page of ['training/index', 'workspace/index']) {
+  assert.equal(config.tabBar.list[3].pagePath, 'pages/tools/index');
+  for (const page of ['training/index', 'tools/index']) {
     assert.match(fs.readFileSync(path.join(root, 'pages/' + page + '.uvue'), 'utf8'), /\/pages\/analytics\/index/);
   }
   const profile = fs.readFileSync(path.join(root, 'pages/profile/index.uvue'), 'utf8');
-  assert.doesNotMatch(profile, /platform\.navigate\('\/pages\/workspace\/index'\)/);
+  assert.doesNotMatch(profile, /platform\.navigate\('\/pages\/(?:workspace|tools)\/index'\)/);
 });
 
 test('mobile shares the existing Web palette and grouped tool rows', () => {
@@ -68,8 +68,12 @@ test('mobile shares the existing Web palette and grouped tool rows', () => {
   assert.match(mobile, /\.theme-dark\s*\{[^}]*--tone-canvas:\s*#101419/);
   assert.match(mobile, /\.theme-light\s*\{[^}]*--tone-canvas:\s*#f5f7fa/);
   const config = JSON.parse(fs.readFileSync(path.join(root, 'pages.json'), 'utf8'));
-  for (const item of config.pages) assert.match(fs.readFileSync(path.join(root, item.path + '.uvue'), 'utf8'), /:class="themeClass"/, item.path);
-  const tools = fs.readFileSync(path.join(root, 'pages/workspace/index.uvue'), 'utf8');
+  const allPages = [
+    ...config.pages.map(item => item.path),
+    ...(config.subPackages || []).flatMap(pkg => pkg.pages.map(item => pkg.root.replace(/\/$/, '') + '/' + item.path)),
+  ];
+  for (const pagePath of allPages) assert.match(fs.readFileSync(path.join(root, pagePath + '.uvue'), 'utf8'), /:class="themeClass"/, pagePath);
+  const tools = fs.readFileSync(path.join(root, 'pages/tools/index.uvue'), 'utf8');
   assert.match(tools, /tool-grid calculation-grid/);
   assert.match(tools, /\.tool-tile\s*\{[^}]*flex-direction:\s*row/);
   assert.match(tools, /\.tool-grid\s*\{[^}]*flex-direction:\s*column/);

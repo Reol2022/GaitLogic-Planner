@@ -36,6 +36,10 @@ if (diagnostics.length) { console.error(ts.formatDiagnosticsWithColorAndContext(
 const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8'));
 if (!manifest['uni-app-x']?.vapor) throw new Error('Vapor project marker required');
 const pages = JSON.parse(fs.readFileSync(path.join(root, 'pages.json'), 'utf8'));
-for (const page of pages.pages) if (!fs.existsSync(path.join(root, page.path + '.uvue'))) throw new Error('Missing page: ' + page.path);
+const registeredPages = [
+  ...pages.pages.map(page => page.path),
+  ...(pages.subPackages || []).flatMap(pkg => pkg.pages.map(page => pkg.root.replace(/\/$/, '') + '/' + page.path)),
+];
+for (const pagePath of registeredPages) if (!fs.existsSync(path.join(root, pagePath + '.uvue'))) throw new Error('Missing page: ' + pagePath);
 console.log(JSON.stringify({ status: 'PASS', typecheck: 'TypeScript + SFC syntax, NOT native compile', typescript: ts.version,
-  pages: pages.pages.length, vapor: true, compilerTarget: 'HBuilderX 5.34.2026102909' }));
+  pages: registeredPages.length, vapor: true, compilerTarget: 'HBuilderX 5.34.2026102909' }));

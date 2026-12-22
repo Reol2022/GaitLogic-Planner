@@ -7,7 +7,7 @@ import Recovery from '../../pages/workspace/recovery.uvue';
 import AIPlan from '../../pages/workspace/ai-plan.uvue';
 import Weekly from '../../pages/workspace/weekly.uvue';
 import Imports from '../../pages/workspace/imports.uvue';
-import Toolbox from '../../pages/workspace/index.uvue';
+import Toolbox from '../../pages/tools/index.uvue';
 import Coach from '../../pages/coach/index.uvue';
 import Training from '../../pages/training/index.uvue';
 import Settings from '../../pages/profile/settings.uvue';

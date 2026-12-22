@@ -234,7 +234,7 @@ async function run() {
       // Event-level simulator interaction; not a physical touchscreen assertion.
       await entry.button.trigger('tap');
     }
-    page = await mini.switchTab('/pages/workspace/index');
+    page = await mini.switchTab('/pages/tools/index');
     await waitFor(page, '.tool-tile');
     assert.ok((await page.$('.tool-tile')).length >= 10);
     assert.equal(await (await page.$('.title')).text(), '训练工具箱');

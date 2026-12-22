@@ -97,8 +97,12 @@ test('validation feedback names safe fields without echoing input, raw errors or
 });
 test('all runner workspace destinations are registered native pages, not webview fallbacks', () => {
   const config = JSON.parse(fs.readFileSync(path.join(root, 'pages.json'), 'utf8'));
-  const index = fs.readFileSync(path.join(root, 'pages/workspace/index.uvue'), 'utf8');
-  for (const match of index.matchAll(/path: '(\/pages\/[^'?]+)(?:\?[^']*)?'/g)) assert.ok(config.pages.some(page => '/' + page.path === match[1]), match[1]);
+  const registered = [
+    ...config.pages.map(page => page.path),
+    ...(config.subPackages || []).flatMap(pkg => pkg.pages.map(page => pkg.root.replace(/\/$/, '') + '/' + page.path)),
+  ];
+  const index = fs.readFileSync(path.join(root, 'pages/tools/index.uvue'), 'utf8');
+  for (const match of index.matchAll(/path: '(\/pages\/[^'?]+)(?:\?[^']*)?'/g)) assert.ok(registered.some(page => '/' + page === match[1]), match[1]);
   assert.doesNotMatch(index, /<web-view/);
 });
 test('sensitive workspace forms are not persisted in local storage or written on mount', () => {
@@ -114,10 +118,14 @@ test('migration inventory covers every existing Web route and only points to reg
   const inventory = JSON.parse(fs.readFileSync(path.join(root, 'migration-map.json'), 'utf8')).routes;
   // The guard's redirect object repeats /login; compare unique route paths.
   assert.deepEqual([...new Set(inventory.map(item => item.web))].sort(), [...new Set(routes)].sort());
-  const pages = JSON.parse(fs.readFileSync(path.join(root, 'pages.json'), 'utf8')).pages;
+  const config = JSON.parse(fs.readFileSync(path.join(root, 'pages.json'), 'utf8'));
+  const registered = [
+    ...config.pages.map(page => page.path),
+    ...(config.subPackages || []).flatMap(pkg => pkg.pages.map(page => pkg.root.replace(/\/$/, '') + '/' + page.path)),
+  ];
   for (const item of inventory) {
     assert.ok(['implemented', 'partial', 'pending', 'retained', 'redirect', 'infrastructure'].includes(item.state));
-    if (item.native != null) assert.ok(pages.some(page => page.path === item.native), item.web);
+    if (item.native != null) assert.ok(registered.includes(item.native), item.web);
   }
   assert.ok(inventory.some(item => item.state === 'pending'), 'Do not claim a completed migration while features remain pending.');
 });

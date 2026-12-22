@@ -33,7 +33,7 @@ export function swipeHandlers(onSwipe: (direction: number) => void) {
   }
 }
 
-export const mainTabs = ['/pages/today/index', '/pages/training/index', '/pages/coach/index', '/pages/workspace/index', '/pages/profile/index']
+export const mainTabs = ['/pages/today/index', '/pages/training/index', '/pages/coach/index', '/pages/tools/index', '/pages/profile/index']
 
 export function tabSwipe(current: string, switchTab: (path: string) => void) {
   return swipeHandlers(direction => {
