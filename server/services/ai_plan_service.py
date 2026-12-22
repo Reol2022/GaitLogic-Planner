@@ -29,8 +29,8 @@ from planner_core.database.models import (
 )
 from planner_core.enums import AIPlanDraftStatus, AIPlanJobStatus, BlockType, WorkoutStatusNormalized, TrainingCycleStatus
 from planner_core.utils.excel_parse import normalize_workout_main_type
-from server.common.exceptions import BadRequestError, NotFoundError, ServiceUnavailableError, TooManyRequestsError
-from server.schemas.ai_plan import AIPlanGenerateRequest, AIPlanQuotaRead, AIPlanDraftWorkoutRead
+from server.common.exceptions import BadRequestError, ConflictError, NotFoundError, ServiceUnavailableError, TooManyRequestsError
+from server.schemas.ai_plan import AIPlanGenerateRequest, AIPlanJobRead, AIPlanQuotaRead, AIPlanDraftWorkoutRead
 from server.domain.structured_workout import WorkoutSpecification, prescription_totals, render_workout_steps, render_run_paces
 from pydantic import ValidationError
 from server.services.admin_ai_settings_service import EffectiveAISettings, get_effective_ai_settings
@@ -336,7 +336,8 @@ def validate_generated_plan(content: str, payload: AIPlanGenerateRequest, disabl
     for key, value in {
         'start_date': payload.plan_start_date.isoformat(), 'end_date': calendar.end.isoformat(),
         'target_race_date': payload.target_race_date.isoformat() if payload.target_race_date else None,
-        'target_result': payload.target_result, 'target_distance': payload.target_distance.value,
+        'target_result': payload.target_result,
+        'target_distance': payload.target_distance.value if payload.target_distance is not None else None,
     }.items():
         data.setdefault(key, value)
     try:
@@ -372,7 +373,14 @@ def validate_generated_plan(content: str, payload: AIPlanGenerateRequest, disabl
             and isfinite(value) and 0 <= value <= 100 for value in distances
         ):
             total = float(sum((Decimal(str(value)) for value in distances), Decimal(0)))
-            if week.get('planned_distance_km') != total:
+            raw_week_total = week.get('planned_distance_km')
+            mismatch = (
+                isinstance(raw_week_total, bool)
+                or not isinstance(raw_week_total, (int, float))
+                or not isfinite(raw_week_total)
+                or abs(Decimal(str(raw_week_total)) - Decimal(str(total))) > Decimal('0.1')
+            )
+            if mismatch:
                 if data.get("prescription_version") == "1.0":
                     raise AIPlanOutputError("CONSTRAINT_VIOLATION","结构化处方周跑量与每日距离合计不一致")
                 corrected_totals += 1
@@ -653,6 +661,243 @@ def list_drafts(db: Session, user_id: int) -> list[AIPlanDraft]:
             .order_by(AIPlanDraft.created_at.desc(), AIPlanDraft.id.desc())
         )
     )
+
+
+# Async job lifecycle reusing existing AIPlanJob table (no DB migration).
+ACTIVE_JOB_TIMEOUT_BUFFER_SECONDS = 90
+ACTIVE_JOB_MAX_STALE_SECONDS = 600
+
+
+def _job_error_code(message: str | None) -> str | None:
+    if not message:
+        return None
+    lowered = message.lower()
+    if "超时" in message or "timeout" in lowered or "timed out" in lowered:
+        return "AI_PLAN_TIMEOUT"
+    if "余额不足" in message:
+        return "AI_PLAN_QUOTA_BILLING"
+    if "暂不可用" in message or "暂时不可用" in message:
+        return "AI_PLAN_PROVIDER_UNAVAILABLE"
+    return "AI_PLAN_FAILED"
+
+
+def _to_job_read(db: Session, job: AIPlanJob, *, cached: bool = False) -> AIPlanJobRead:
+    draft_id = db.scalar(
+        select(AIPlanDraft.id)
+        .where(AIPlanDraft.job_id == job.id, AIPlanDraft.user_id == job.user_id)
+        .limit(1)
+    )
+    return AIPlanJobRead(
+        job_id=job.id,
+        status=job.status,
+        draft_id=draft_id,
+        error_code=_job_error_code(job.error_message) if job.status == AIPlanJobStatus.failed else None,
+        error_message=job.error_message if job.status == AIPlanJobStatus.failed else None,
+        created_at=job.created_at,
+        finished_at=job.finished_at,
+        cached=cached,
+        model_name=job.model_name,
+    )
+
+
+def _stale_cutoff_for_job(runtime: EffectiveAISettings) -> datetime:
+    settings = get_settings()
+    base_timeout = settings.ai_plan_generation_timeout_seconds or min(runtime.ai_timeout_seconds, 270)
+    stale_seconds = max(ACTIVE_JOB_MAX_STALE_SECONDS, base_timeout + ACTIVE_JOB_TIMEOUT_BUFFER_SECONDS)
+    return datetime.utcnow() - timedelta(seconds=stale_seconds)
+
+
+def _reconcile_stale_job(db: Session, job: AIPlanJob, runtime: EffectiveAISettings) -> AIPlanJob:
+    if job.status in (AIPlanJobStatus.pending, AIPlanJobStatus.running):
+        if job.created_at and job.created_at < _stale_cutoff_for_job(runtime):
+            job.status = AIPlanJobStatus.failed
+            job.error_message = "AI 计划生成超时或连接中断，请检查草稿列表后重试。"
+            job.finished_at = datetime.utcnow()
+            db.commit()
+            db.refresh(job)
+    return job
+
+
+def _default_background_runner(job_id: int, user_id: int, payload_dict: dict[str, Any]) -> None:
+    import threading
+
+    def _worker() -> None:
+        from planner_core.database.session import SessionLocal
+
+        session = SessionLocal()
+        try:
+            execute_ai_plan_job(session, job_id, user_id, payload_dict)
+        finally:
+            session.close()
+
+    thread = threading.Thread(target=_worker, name=f"ai-plan-job-{job_id}", daemon=True)
+    thread.start()
+
+
+# Testable hook: unit/integration tests may replace this with a synchronous runner.
+background_runner = _default_background_runner
+
+
+def execute_ai_plan_job(db: Session, job_id: int, user_id: int, payload_dict: dict[str, Any]) -> AIPlanDraft | None:
+    job = db.scalar(select(AIPlanJob).where(AIPlanJob.id == job_id, AIPlanJob.user_id == user_id))
+    if job is None:
+        return None
+    if job.status not in (AIPlanJobStatus.pending, AIPlanJobStatus.running):
+        return None
+    job.status = AIPlanJobStatus.running
+    db.commit()
+    db.refresh(job)
+
+    runtime = get_effective_ai_settings(db)
+    payload = AIPlanGenerateRequest.model_validate(payload_dict)
+    preference = get_or_create_preference(db, user_id)
+    preference_json = preference_to_prompt_dict(preference)
+    context = build_plan_context(db, user_id, payload)
+    context_json = context.model_dump(mode="json")
+    system_prompt = build_ai_plan_system_prompt()
+    user_prompt = build_ai_plan_user_prompt(payload, preference_json, context_json)
+
+    try:
+        quota = check_ai_plan_quota(db, user_id)
+        output, result = generate_validated_plan(
+            system_prompt,
+            user_prompt,
+            payload,
+            runtime,
+            preference_json.get("disabled_workout_types", []),
+        )
+        output["risk_notes"] = list(
+            dict.fromkeys([*(output.get("risk_notes") or []), *[issue.message for issue in context.feasibility]])
+        )
+        job.output_json = output
+        job.input_tokens = result.input_tokens
+        job.output_tokens = result.output_tokens
+        job.total_tokens = result.total_tokens
+        job.status = AIPlanJobStatus.success
+        job.finished_at = datetime.utcnow()
+        quota.used_count += 1
+        quota.last_generated_at = datetime.utcnow()
+        return save_draft(db, job, output)
+    except Exception as exc:
+        db.rollback()
+        if isinstance(exc, AIPlanOutputError):
+            logger.warning("ai_plan_job_rejected job_id=%s category=%s plan_weeks=%s", job_id, exc.category, payload.plan_weeks)
+        safe_exc = (
+            exc
+            if isinstance(exc, (BadRequestError, TooManyRequestsError, ServiceUnavailableError))
+            else normalize_ai_generation_exception(exc)
+        )
+        failed_job = db.scalar(select(AIPlanJob).where(AIPlanJob.id == job_id, AIPlanJob.user_id == user_id))
+        if failed_job is not None:
+            failed_job.status = AIPlanJobStatus.failed
+            failed_job.error_message = getattr(safe_exc, "message", "AI 课表生成失败，请稍后重试。")[:1000]
+            failed_job.finished_at = datetime.utcnow()
+            db.commit()
+        return None
+
+
+def submit_ai_plan_job(db: Session, user_id: int, payload: AIPlanGenerateRequest) -> tuple[AIPlanJobRead, bool]:
+    runtime = get_effective_ai_settings(db)
+    preference = get_or_create_preference(db, user_id)
+    preference_json = preference_to_prompt_dict(preference)
+    context = build_plan_context(db, user_id, payload)
+    blockers = [issue.message for issue in context.feasibility if issue.severity == "error"]
+    if blockers:
+        raise BadRequestError("；".join(blockers), error_code="AI_PLAN_CONSTRAINT_CONFLICT")
+    context_json = context.model_dump(mode="json")
+    input_json = {
+        **canonical_input(payload),
+        "ai_plan_output_contract": "2.1.0",
+        "plan_context": context_json,
+        "ai_coach_preference": preference_json,
+        "ai_runtime_settings": {
+            "model": runtime.ai_model,
+            "thinking_enabled": get_settings().coach_agent_thinking_mode == "enabled",
+            "base_url": runtime.ai_base_url,
+            "daily_limit": runtime.ai_plan_daily_limit,
+            "cooldown_seconds": runtime.ai_plan_cooldown_seconds,
+            "temperature": runtime.temperature,
+            "top_p": runtime.top_p,
+        },
+    }
+    prompt_hash = prompt_hash_for_input(input_json)
+    cached = return_cached_draft_if_same_prompt(db, user_id, prompt_hash)
+    if cached is not None:
+        job = db.scalar(select(AIPlanJob).where(AIPlanJob.id == cached.job_id, AIPlanJob.user_id == user_id))
+        if job is not None:
+            return _to_job_read(db, job, cached=True), True
+
+    # Anti-duplicate guard: reconcile stale jobs first, then inspect active jobs for this user.
+    active_jobs = list(
+        db.scalars(
+            select(AIPlanJob)
+            .where(
+                AIPlanJob.user_id == user_id,
+                AIPlanJob.status.in_([AIPlanJobStatus.pending, AIPlanJobStatus.running]),
+            )
+            .order_by(AIPlanJob.created_at.desc(), AIPlanJob.id.desc())
+        )
+    )
+    for existing in active_jobs:
+        _reconcile_stale_job(db, existing, runtime)
+        if existing.status in (AIPlanJobStatus.pending, AIPlanJobStatus.running):
+            if existing.prompt_hash == prompt_hash:
+                return _to_job_read(db, existing, cached=False), False
+            raise ConflictError("当前已有正在生成的计划任务，请等待完成后再提交。")
+
+    check_ai_plan_quota(db, user_id)
+    try:
+        job = AIPlanJob(
+            user_id=user_id,
+            status=AIPlanJobStatus.pending,
+            model_name=runtime.ai_model,
+            prompt_hash=prompt_hash,
+            input_json=input_json,
+        )
+        db.add(job)
+        db.commit()
+        db.refresh(job)
+    except SQLAlchemyError:
+        db.rollback()
+        raise ServiceUnavailableError("计划任务暂时无法保存，请稍后重试。") from None
+
+    job_read = _to_job_read(db, job, cached=False)
+    try:
+        background_runner(job.id, user_id, canonical_input(payload))
+    except Exception:
+        failed_job = db.scalar(select(AIPlanJob).where(AIPlanJob.id == job.id, AIPlanJob.user_id == user_id))
+        if failed_job is not None:
+            failed_job.status = AIPlanJobStatus.failed
+            failed_job.error_message = "后台生成任务启动失败，请稍后重试。"
+            failed_job.finished_at = datetime.utcnow()
+            db.commit()
+        raise ServiceUnavailableError("后台生成任务启动失败，请稍后重试。") from None
+    return job_read, False
+
+
+def get_ai_plan_job(db: Session, job_id: int, user_id: int) -> AIPlanJobRead:
+    job = db.scalar(
+        select(AIPlanJob).where(AIPlanJob.id == job_id, AIPlanJob.user_id == user_id)
+    )
+    if job is None:
+        raise NotFoundError("AI plan job not found.")
+    runtime = get_effective_ai_settings(db)
+    job = _reconcile_stale_job(db, job, runtime)
+    return _to_job_read(db, job, cached=False)
+
+
+def get_latest_ai_plan_job(db: Session, user_id: int) -> AIPlanJobRead | None:
+    job = db.scalar(
+        select(AIPlanJob)
+        .where(AIPlanJob.user_id == user_id)
+        .order_by(AIPlanJob.created_at.desc(), AIPlanJob.id.desc())
+        .limit(1)
+    )
+    if job is None:
+        return None
+    runtime = get_effective_ai_settings(db)
+    job = _reconcile_stale_job(db, job, runtime)
+    return _to_job_read(db, job, cached=False)
 
 
 def get_draft(db: Session, draft_id: int, user_id: int) -> AIPlanDraft:

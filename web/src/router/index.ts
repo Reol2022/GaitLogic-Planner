@@ -277,10 +277,15 @@ router.beforeEach(async (to) => {
 
   const welcomeKey = preferenceKey(token, 'welcome-dismissed');
   const welcomeDismissed = welcomeKey ? localStorage.getItem(welcomeKey) === '1' : false;
-  if (token && to.name !== "Welcome" && !to.meta.public && !welcomeDismissed) {
+  if (token && to.name !== "Welcome" && !to.meta.public) {
     try {
       const status = await getOnboardingStatus();
-      if (status.should_show_welcome) return "/welcome";
+      if (status.onboarding_skipped) {
+        if (welcomeKey) localStorage.setItem(welcomeKey, '1');
+        return true;
+      }
+      if (status.should_show_welcome && !welcomeDismissed) return "/welcome";
+      if (!status.should_show_welcome && welcomeKey) localStorage.removeItem(welcomeKey);
     } catch {
       return true;
     }

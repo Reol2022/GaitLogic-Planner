@@ -1,8 +1,8 @@
 <template>
-  <scroll-view :class="themeClass" direction="vertical" class="screen"><view class="page"><view class="page-heading"><view class="heading-mark" /><text class="title">课表与记录导入</text></view><text class="subtitle">支持标准 .xlsx 模板，最大 2 MB。上传只创建草稿，校验和确认应用分别进行。</text><StatePanel :loading="loading" :error="error" @retry="readDraft" />
-    <view class="card"><RunnerForm class="runner-form-host" :fields="fields" :values="values" :disabled="busy" @update="updateValue" /><button class="secondary" :disabled="busy" @click="choose">选择文件</button><text v-if="file != null" class="body spaced">{{ file.name }} · {{ Math.ceil(file.size / 1024) }} KB</text><button class="primary" :disabled="busy || file == null" @click="uploadConfirm = true">准备上传草稿</button></view>
+  <scroll-view :class="themeClass" direction="vertical" class="screen" :scroll-into-view="keyboard.state.scrollTarget"><view class="page"><view class="page-heading"><view class="heading-mark" /><text class="title">课表与记录导入</text></view><text class="subtitle">支持标准 .xlsx 模板，最大 2 MB。上传只创建草稿，校验和确认应用分别进行。</text><StatePanel :loading="loading" :error="error" @retry="readDraft" />
+    <view class="card"><RunnerForm class="runner-form-host" :fields="fields" :values="values" :disabled="busy" @update="updateValue" @fieldFocus="keyboard.onFocus" @fieldBlur="keyboard.onBlur" @keyboardChange="keyboard.onKeyboardHeightChange" /><button class="secondary" :disabled="busy" @click="choose">选择文件</button><text v-if="file != null" class="body spaced">{{ file.name }} · {{ Math.ceil(file.size / 1024) }} KB</text><button class="primary" :disabled="busy || file == null" @click="uploadConfirm = true">准备上传草稿</button></view>
     <view v-if="uploadConfirm" class="notice"><text class="body">确认将所选文件发送到当前 GaitLogic 后端解析？不会直接写入正式计划或训练日志。</text><button class="primary" :disabled="busy" @click="upload">确认上传</button><button class="secondary" :disabled="busy" @click="uploadConfirm = false">取消</button></view>
-    <view class="card"><text class="field-label">继续已有导入（输入草稿编号）</text><input class="input" v-model="draftNumber" type="number" :disabled="busy" /><button class="secondary" :disabled="busy" @click="readDraft">读取草稿</button></view>
+    <view id="imports-draft-wrap" class="card"><text class="field-label">继续已有导入（输入草稿编号）</text><input class="input" v-model="draftNumber" type="number" :disabled="busy" :adjust-position="false" :always-embed="true" :cursor-spacing="28" @focus="keyboard.onFocus('imports-draft-wrap', $event)" @blur="keyboard.onBlur" @keyboardheightchange="keyboard.onKeyboardHeightChange" /><button class="secondary" :disabled="busy" @click="readDraft">读取草稿</button></view>
     <view v-if="draft != null" class="card"><text class="item-title">草稿 #{{ draftNumber }} · {{ draft.status }}</text><text v-if="draft.diff_summary" class="body">新增 {{ draft.diff_summary.created_count }} / 更新 {{ draft.diff_summary.updated_count }} / 删除 {{ draft.diff_summary.removed_count }} / 冲突 {{ draft.diff_summary.conflict_count }}</text><text v-else class="body">总记录 {{ draft.total_count }} / 可处理 {{ draft.ready_count }} / 冲突 {{ draft.conflict_count }} / 无效 {{ draft.invalid_count }}</text>
       <text v-for="(issue, index) in issues" :key="index" class="error-text spaced">{{ issue.message || issue.code || '存在待处理问题' }}</text>
       <view v-for="item in draft.items || []" :key="item.id" class="spaced"><text class="body">{{ item.planned_date || item.activity_date || '日期待确认' }} · {{ item.suggested_content || item.normalized_data_json?.title || '训练记录' }}</text><text class="muted">{{ item.operation || item.suggested_action || '待校验' }} · {{ item.suggested_distance_km ?? item.normalized_data_json?.distance_km ?? '距离缺失' }} km</text></view>
@@ -10,10 +10,12 @@
     </view>
     <view v-if="applyConfirm" class="notice"><text class="error-text">此操作将写入正式{{ values.kind === 'plan' ? '计划' : '训练记录' }}。请核对全部差异、警告和冲突。校验失败不允许应用。</text><button class="primary" :disabled="busy" @click="apply">确认已审阅风险并应用</button><button class="secondary" :disabled="busy" @click="applyConfirm = false">返回</button></view>
     <view v-if="cancelConfirm" class="notice"><text class="body">确认取消此草稿？不会删除已完成的训练。</text><button class="primary" :disabled="busy" @click="cancelDraft">确认取消</button><button class="secondary" :disabled="busy" @click="cancelConfirm = false">返回</button></view><text v-if="notice" class="notice-text">{{ notice }}</text>
+    <view :style="{ height: keyboard.state.spacerHeight + 'px' }" />
   </view></scroll-view>
 </template>
 <script setup lang="ts">
 import { useTheme } from '../../services/theme'
+import { useKeyboardAvoidance } from '../../services/keyboard'
 import { ref, computed } from 'vue'
 import { onShow, onHide, onUnload } from '@dcloudio/uni-app'
 import { api, auth, files, requireAuth } from '../../services/runtime'
@@ -50,7 +52,8 @@ async function act(action: string): Promise<void> { if (busy.value || draft.valu
 async function validate(): Promise<void> { await act('validate') }
 async function apply(): Promise<void> { if (applyConfirm.value && draft.value?.status === 'ready') await act(values.value.kind === 'plan' ? 'apply?confirm_high=true' : 'apply') }
 async function cancelDraft(): Promise<void> { if (cancelConfirm.value) await act('cancel') }
-function hide(): void { scope.stop(); draft.value = null; file.value = null; draftNumber.value = ''; values.value = { kind: 'plan', effective_date: '' }; uploadConfirm.value = false; applyConfirm.value = false; cancelConfirm.value = false; busy.value = false; requestKey = '' }
+const keyboard = useKeyboardAvoidance()
+function hide(): void { keyboard.reset(); scope.stop(); draft.value = null; file.value = null; draftNumber.value = ''; values.value = { kind: 'plan', effective_date: '' }; uploadConfirm.value = false; applyConfirm.value = false; cancelConfirm.value = false; busy.value = false; requestKey = '' }
 onShow(() => { void requireAuth() }); onHide(hide); onUnload(hide)
 const themeClass = useTheme()
 </script>

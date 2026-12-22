@@ -1,16 +1,18 @@
 <template>
-  <scroll-view :class="themeClass" direction="vertical" class="screen"><view class="page"><view class="page-heading"><view class="heading-mark" /><text class="title">训练日志</text></view><text class="subtitle">已有设备数据不会因为填写主观感受被覆盖。</text>
+  <scroll-view :class="themeClass" direction="vertical" class="screen" :scroll-into-view="keyboard.state.scrollTarget"><view class="page"><view class="page-heading"><view class="heading-mark" /><text class="title">训练日志</text></view><text class="subtitle">已有设备数据不会因为填写主观感受被覆盖。</text>
     <StatePanel :loading="loading" :error="error" @retry="load" />
     <view v-if="ready" class="card"><text class="item-title">{{ linkedCount > 0 ? '已关联 ' + linkedCount + ' 条设备活动' : '手动训练日志' }}</text><text class="muted">{{ linkedCount > 0 ? '本页只编辑状态、整堂课自评与笔记；设备距离和活动 RPE 保持原值。' : '没有设备关联时可填写实际距离和用时。' }}</text>
-      <RunnerForm class="runner-form-host" :fields="fields" :values="values" :disabled="busy" @update="updateValue" />
+      <RunnerForm class="runner-form-host" :fields="fields" :values="values" :disabled="busy" @update="updateValue" @fieldFocus="keyboard.onFocus" @fieldBlur="keyboard.onBlur" @keyboardChange="keyboard.onKeyboardHeightChange" />
       <button class="primary" :disabled="busy" @click="prepare">预览保存</button>
     </view>
     <view v-if="confirm" class="notice"><text class="item-title">确认训练日志</text><text class="body">{{ preview }}</text><button class="primary" :disabled="busy" @click="save">确认保存</button><button class="secondary" :disabled="busy" @click="confirm = false">返回</button></view>
     <text v-if="notice" class="notice-text">{{ notice }}</text>
+    <view :style="{ height: keyboard.state.spacerHeight + 'px' }" />
   </view></scroll-view>
 </template>
 <script setup lang="ts">
 import { useTheme } from '../../services/theme'
+import { useKeyboardAvoidance } from '../../services/keyboard'
 import { ref, computed } from 'vue'
 import { onLoad, onShow, onHide, onUnload } from '@dcloudio/uni-app'
 import { api, auth, requireAuth } from '../../services/runtime'
@@ -39,7 +41,8 @@ async function save(): Promise<void> {
   catch (e) { if (scope.current(version)) error.value = (e instanceof Error ? e.message : '保存失败') + '。超时后先重新读取，避免重复提交。' }
   finally { busy.value = false }
 }
-function hide(): void { scope.stop(); values.value = {}; original = {}; ready.value = false; confirm.value = false; busy.value = false }
+const keyboard = useKeyboardAvoidance()
+function hide(): void { keyboard.reset(); scope.stop(); values.value = {}; original = {}; ready.value = false; confirm.value = false; busy.value = false }
 onLoad(query => { try { id = positiveId(query.workout_id) } catch { id = 0 } }); onShow(() => { void load() }); onHide(hide); onUnload(hide)
 const themeClass = useTheme()
 </script>

@@ -12,6 +12,7 @@ from server.schemas.ai_plan import (
     AIPlanDraftRead,
     AIPlanGenerateRequest,
     AIPlanGenerateResponse,
+    AIPlanJobRead,
     AIPlanQuotaRead,
     AIPlanApplyRequest,
     PlanContextRead,
@@ -55,6 +56,36 @@ def generate_ai_plan(
 ):
     draft = ai_plan_service.generate_ai_plan(db, current_user.id, payload)
     return to_generate_response(draft)
+
+
+@router.post("/jobs", response_model=AIPlanJobRead, status_code=status.HTTP_202_ACCEPTED)
+def submit_ai_plan_job(
+    payload: AIPlanGenerateRequest,
+    response: Response,
+    db: Session = Depends(get_db),
+    current_user: UserAccount = Depends(get_current_user),
+):
+    job_read, cached = ai_plan_service.submit_ai_plan_job(db, current_user.id, payload)
+    if cached:
+        response.status_code = status.HTTP_200_OK
+    return job_read
+
+
+@router.get("/jobs/latest", response_model=AIPlanJobRead | None)
+def get_latest_ai_plan_job(
+    db: Session = Depends(get_db),
+    current_user: UserAccount = Depends(get_current_user),
+):
+    return ai_plan_service.get_latest_ai_plan_job(db, current_user.id)
+
+
+@router.get("/jobs/{job_id}", response_model=AIPlanJobRead)
+def get_ai_plan_job(
+    job_id: int,
+    db: Session = Depends(get_db),
+    current_user: UserAccount = Depends(get_current_user),
+):
+    return ai_plan_service.get_ai_plan_job(db, job_id, current_user.id)
 
 
 @router.get("/drafts", response_model=list[AIPlanDraftRead])

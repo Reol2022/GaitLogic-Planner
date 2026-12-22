@@ -1,15 +1,17 @@
 <template>
-  <scroll-view :class="themeClass" direction="vertical" class="screen"><view class="page"><view class="page-heading"><view class="heading-mark" /><text class="title">VDOT 与配速档案</text></view><text class="subtitle">计算不是成绩承诺。自述比赛成绩不会变成设备已验证记录。</text><StatePanel :loading="loading" :error="error" @retry="load" />
-    <view class="card"><RunnerForm class="runner-form-host" :fields="fields" :values="values" :disabled="busy" @update="updateValue" /><text class="field-label">比赛用时 · {{ clock(resultSeconds, true) }}</text><ClockWheel :seconds="resultSeconds" :hours="true" @update="changeTime" /><button class="primary" :disabled="busy" @click="calculate">计算配速参考</button></view>
+  <scroll-view :class="themeClass" direction="vertical" class="screen" :scroll-into-view="keyboard.state.scrollTarget"><view class="page"><view class="page-heading"><view class="heading-mark" /><text class="title">VDOT 与配速档案</text></view><text class="subtitle">计算不是成绩承诺。自述比赛成绩不会变成设备已验证记录。</text><StatePanel :loading="loading" :error="error" @retry="load" />
+    <view class="card"><RunnerForm class="runner-form-host" :fields="fields" :values="values" :disabled="busy" @update="updateValue" @fieldFocus="keyboard.onFocus" @fieldBlur="keyboard.onBlur" @keyboardChange="keyboard.onKeyboardHeightChange" /><text class="field-label">比赛用时 · {{ clock(resultSeconds, true) }}</text><ClockWheel :seconds="resultSeconds" :hours="true" @update="changeTime" /><button class="primary" :disabled="busy" @click="calculate">计算配速参考</button></view>
     <view v-if="calculation != null" class="card hero"><text class="item-title">VDOT {{ metric(calculation.vdot) }}</text><text v-for="zone in calculation.zones" :key="zone.zone_code" class="body">{{ zone.zone_name }} · {{ zone.target_pace_text }}</text><text v-if="calculation.age_reference" class="muted">{{ calculation.age_reference }}</text><button class="secondary" :disabled="busy" @click="saveConfirm = true">准备保存为档案</button></view>
     <view v-if="saveConfirm" class="notice"><text class="body">确认以“{{ values.name }}”保存本次用户输入成绩与配速参考？不会自动应用配速规则。</text><button class="primary" :disabled="busy" @click="save">确认保存档案</button><button class="secondary" :disabled="busy" @click="saveConfirm = false">取消</button></view>
     <text v-if="notice" class="notice-text">{{ notice }}</text><text class="section-title">我的配速档案</text><view v-for="item in profiles" :key="item.id" class="card" @click="select(item.id)"><text class="item-title">{{ item.name }} →</text><text class="muted">VDOT {{ metric(item.vdot) }} · {{ clock(item.race_result_seconds, true) }}</text></view>
     <view v-if="selected != null" class="card"><text class="item-title">{{ selected.name }}</text><text v-for="zone in selected.zones" :key="zone.zone_code" class="body">{{ zone.zone_name }} · {{ zone.target_pace_text }}</text><button class="primary" :disabled="busy" @click="applyConfirm = true">准备应用到配速规则</button></view>
     <view v-if="applyConfirm" class="notice"><text class="error-text">将以所选档案覆盖对应个人配速规则，不直接改写每日计划。请核对上述全部区间。</text><button class="primary" :disabled="busy" @click="apply">确认更新个人配速规则</button><button class="secondary" :disabled="busy" @click="applyConfirm = false">取消</button></view>
+    <view :style="{ height: keyboard.state.spacerHeight + 'px' }" />
   </view></scroll-view>
 </template>
 <script setup lang="ts">
 import { useTheme } from '../../services/theme'
+import { useKeyboardAvoidance } from '../../services/keyboard'
 import { ref } from 'vue'
 import { onShow, onHide, onUnload } from '@dcloudio/uni-app'
 import { api, auth, requireAuth } from '../../services/runtime'
@@ -49,7 +51,8 @@ async function apply(): Promise<void> { if (busy.value || !applyConfirm.value ||
   try { if (!await requireAuth() || !scope.current(version)) return; const result = await scope.wait(api.post<{ updated_count: number }>('/pace-profiles/' + positiveId(id) + '/apply-to-pace-rules', {})); if (scope.current(version)) { applyConfirm.value = false; notice.value = '已更新 ' + result.updated_count + ' 条个人配速规则。' } }
   catch (e) { if (scope.current(version)) error.value = e instanceof Error ? e.message : '更新失败' } finally { if (scope.current(version)) busy.value = false }
 }
-function hide(): void { scope.stop(); values.value = { name: '', race_distance: 'half_marathon', sex: 'unknown' }; resultSeconds.value = 5400; profiles.value = []; selected.value = null; calculation.value = null; frozen = null; saveConfirm.value = false; applyConfirm.value = false; busy.value = false }
+const keyboard = useKeyboardAvoidance()
+function hide(): void { keyboard.reset(); scope.stop(); values.value = { name: '', race_distance: 'half_marathon', sex: 'unknown' }; resultSeconds.value = 5400; profiles.value = []; selected.value = null; calculation.value = null; frozen = null; saveConfirm.value = false; applyConfirm.value = false; busy.value = false }
 onShow(() => { void load() }); onHide(hide); onUnload(hide)
 const themeClass = useTheme()
 </script>

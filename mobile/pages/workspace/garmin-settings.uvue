@@ -1,23 +1,25 @@
 <template>
-  <scroll-view :class="themeClass" direction="vertical" class="screen"><view class="page"><view class="page-heading"><view class="heading-mark" /><text class="title">Garmin 连接</text></view><text class="subtitle">沿用现有连接服务。账号区域由你选择，不自动跨区域重试；连接成功不代表同步完成。</text><StatePanel :loading="loading" :error="error" @retry="load" />
+  <scroll-view :class="themeClass" direction="vertical" class="screen" :scroll-into-view="keyboard.state.scrollTarget"><view class="page"><view class="page-heading"><view class="heading-mark" /><text class="title">Garmin 连接</text></view><text class="subtitle">沿用现有连接服务。账号区域由你选择，不自动跨区域重试；连接成功不代表同步完成。</text><StatePanel :loading="loading" :error="error" @retry="load" />
     <view v-if="connection != null" class="card hero"><text class="item-title">{{ connection.connected ? '已连接' : '尚未连接' }}</text><text class="body">{{ connection.masked_account_identifier || '未提供账号摘要' }} · {{ connection.region || '区域未确认' }}</text><text class="muted">连接状态 {{ connectionStatus(connection.status) }}</text></view>
     <view v-if="connection != null && !connection.connected && !mfaVisible" class="card">
-      <text class="field-label">Garmin 账号</text><input id="garmin-username" class="input" v-model="username" :disabled="busy" :maxlength="255" @input="action = ''" />
-      <text class="field-label">密码</text><input id="garmin-password" class="input" password v-model="password" :disabled="busy" :maxlength="255" @input="action = ''" />
+      <view id="garmin-user-wrap" class="field-wrap"><text class="field-label">Garmin 账号</text><input id="garmin-username" class="input" v-model="username" :disabled="busy" :maxlength="255" :adjust-position="false" :always-embed="true" :cursor-spacing="28" @input="action = ''" @focus="keyboard.onFocus('garmin-user-wrap', $event)" @blur="keyboard.onBlur" @keyboardheightchange="keyboard.onKeyboardHeightChange" /></view>
+      <view id="garmin-pass-wrap" class="field-wrap"><text class="field-label">密码</text><input id="garmin-password" class="input" password v-model="password" :disabled="busy" :maxlength="255" :adjust-position="false" :always-embed="true" :cursor-spacing="28" @input="action = ''" @focus="keyboard.onFocus('garmin-pass-wrap', $event)" @blur="keyboard.onBlur" @keyboardheightchange="keyboard.onKeyboardHeightChange" /></view>
       <text class="field-label">账号区域</text><picker :disabled="busy" :range="['中国区', '全球区']" @change="setRegion($event.detail.value)"><view class="input picker-field"><text>{{ region === 'cn' ? '中国区' : '全球区' }}</text></view></picker>
       <text class="muted spaced">密码仅通过 HTTPS 发给当前配置的 GaitLogic 后端完成连接，不保存在本地设置或日志中。</text><button class="primary" :disabled="busy" @click="prepareConnect">准备连接</button>
     </view>
-    <view v-if="mfaVisible" class="card"><text class="item-title">完成 Garmin 验证</text><text class="body">本次连接需要验证码。离开页面后验证状态会清除，需重新连接。</text><input id="garmin-mfa" class="input" v-model="mfaCode" type="text" :maxlength="32" :disabled="busy" /><button class="primary" :disabled="busy || !mfaCode.trim()" @click="submitMfa">提交验证码</button></view>
+    <view v-if="mfaVisible" id="garmin-mfa-wrap" class="card"><text class="item-title">完成 Garmin 验证</text><text class="body">本次连接需要验证码。离开页面后验证状态会清除，需重新连接。</text><input id="garmin-mfa" class="input" v-model="mfaCode" type="text" :maxlength="32" :disabled="busy" :adjust-position="false" :always-embed="true" :cursor-spacing="28" @focus="keyboard.onFocus('garmin-mfa-wrap', $event)" @blur="keyboard.onBlur" @keyboardheightchange="keyboard.onKeyboardHeightChange" /><button class="primary" :disabled="busy || !mfaCode.trim()" @click="submitMfa">提交验证码</button></view>
     <view v-if="connection?.connected" class="card"><text class="item-title">活动导入</text><button class="secondary" :disabled="busy" @click="autoImport = !autoImport; action = ''">{{ autoImport ? '自动导入：开' : '自动导入：关' }}</button><text class="muted">这里只编辑开关，点击保存并确认后才更新服务器。</text><button class="secondary" :disabled="busy" @click="action = 'import-settings'">准备保存导入设置</button>
-      <view v-if="smart != null"><text class="section-title">定时同步</text><button class="secondary" :disabled="busy" @click="enabled = !enabled; action = ''">{{ enabled ? '定时同步：开' : '定时同步：关' }}</button><button class="secondary" :disabled="busy" @click="recoveryEnabled = !recoveryEnabled; action = ''">{{ recoveryEnabled ? '包含恢复数据：是' : '包含恢复数据：否' }}</button><text class="field-label">间隔（30–1440 分钟）</text><input id="sync-interval" class="input" type="number" v-model="interval" :disabled="busy" @input="action = ''" /><button class="secondary" :disabled="busy" @click="prepareAuto">准备保存定时设置</button></view>
+      <view v-if="smart != null" id="garmin-interval-wrap"><text class="section-title">定时同步</text><button class="secondary" :disabled="busy" @click="enabled = !enabled; action = ''">{{ enabled ? '定时同步：开' : '定时同步：关' }}</button><button class="secondary" :disabled="busy" @click="recoveryEnabled = !recoveryEnabled; action = ''">{{ recoveryEnabled ? '包含恢复数据：是' : '包含恢复数据：否' }}</button><text class="field-label">间隔（30–1440 分钟）</text><input id="sync-interval" class="input" type="number" v-model="interval" :disabled="busy" :adjust-position="false" :always-embed="true" :cursor-spacing="28" @input="action = ''" @focus="keyboard.onFocus('garmin-interval-wrap', $event)" @blur="keyboard.onBlur" @keyboardheightchange="keyboard.onKeyboardHeightChange" /><button class="secondary" :disabled="busy" @click="prepareAuto">准备保存定时设置</button></view>
       <button class="quiet-action" :disabled="busy" @click="action = 'disconnect'">断开 Garmin 连接</button>
     </view>
     <view v-if="action" class="notice"><text class="item-title">确认{{ action === 'connect' ? '连接' : action === 'disconnect' ? '断开连接' : '保存设置' }}</text><text class="body">{{ action === 'connect' ? '将所填账号与密码发给当前 HTTPS 后端，在所选区域连接 Garmin。' : action === 'disconnect' ? '停止使用这条设备连接。不会删除已有训练记录。' : '将修改当前账号的服务器设置。页面上的开关不代表保存已成功。' }}</text><button class="primary" :disabled="busy" @click="commit">确认操作</button><button class="secondary" :disabled="busy" @click="action = ''">取消</button></view>
     <text v-if="notice" class="notice-text">{{ notice }}</text>
+    <view :style="{ height: keyboard.state.spacerHeight + 'px' }" />
   </view></scroll-view>
 </template>
 <script setup lang="ts">
 import { useTheme } from '../../services/theme'
+import { useKeyboardAvoidance } from '../../services/keyboard'
 import { ref } from 'vue'
 import { onShow, onHide, onUnload } from '@dcloudio/uni-app'
 import { api, auth, requireAuth } from '../../services/runtime'
@@ -56,7 +58,8 @@ async function submitMfa(): Promise<void> { if (busy.value || !mfaVisible.value 
   try { if (!await requireAuth() || !scope.current(version)) return; await processAuth(await scope.wait(api.post<AuthResult>('/integrations/garmin/connect/mfa', { mfa_token: token, mfa_code: mfaCode.value.trim() }, 180000)), version) }
   catch (e) { if (scope.current(version)) { error.value = (e instanceof Error ? e.message : '验证失败') + '。本次验证码不会自动重发，请重新连接。'; mfaToken = ''; mfaVisible.value = false } } finally { mfaCode.value = ''; if (scope.current(version)) busy.value = false }
 }
-function hide(): void { scope.stop(); connection.value = null; smart.value = null; username.value = ''; password.value = ''; mfaToken = ''; mfaCode.value = ''; mfaVisible.value = false; region.value = 'cn'; enabled.value = false; recoveryEnabled.value = false; autoImport.value = false; interval.value = '30'; action.value = ''; notice.value = ''; error.value = ''; busy.value = false }
+const keyboard = useKeyboardAvoidance()
+function hide(): void { keyboard.reset(); scope.stop(); connection.value = null; smart.value = null; username.value = ''; password.value = ''; mfaToken = ''; mfaCode.value = ''; mfaVisible.value = false; region.value = 'cn'; enabled.value = false; recoveryEnabled.value = false; autoImport.value = false; interval.value = '30'; action.value = ''; notice.value = ''; error.value = ''; busy.value = false }
 onShow(() => { void load() }); onHide(hide); onUnload(hide)
 const themeClass = useTheme()
 </script>

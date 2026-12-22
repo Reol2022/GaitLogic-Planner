@@ -33,8 +33,11 @@ def validate_plan_constraints(output: dict, request: AIPlanGenerateRequest, disa
     target = output.get('target_result')
     if (target or None) != (request.target_result or None) and not (_seconds(target) and _seconds(target) == _seconds(request.target_result)):
         reject('模型改变了目标成绩。')
-    if output.get('target_distance') != request.target_distance.value:
+    expected_distance = request.target_distance.value if request.target_distance is not None else None
+    if expected_distance is not None and output.get('target_distance') != expected_distance:
         reject('模型改变了目标距离。')
+    if expected_distance is None and output.get('target_distance') not in (None, '', 'regular_training'):
+        reject('无比赛目标的规律训练计划不应擅自设定比赛距离。')
     disabled = {normalize_workout_main_type(value) for value in [*request.excluded_workout_types, *disabled_types]}
     by_day = defaultdict(list)
     high_dates = set()

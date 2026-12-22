@@ -106,7 +106,7 @@ test('all runner workspace destinations are registered native pages, not webview
   assert.doesNotMatch(index, /<web-view/);
 });
 test('sensitive workspace forms are not persisted in local storage or written on mount', () => {
-  for (const name of ['resources', 'log', 'recovery', 'ai-plan', 'preferences', 'feedback', 'sync', 'cycle-state', 'weekly', 'pace-profile', 'conversations', 'tasks', 'status', 'imports', 'exports', 'garmin-settings', 'history']) {
+  for (const name of ['resources', 'log', 'recovery', 'ai-plan', 'preferences', 'feedback', 'sync', 'cycle-state', 'weekly', 'pace-profile', 'conversations', 'tasks', 'status', 'imports', 'exports', 'garmin-settings', 'history', 'onboarding']) {
     const source = fs.readFileSync(path.join(root, 'pages/workspace', name + '.uvue'), 'utf8');
     assert.doesNotMatch(source, /setStorageSync|localStorage|console\.log/);
     assert.match(source, /onHide\(hide\)/);
@@ -127,5 +127,5 @@ test('migration inventory covers every existing Web route and only points to reg
     assert.ok(['implemented', 'partial', 'pending', 'retained', 'redirect', 'infrastructure'].includes(item.state));
     if (item.native != null) assert.ok(registered.includes(item.native), item.web);
   }
-  assert.ok(inventory.some(item => item.state === 'pending'), 'Do not claim a completed migration while features remain pending.');
+  assert.ok(inventory.some(item => item.state === 'pending' || item.state === 'partial'), 'Do not claim a completed migration while features remain partial or pending.');
 });

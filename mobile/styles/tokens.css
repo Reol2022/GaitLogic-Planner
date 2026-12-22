@@ -150,6 +150,35 @@ button::after { border: 0; }
 .is-selected { background-color: var(--tone-brand); color: #ffffff; }
 .field-label { color: var(--tone-text); font-size: 13px; font-weight: 600; margin-top: 14px; margin-bottom: 7px; }
 .input { background-color: var(--tone-picker); border: 1px solid; border-color: var(--tone-field-line); border-radius: 10px; height: 46px; padding: 0 13px; color: var(--tone-text); font-size: 15px; }
+/* #ifdef MP-WEIXIN */
+.input { display: block; box-sizing: border-box; width: 100%; height: 46px; line-height: 44px; padding: 0 13px; }
+/* #endif */
+.textarea-input { display: block; box-sizing: border-box; width: 100%; min-height: 92px; height: auto; line-height: 22px; padding: 10px 13px; background-color: var(--tone-picker); border: 1px solid; border-color: var(--tone-field-line); border-radius: 10px; color: var(--tone-text); font-size: 15px; }
+.field-wrap { display: flex; flex-direction: column; }
+.field-hint { color: var(--tone-muted); font-size: 12px; line-height: 18px; margin-top: 4px; }
+.step-row { display: flex; flex-direction: row; justify-content: space-between; margin-bottom: 14px; }
+.step-pill { flex: 1; display: flex; flex-direction: row; align-items: center; justify-content: center; padding: 8px 6px; margin-right: 6px; border-radius: 10px; background-color: var(--tone-control); }
+.step-pill-last { margin-right: 0; }
+.step-pill-active { background-color: var(--tone-blue-soft); border: 1px solid; border-color: var(--tone-brand); }
+.step-pill-done { background-color: var(--tone-primary-soft); border: 1px solid; border-color: var(--tone-primary); }
+.step-pill-text { font-size: 12px; font-weight: 600; color: var(--tone-muted); }
+.step-pill-text-active { color: var(--tone-brand); }
+.step-pill-text-done { color: var(--tone-primary-ink); }
+.chip-row { display: flex; flex-direction: row; flex-wrap: wrap; margin-top: 6px; }
+.choice-chip { margin: 0 8px 8px 0; padding: 0 13px; line-height: 36px; border-radius: 999px; font-size: 13px; font-weight: 600; background-color: var(--tone-control); color: var(--tone-text-secondary); border: 1px solid; border-color: var(--tone-line); }
+.choice-chip-active { background-color: var(--tone-brand); color: #ffffff; border-color: var(--tone-brand); }
+.choice-chip-teal { background-color: var(--tone-primary-soft); color: var(--tone-primary-ink); border-color: var(--tone-primary); }
+.collapse-toggle { display: flex; flex-direction: row; align-items: center; justify-content: space-between; padding: 12px 14px; margin-top: 12px; border-radius: 10px; background-color: var(--tone-soft); border: 1px solid; border-color: var(--tone-line); }
+.collapse-toggle-text { font-size: 14px; font-weight: 600; color: var(--tone-text); }
+.collapse-toggle-caret { font-size: 14px; color: var(--tone-muted); }
+.inline-error-box { display: flex; flex-direction: column; padding: 11px 13px; margin-top: 12px; border-radius: var(--gl-radius-sm); background-color: var(--tone-danger-bg); border-left: 3px solid; border-left-color: var(--tone-error); }
+.inline-success-box { display: flex; flex-direction: column; padding: 11px 13px; margin-top: 12px; border-radius: var(--gl-radius-sm); background-color: var(--tone-success-bg); border-left: 3px solid; border-left-color: var(--tone-success); }
+.inline-success-text { color: var(--tone-success); font-size: 13px; line-height: 20px; }
+.cta-row { display: flex; flex-direction: row; align-items: center; margin-top: 12px; }
+.cta-half { flex: 1; margin-top: 0; margin-right: 8px; }
+.cta-half-last { flex: 1; margin-top: 0; margin-right: 0; }
+.primary-teal { background-color: var(--tone-primary); color: #ffffff; border-radius: 10px; font-size: 15px; font-weight: 600; line-height: 44px; margin: 12px 0 0; padding: 0 16px; border: 0; }
+.outline-action { background-color: var(--tone-surface); color: var(--tone-brand); border-radius: 10px; font-size: 14px; font-weight: 600; line-height: 42px; margin: 10px 0 0; padding: 0 14px; border: 1px solid; border-color: var(--tone-brand); }
 .item-title { font-size: 15px; color: var(--tone-text); font-weight: 650; line-height: 22px; margin-bottom: 6px; }
 .spaced { margin-top: 10px; }
 .footer { color: var(--tone-muted); font-size: 11px; line-height: 19px; margin-top: 20px; }

@@ -4,7 +4,7 @@
     { "web": "/login", "state": "implemented", "native": "pages/auth/login" },
     { "web": "/register", "state": "implemented", "native": "pages/auth/register" },
     { "web": "/", "state": "redirect", "native": "pages/today/index" },
-    { "web": "/welcome", "state": "pending", "native": null },
+    { "web": "/welcome", "state": "implemented", "native": "pages/workspace/onboarding" },
     { "web": "/dashboard", "state": "partial", "native": "pages/analytics/index" },
     { "web": "/training-readiness", "state": "partial", "native": "pages/workspace/recovery" },
     { "web": "/runner-state", "state": "partial", "native": "pages/workspace/status" },

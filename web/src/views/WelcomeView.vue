@@ -47,6 +47,7 @@ import { onMounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 
 import { trackUsageEvent } from "@/api/usageEvents";
+import { skipOnboarding } from "@/api/onboarding";
 import { getStoredToken } from "@/api/auth";
 import { preferenceKey } from "@/utils/coreExperience";
 
@@ -58,6 +59,7 @@ const guideKey = preferenceKey(getStoredToken(), 'guide');
 function markSkipped() {
   const key = preferenceKey(getStoredToken(), 'welcome-dismissed');
   if (key) localStorage.setItem(key, "1");
+  skipOnboarding().catch(() => { /* Local cache keeps navigation responsive offline. */ });
 }
 
 function choose(value: typeof mode.value) {

@@ -17,6 +17,7 @@
     </view>
     <text class="section-title">设置与管理</text>
     <view class="card account-menu">
+      <view v-if="auth.state.user != null" class="account-link" role="button" @click="openOnboarding"><image class="account-icon" src="/static/tools/spark.png" /><text class="account-text">新手引导与开始设置</text><text class="account-arrow">›</text></view>
       <view v-if="auth.state.user != null" class="account-link" role="button" @click="platform.navigate('/pages/workspace/status')"><image class="account-icon" src="/static/tools/pulse.png" /><text class="account-text">跑者档案与训练状态</text><text class="account-arrow">›</text></view>
       <view v-if="auth.state.user != null" class="account-link" role="button" @click="platform.navigate('/pages/profile/runner-memory')"><image class="account-icon" src="/static/tools/pulse.png" /><text class="account-text">洛教练记忆</text><text class="account-arrow">›</text></view>
       <view class="account-link" role="button" @click="platform.navigate('/pages/workspace/garmin-settings')"><image class="account-icon" src="/static/tools/watch.png" /><text class="account-text">佳明连接</text><text class="account-arrow">›</text></view>
@@ -42,6 +43,10 @@ interface GarminStatus { connected: boolean; status: string; last_successful_syn
 const garmin = ref<GarminStatus | null>(null); const loading = ref(false); const error = ref(''); let generation = 0; let cancel: (() => void) | null = null
 function stop(): void { generation++; cancel?.(); cancel = null; loading.value = false; garmin.value = null }
 function logout(): void { stop(); auth.logout(); platform.relaunch('/pages/auth/login') }
+async function openOnboarding(): Promise<void> {
+  try { await api.post('/onboarding/reopen', {}).promise } catch { /* Best-effort server reopen before opening guide. */ }
+  platform.navigate('/pages/workspace/onboarding')
+}
 async function load(): Promise<void> {
   stop(); const current = generation; loading.value = true
   try {

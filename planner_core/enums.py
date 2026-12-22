@@ -217,6 +217,9 @@ class PlanAdjustmentAction(str, Enum):
 
 class UsageEventName(str, Enum):
     onboarding_viewed = "onboarding_viewed"
+    onboarding_skipped = "onboarding_skipped"
+    onboarding_reopened = "onboarding_reopened"
+    onboarding_completed = "onboarding_completed"
     onboarding_ai_selected = "onboarding_ai_selected"
     onboarding_excel_selected = "onboarding_excel_selected"
     onboarding_manual_selected = "onboarding_manual_selected"

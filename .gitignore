@@ -152,3 +152,6 @@ sql/*.webp
 # Independent management-console build artifacts
 admin-dist/
 admin-vite-cache/
+
+# Forge Stack local task state and backups
+.forge/

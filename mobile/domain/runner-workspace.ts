@@ -1,5 +1,5 @@
 /** Client-side allowlist; ownership, locks and business validation remain server-side. */
-export interface FormField { key: string; label: string; kind?: 'number' | 'date' | 'text' | 'choice'; required?: boolean; min?: number; max?: number; integer?: boolean; options?: string[]; labels?: string[] }
+export interface FormField { key: string; label: string; kind?: 'number' | 'date' | 'text' | 'textarea' | 'choice'; required?: boolean; min?: number; max?: number; integer?: boolean; options?: string[]; labels?: string[]; placeholder?: string; hint?: string }
 export interface ResourceDefinition { key: string; title: string; endpoint: string; titleKey: string; fields: FormField[] }
 const field = (key: string, label: string, kind: FormField['kind'] = 'text', required = false): FormField => ({ key, label, kind, required });
 export const workoutTypes = ['easy', 'easy_with_speed', 'interval_speed', 'tempo', 'recovery', 'long_run', 'rest', 'mixed', 'unknown'];

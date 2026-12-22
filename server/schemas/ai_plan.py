@@ -1,9 +1,10 @@
 from datetime import date, datetime
 from decimal import Decimal
+from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from planner_core.enums import AIPlanDraftStatus, AIPlanIntensityStyle, RaceDistance, WorkoutMainTypeNormalized
+from planner_core.enums import AIPlanDraftStatus, AIPlanIntensityStyle, AIPlanJobStatus, RaceDistance, WorkoutMainTypeNormalized
 from server.domain.structured_workout import WorkoutSpecification, PrescriptionTotals
 
 WEEKDAYS = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
@@ -23,7 +24,9 @@ class AIPlanGenerateRequest(BaseModel):
     training_preferences: str | None = Field(default=None, max_length=1000)
     target_race_name: str | None = Field(default=None, max_length=128)
     target_race_date: date | None = None
-    target_distance: RaceDistance
+    training_goal_type: Literal["race", "regular_training"] = "race"
+    goal_description: str | None = Field(default=None, max_length=200)
+    target_distance: RaceDistance | None = None
     target_result: str | None = Field(default=None, max_length=64)
     plan_start_date: date
     plan_weeks: int = Field(..., ge=1, le=16)
@@ -62,6 +65,12 @@ class AIPlanGenerateRequest(BaseModel):
         if any(item not in PLAN_TYPES for item in value):
             raise ValueError('不支持的禁用训练类型')
         return list(dict.fromkeys(value))
+
+    @model_validator(mode='after')
+    def valid_goal_target(self):
+        if self.training_goal_type == 'race' and self.target_distance is None:
+            raise ValueError('备赛目标请选择目标距离')
+        return self
 
 
 class PlanContextIssue(BaseModel):
@@ -158,3 +167,15 @@ class AIPlanQuotaRead(BaseModel):
     last_generated_at: datetime | None = None
     cooldown_seconds: int
     can_generate: bool
+
+
+class AIPlanJobRead(BaseModel):
+    job_id: int
+    status: AIPlanJobStatus
+    draft_id: int | None = None
+    error_code: str | None = None
+    error_message: str | None = None
+    created_at: datetime
+    finished_at: datetime | None = None
+    cached: bool = False
+    model_name: str | None = None

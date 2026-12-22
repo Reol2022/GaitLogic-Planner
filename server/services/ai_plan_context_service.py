@@ -124,7 +124,7 @@ def assess_feasibility(payload: AIPlanGenerateRequest, facts: dict) -> list[Plan
         issue('SYNC_INCOMPLETE', '最近同步未完整成功，已记录训练可能不是设备中的全部训练。')
     pb = _seconds(payload.recent_pb_result)
     target = _seconds(payload.target_result)
-    if pb and target and payload.recent_pb_distance == payload.target_distance and target < pb * .9:
+    if pb and target and payload.target_distance is not None and payload.recent_pb_distance == payload.target_distance and target < pb * .9:
         issue('CHALLENGING_TARGET', '同距离目标较自述成绩提升超过10%，需确认专项能力与准备时间；不因此自动拒绝生成。')
     if not pb:
         issue('PERFORMANCE_UNKNOWN', '缺少可比较的参考成绩，不能给出确定的目标预测。')
@@ -167,13 +167,13 @@ def build_plan_context(db: Session, user_id: int, payload: AIPlanGenerateRequest
             context.suggestions['recent_4w_avg_mileage_km'] = basis['recent_4w_avg_recorded_km']
     if payload:
         data = payload.model_dump(mode='json')
-        context.hard_constraints = {key: data[key] for key in ['target_distance','target_result','target_race_date','plan_start_date','plan_weeks','available_training_days_per_week','fixed_rest_days','daily_available_minutes','can_double_run','excluded_workout_types','require_structured_prescription']}
+        context.hard_constraints = {key: data[key] for key in ['training_goal_type','goal_description','target_distance','target_result','target_race_date','plan_start_date','plan_weeks','available_training_days_per_week','fixed_rest_days','daily_available_minutes','can_double_run','excluded_workout_types','require_structured_prescription']}
         calendar = plan_calendar(payload.plan_start_date, payload.plan_weeks, payload.target_race_date)
         context.hard_constraints.update(plan_end_date=calendar.end.isoformat(), week_date_ranges=calendar.week_ranges)
         context.hard_constraints['excluded_workout_types'] = sorted(set(payload.excluded_workout_types + (context.soft_preferences.get('disabled_workout_types') or [])))
         context.user_reported = {key: data[key] for key in ['runner_level','recent_pb_distance','recent_pb_result','current_weekly_mileage_km','recent_4w_avg_mileage_km','injury_notes']}
         pb, target = _seconds(payload.recent_pb_result), _seconds(payload.target_result)
-        if pb and target and payload.recent_pb_distance == payload.target_distance:
+        if pb and target and payload.target_distance is not None and payload.recent_pb_distance == payload.target_distance:
             distance_km = {'1500m':1.5,'3000m':3,'5000m':5,'10000m':10,'half_marathon':21.0975,'marathon':42.195}[payload.target_distance.value]
             context.user_reported['goal_gap'] = {'provenance':'SERVER_DERIVED_FROM_USER_REPORT', 'pb_seconds':pb,
                 'target_seconds':target,'improvement_seconds':pb-target,'improvement_percent':round((pb-target)/pb*100,2),

@@ -15,3 +15,19 @@ def get_onboarding_status(
     current_user: UserAccount = Depends(get_current_user),
 ):
     return onboarding_service.get_onboarding_status(db, current_user.id)
+
+
+@router.post("/skip", response_model=OnboardingStatusRead)
+def skip_onboarding(
+    db: Session = Depends(get_db),
+    current_user: UserAccount = Depends(get_current_user),
+):
+    return onboarding_service.skip_onboarding(db, current_user.id)
+
+
+@router.post("/reopen", response_model=OnboardingStatusRead)
+def reopen_onboarding(
+    db: Session = Depends(get_db),
+    current_user: UserAccount = Depends(get_current_user),
+):
+    return onboarding_service.reopen_onboarding(db, current_user.id)

@@ -317,22 +317,26 @@ describe('native-source components in jsdom (not device or real backend acceptan
     expect(mocks.put).toHaveBeenCalledWith('/recovery-checkins/today', { subjective_fatigue: 2 });
   });
   it('does not silently autofill training basis and prevents generation when quota is unavailable', async () => {
-    mocks.get.mockImplementation((path: string) => operation(path === '/ai-plan/context' ? { as_of_date: '2026-01-12', timezone: 'Asia/Shanghai', suggestions: { current_weekly_mileage_km: 42, recent_4w_avg_mileage_km: 40 }, runner_facts: {}, feasibility: [] } : path === '/ai-plan/quota' ? { remaining_count: 0, can_generate: false } : []));
-    await render(AIPlan); expect(wrapper!.get('#field-current_weekly_mileage_km').element.value).toBe('');
+    mocks.get.mockImplementation((path: string) => operation(path === '/ai-plan/context' ? { as_of_date: '2026-01-12', timezone: 'Asia/Shanghai', suggestions: { current_weekly_mileage_km: 42, recent_4w_avg_mileage_km: 40 }, runner_facts: {}, feasibility: [] } : path === '/ai-plan/quota' ? { remaining_count: 0, can_generate: false } : path === '/ai-plan/jobs/latest' ? null : []));
+    await render(AIPlan);
+    await click('下一步：确认训练基础');
+    expect(wrapper!.get('#field-current_weekly_mileage_km').element.value).toBe('');
     await click('采用自动建议跑量'); expect(wrapper!.get('#field-current_weekly_mileage_km').element.value).toBe('42');
+    await click('下一步：每周安排');
     const generate = wrapper!.findAll('button').find(button => button.text().includes('检查并预览生成请求'))!;
     expect(generate.attributes('disabled')).toBeDefined(); expect(mocks.post).not.toHaveBeenCalled();
   });
   it('changing an AI plan field invalidates the assessed request before generation', async () => {
-    mocks.get.mockImplementation((path: string) => operation(path === '/ai-plan/context' ? { suggestions: {}, runner_facts: {}, feasibility: [] } : path === '/ai-plan/quota' ? { can_generate: true, remaining_count: 1 } : []));
+    mocks.get.mockImplementation((path: string) => operation(path === '/ai-plan/context' ? { as_of_date: '2026-12-01', suggestions: {}, runner_facts: {}, feasibility: [] } : path === '/ai-plan/quota' ? { can_generate: true, remaining_count: 1 } : path === '/ai-plan/jobs/latest' ? null : []));
     mocks.post.mockImplementation(() => operation({ feasibility: [] }));
-    await render(AIPlan); await input('current_weekly_mileage_km', '40'); await input('recent_4w_avg_mileage_km', '38');
-    // The date picker is identified by the enclosing field's label/order in the real template.
-    const dates = wrapper!.findAll('picker').filter(item => item.attributes('mode') === 'date');
-    expect(dates.length).toBe(2); await dates[1].trigger('change', { detail: { value: '2026-12-01' } });
+    await render(AIPlan);
+    await click('下一步：确认训练基础');
+    await input('current_weekly_mileage_km', '40'); await input('recent_4w_avg_mileage_km', '38');
+    await click('下一步：每周安排');
     await click('检查并预览生成请求'); expect(wrapper!.text()).toContain('生成前确认');
+    await wrapper!.findAll('.step-pill')[1].trigger('click'); await flushPromises();
     await input('current_weekly_mileage_km', '45'); expect(wrapper!.text()).not.toContain('确认生成草稿');
-    expect(mocks.post.mock.calls.some(call => call[0] === '/ai-plan/generate')).toBe(false);
+    expect(mocks.post.mock.calls.some(call => call[0] === '/ai-plan/jobs' || call[0] === '/ai-plan/generate')).toBe(false);
   });
   it('weekly graph analysis does not apply a pending proposal without explicit HITL confirmation', async () => {
     const facts = { period: { week_start: '2026-01-05', week_end: '2026-01-11' }, planned: { planned_distance_km: 40 }, completed: { actual_distance_km: 38, completed_running_session_count: 4 }, data_quality: { level: 'PARTIAL' }, classification: { warnings: [], limitations: ['合成缺口'] } };

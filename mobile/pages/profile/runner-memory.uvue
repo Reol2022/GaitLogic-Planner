@@ -1,5 +1,5 @@
 <template>
-  <scroll-view :class="themeClass" direction="vertical" class="screen"><view class="page">
+  <scroll-view :class="themeClass" direction="vertical" class="screen" :scroll-into-view="keyboard.state.scrollTarget"><view class="page">
     <view class="page-heading"><view class="heading-mark"/><text class="title">洛教练记忆</text></view>
     <StatePanel :loading="loading" :error="error" @retry="load"/>
     <view v-if="state && !state.available" class="card"><text class="body">当前服务未开放长期记忆。</text></view>
@@ -7,8 +7,8 @@
       <view class="card"><text class="item-title">跨会话记忆</text><text class="muted">已确认的偏好可用于后续回答。关闭后停止新增及读取；正式课表由原业务授权确认。</text>
         <button class="secondary" :disabled="busy" @click="toggle">{{state.enabled?'关闭长期记忆':'启用长期记忆'}}</button>
       </view>
-      <view v-if="state.enabled" class="card"><text class="item-title">保存或纠正偏好</text>
-        <textarea v-model="command" class="input" :maxlength="200" placeholder="例如：以后每周二跑质量课"/>
+      <view v-if="state.enabled" id="memory-command-wrap" class="card"><text class="item-title">保存或纠正偏好</text>
+        <textarea v-model="command" class="textarea-input" :maxlength="200" :adjust-position="false" :always-embed="true" :cursor-spacing="28" placeholder="例如：以后每周二跑质量课" @focus="keyboard.onFocus('memory-command-wrap', $event)" @blur="keyboard.onBlur" @keyboardheightchange="keyboard.onKeyboardHeightChange" />
         <button class="secondary" :disabled="busy || !command.trim()" @click="preview">预览候选</button>
         <view v-if="candidate" class="notice"><text>{{describeMemory(candidate)}}</text>
           <button class="primary" :disabled="busy" @click="propose">加入待确认</button>
@@ -56,6 +56,7 @@
       <button class="secondary" :disabled="busy" @click="deleteId=0">清除全部长期记忆</button>
       <view v-if="deleteId!==null" class="notice"><text>确认删除所选记忆？训练日志与正式计划保持原状。</text><button class="primary" :disabled="busy" @click="erase">确认删除</button><button class="secondary" :disabled="busy" @click="deleteId=null">取消</button></view>
     </template>
+    <view :style="{ height: keyboard.state.spacerHeight + 'px' }" />
   </view></scroll-view>
 </template>
 <script setup lang="ts">
@@ -64,10 +65,11 @@ import {onShow,onHide,onUnload} from '@dcloudio/uni-app'
 import {api,auth,requireAuth} from '../../services/runtime'
 import {PageScope} from '../../services/page-scope'
 import {useTheme} from '../../services/theme'
+import {useKeyboardAvoidance} from '../../services/keyboard'
 import StatePanel from '../../components/common/StatePanel.uvue'
 import {describeMemory,type MemoryCandidate,type MemoryRow,feedbackStatus,responseStatus,describeResponseObservation,describeResponseSummary,type PersonalResponseReport} from '../../utils/runnerMemory'
 interface MemoryState {available:boolean;enabled:boolean;items:MemoryRow[]}
-const scope=new PageScope(()=>auth.epoch()), themeClass=useTheme()
+const scope=new PageScope(()=>auth.epoch()), themeClass=useTheme(), keyboard=useKeyboardAvoidance()
 const state=ref<MemoryState|null>(null),loading=ref(false),busy=ref(false),error=ref('')
 const command=ref(''),candidate=ref<MemoryCandidate|null>(null),deleteId=ref<number|null>(null),sourceId=ref<number|null>(null),sourceText=ref('')
 const root='/runner-memory'
@@ -90,7 +92,7 @@ function propose(){const value=candidate.value;if(!value)return;void action(asyn
 function decide(id:number,accept:boolean){void action(async()=>{await scope.wait(api.post(root+'/'+id+(accept?'/confirm':'/reject')))})}
 function showSource(id:number){void action(async version=>{const result=await scope.wait(api.get<{message?:string|null}>(root+'/'+id+'/source'));if(scope.current(version)){sourceId.value=id;sourceText.value=result.message??'原始消息已不可用。'}},false)}
 function erase(){const id=deleteId.value;if(id===null)return;void action(async version=>{await scope.wait(api.delete(id===0?root:root+'/'+id));if(scope.current(version)){deleteId.value=null;sourceId.value=null;sourceText.value='';responses.value=null;expanded.value=''}})}
-function hide(){scope.stop();state.value=null;responses.value=null;expanded.value='';command.value='';candidate.value=null;sourceId.value=null;sourceText.value='';deleteId.value=null;loading.value=false;busy.value=false}
+function hide(){keyboard.reset();scope.stop();state.value=null;responses.value=null;expanded.value='';command.value='';candidate.value=null;sourceId.value=null;sourceText.value='';deleteId.value=null;loading.value=false;busy.value=false}
 onShow(()=>{void load()});onHide(hide);onUnload(hide)
 </script>
 <style>@import '../../styles/tokens.css';</style>

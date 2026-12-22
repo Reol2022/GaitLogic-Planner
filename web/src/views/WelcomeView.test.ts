@@ -2,11 +2,12 @@ import { flushPromises, shallowMount } from '@vue/test-utils';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import WelcomeView from './WelcomeView.vue';
 import { preferenceKey } from '@/utils/coreExperience';
-const state = vi.hoisted(() => ({ push: vi.fn(), token: '' }));
+const state = vi.hoisted(() => ({ push: vi.fn(), token: '', skip: vi.fn().mockResolvedValue({}) }));
 vi.mock('vue-router', () => ({ useRouter: () => ({ push: state.push }) }));
 vi.mock('@/api/auth', () => ({ getStoredToken: () => state.token }));
 vi.mock('@/api/usageEvents', () => ({ trackUsageEvent: vi.fn() }));
-function page() { return shallowMount(WelcomeView, { global: { stubs: { ElButton: { template: '<button @click="$emit(\'click\')"><slot /></button>' }, RouterLink: true } } }); }
+vi.mock('@/api/onboarding', () => ({ skipOnboarding: () => state.skip() }));
+function page() { return shallowMount(WelcomeView, { global: { stubs: { ElButton: { emits: ['click'], template: '<button @click.stop="$emit(\'click\')"><slot /></button>' }, RouterLink: true } } }); }
 describe('task-based onboarding', () => {
   beforeEach(() => { localStorage.clear(); vi.clearAllMocks(); state.token = `header.${btoa(JSON.stringify({ sub: '101' }))}.signature`; });
   it('supports a record-only path without forcing a plan or device', async () => {
@@ -15,6 +16,7 @@ describe('task-based onboarding', () => {
     await w.findAll('button').find(b => b.text().includes('稍后连接'))!.trigger('click');
     await w.findAll('button').find(b => b.text().includes('查看记录入口'))!.trigger('click');
     expect(state.push).toHaveBeenCalledWith('/dashboard');
+    expect(state.skip).toHaveBeenCalledTimes(1);
     expect(localStorage.getItem(preferenceKey(state.token, 'welcome-dismissed')!)).toBe('1');
     w.unmount();
   });

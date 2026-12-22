@@ -10,10 +10,20 @@
 		"vapor-default-script-lang": "ts",
 		"vapor-render-target": "bytecode"
 	},
+	"networkTimeout": {
+		"request": 120000,
+		"uploadFile": 120000,
+		"downloadFile": 120000
+	},
 	"mp-weixin": {
 		"appid": "",
 		"setting": {
 			"urlCheck": true
+		},
+		"networkTimeout": {
+			"request": 120000,
+			"uploadFile": 120000,
+			"downloadFile": 120000
 		}
 	},
 	"app": {},

@@ -34,7 +34,8 @@
         { "path": "imports", "style": { "navigationBarTitleText": "模板导入" } },
         { "path": "exports", "style": { "navigationBarTitleText": "下载与导出" } },
         { "path": "garmin-settings", "style": { "navigationBarTitleText": "Garmin 连接与设置" } },
-        { "path": "history", "style": { "navigationBarTitleText": "历史与趋势" } }
+        { "path": "history", "style": { "navigationBarTitleText": "历史与趋势" } },
+        { "path": "onboarding", "style": { "navigationBarTitleText": "开始使用" } }
       ]
     }
   ],

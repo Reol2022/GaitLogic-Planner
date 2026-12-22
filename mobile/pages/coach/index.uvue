@@ -25,8 +25,8 @@
     <view v-if="pendingTurn.length > 0 && !sending" class="notice"><text class="notice-text">{{ sending ? '正在等待服务端回答。' : '本轮结果尚待核对，请勿重复发送。' }}离开页面或取消等待，不代表服务端停止。</text><button :disabled="loading || sending" class="secondary" @click="checkPending">核对本轮状态与消息</button></view>
     <view id="conversation-latest" class="latest-anchor" />
   </view></scroll-view>
-    <view v-if="selected.length > 0" class="composer">
-      <view class="send-row"><textarea v-model="draft" class="input chat-input" auto-height :adjust-position="true" :cursor-spacing="14" placeholder="询问训练记录、计划或复盘" :maxlength="4000" :disabled="sending || pendingTurn.length > 0" @touchstart.stop="navSwipe.cancel" @focus="scrollLatest" />
+    <view v-if="selected.length > 0" class="composer" :style="composerStyle">
+      <view class="send-row"><textarea v-model="draft" class="input chat-input" auto-height :adjust-position="false" :always-embed="true" :cursor-spacing="18" placeholder="询问训练记录、计划或复盘" :maxlength="4000" :disabled="sending || pendingTurn.length > 0" @touchstart.stop="navSwipe.cancel" @focus="onComposerFocus" @blur="keyboard.onBlur" @keyboardheightchange="onComposerKeyboard" />
       <button :class="loading || sending || pendingTurn.length > 0 || draft.trim().length === 0 ? 'primary send-button send-button-disabled' : 'primary send-button'" :disabled="loading || sending || pendingTurn.length > 0 || draft.trim().length === 0" @click="send">{{ sending ? '等待中' : '发送' }}</button></view>
       <button v-if="sending" class="secondary" @click="cancelWait">停止等待</button>
     </view>
@@ -37,7 +37,8 @@
 import PageHeader from '../../components/common/PageHeader.uvue'
 import { limitationLabel } from '../../utils/presentation'
 import { useTheme } from '../../services/theme'
-import { ref, nextTick } from 'vue'
+import { useKeyboardAvoidance, type KeyboardEventLike } from '../../services/keyboard'
+import { ref, nextTick, computed } from 'vue'
 import { onShow, onHide, onUnload } from '@dcloudio/uni-app'
 import { api, auth, requireAuth, platform } from '../../services/runtime'
 import { tabSwipe } from '../../utils/swipe'
@@ -61,7 +62,11 @@ const starters = [
 ]
 const service = new ChatService(api)
 const scrollTarget = ref('')
+const keyboard = useKeyboardAvoidance()
+const composerStyle = computed(() => keyboard.state.height > 0 ? { paddingBottom: (keyboard.state.height + 6) + 'px' } : {})
 async function scrollLatest(): Promise<void> { scrollTarget.value = ''; await nextTick(); scrollTarget.value = 'conversation-latest' }
+function onComposerFocus(event?: KeyboardEventLike): void { keyboard.onFocus('conversation-latest', event); void scrollLatest() }
+function onComposerKeyboard(event?: KeyboardEventLike): void { keyboard.onKeyboardHeightChange(event); if (keyboard.state.height > 0) void scrollLatest() }
 const conversations = ref<Conversation[]>([]); const history = ref<Message[]>([]); const selected = ref(''); const draft = ref('')
 type PostRunCard = { record_ref: string; date: string; distance_km: number; assessment: string }
 const postRuns = ref<PostRunCard[]>([])
@@ -77,7 +82,7 @@ const loading = ref(false); const sending = ref(false); const error = ref(''); c
 const pendingTurn = ref(''); let pendingConversation = ''; let owner: number | null = null; let page = 1; let generation = 0; let sendCancel: (() => void) | null = null; let createCancel: (() => void) | null = null
 function describe(cause: unknown): string { return cause instanceof ApiError ? cause.message : '对话读取失败，请检查网络或登录状态后重试。' }
 function stop(): void { generation++; sendCancel?.(); sendCancel = null; createCancel?.(); createCancel = null; cancelPostRuns?.(); cancelPostRuns = null; service.cancelReads(); loading.value = false; sending.value = false }
-function hide(): void { if (pendingTurn.value.length > 0) error.value = '已离开本页等待；服务端可能仍在处理，返回后请核对本轮状态。'; stop(); conversations.value = []; history.value = []; progress.value = null }
+function hide(): void { keyboard.reset(); if (pendingTurn.value.length > 0) error.value = '已离开本页等待；服务端可能仍在处理，返回后请核对本轮状态。'; stop(); conversations.value = []; history.value = []; progress.value = null }
 function resetOwner(): void { openLimitId.value = ''; selected.value = ''; pendingTurn.value = ''; pendingConversation = ''; draft.value = ''; history.value = []; postRuns.value = []; total.value = 0; progress.value = null }
 async function readMessages(id: string, current: number, requestedPage: number = 1): Promise<void> {
   const result = await service.messages(id, requestedPage)

@@ -1,11 +1,13 @@
 <template>
-  <scroll-view :class="themeClass" direction="vertical" class="screen"><view class="page"><view class="page-heading"><view class="heading-mark" /><text class="title">AI 教练偏好</text></view><text class="subtitle">偏好用于辅助生成草稿，不会直接调整正式课表。</text><StatePanel :loading="loading" :error="error" @retry="load" />
-    <view v-if="ready" class="card"><RunnerForm class="runner-form-host" :fields="fields" :values="values" :disabled="busy" @update="updateValue" /><button class="primary" :disabled="busy" @click="prepare">预览偏好修改</button></view>
+  <scroll-view :class="themeClass" direction="vertical" class="screen" :scroll-into-view="keyboard.state.scrollTarget"><view class="page"><view class="page-heading"><view class="heading-mark" /><text class="title">AI 教练偏好</text></view><text class="subtitle">偏好用于辅助生成草稿，不会直接调整正式课表。</text><StatePanel :loading="loading" :error="error" @retry="load" />
+    <view v-if="ready" class="card"><RunnerForm class="runner-form-host" :fields="fields" :values="values" :disabled="busy" @update="updateValue" @fieldFocus="keyboard.onFocus" @fieldBlur="keyboard.onBlur" @keyboardChange="keyboard.onKeyboardHeightChange" /><button class="primary" :disabled="busy" @click="prepare">预览偏好修改</button></view>
     <view v-if="confirm" class="notice"><text class="body">{{ preview }}</text><button class="primary" :disabled="busy" @click="save">确认保存偏好</button><button class="secondary" :disabled="busy" @click="confirm = false">返回</button></view><text v-if="notice" class="notice-text">{{ notice }}</text>
+    <view :style="{ height: keyboard.state.spacerHeight + 'px' }" />
   </view></scroll-view>
 </template>
 <script setup lang="ts">
 import { useTheme } from '../../services/theme'
+import { useKeyboardAvoidance } from '../../services/keyboard'
 import { ref } from 'vue'
 import { onShow, onHide, onUnload } from '@dcloudio/uni-app'
 import { api, auth, requireAuth } from '../../services/runtime'
@@ -34,7 +36,8 @@ async function save(): Promise<void> { if (busy.value || !confirm.value || !read
   try { if (!await requireAuth() || !scope.current(version)) return; await scope.wait(api.put('/ai-coach-preference', payload())); if (scope.current(version)) { confirm.value = false; notice.value = '偏好已保存，正式课表未变更。'; await load() } }
   catch (e) { if (scope.current(version)) error.value = e instanceof Error ? e.message : '保存失败' } finally { if (scope.current(version)) busy.value = false }
 }
-function hide(): void { scope.stop(); values.value = {}; confirm.value = false; ready.value = false; busy.value = false }
+const keyboard = useKeyboardAvoidance()
+function hide(): void { keyboard.reset(); scope.stop(); values.value = {}; confirm.value = false; ready.value = false; busy.value = false }
 onShow(() => { void load() }); onHide(hide); onUnload(hide)
 const themeClass = useTheme()
 </script>

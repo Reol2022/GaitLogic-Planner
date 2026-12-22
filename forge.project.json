@@ -1,0 +1,159 @@
+{
+  "schemaVersion": 1,
+  "name": "gaitlogic-planner",
+  "releaseBranch": "master",
+  "lifecycle": {
+    "defaultBranch": "master",
+    "workspacePolicy": {
+      "singleMainWorkspace": true,
+      "allowExtraWorktrees": false,
+      "maxLocalBranches": 30
+    },
+    "docs": {
+      "agentsFile": "AGENTS.md",
+      "devRecordsDir": "docs/development",
+      "changelogPath": "docs/更新历史.md",
+      "requireDevRecord": true,
+      "requireChangelog": true
+    },
+    "version": {
+      "authoritative": {
+        "name": "pyproject",
+        "path": "pyproject.toml",
+        "format": "toml",
+        "field": "project.version",
+        "semantic": "synced"
+      },
+      "derived": [
+        {
+          "name": "web-package",
+          "path": "web/package.json",
+          "format": "json",
+          "field": "version",
+          "semantic": "synced"
+        },
+        {
+          "name": "server-main",
+          "path": "server/main.py",
+          "format": "regex",
+          "pattern": "version=\"([^\"]+)\"",
+          "semantic": "synced"
+        },
+        {
+          "name": "mcp-catalog",
+          "path": "server/mcp/catalog.py",
+          "format": "regex",
+          "pattern": "PRODUCT_VERSION\\s*=\\s*['\"]([^'\"]+)['\"]",
+          "semantic": "synced"
+        },
+        {
+          "name": "mobile-package",
+          "path": "mobile/package.json",
+          "format": "json",
+          "field": "version",
+          "semantic": "independent"
+        },
+        {
+          "name": "mobile-environment",
+          "path": "mobile/config/environment.ts",
+          "format": "regex",
+          "pattern": "mobileVersion\\s*=\\s*'([^']+)'",
+          "semantic": "independent"
+        }
+      ]
+    },
+    "checks": [
+      {
+        "id": "backend-onboarding-ai-plan",
+        "kind": "unit",
+        "argv": [
+          ".venv/Scripts/pytest.exe",
+          "tests/test_onboarding_state.py",
+          "tests/test_ai_plan_async_jobs.py",
+          "tests/test_ai_plan_output_validation.py",
+          "tests/test_ai_plan_personalization.py",
+          "tests/test_ai_plan_generation_feedback.py",
+          "tests/test_ai_plan_quota.py",
+          "tests/test_structured_workout_plan.py",
+          "tests/test_mobile_api.py",
+          "tests/test_release_version_consistency.py",
+          "-q",
+          "--tb=short"
+        ],
+        "cwd": ".",
+        "timeoutSec": 180,
+        "required": true,
+        "affects": ["server/**", "planner_core/**", "tests/**"],
+        "isMock": false,
+        "isIntegration": false
+      },
+      {
+        "id": "web-typecheck",
+        "kind": "typecheck",
+        "argv": ["node", "node_modules/vue-tsc/bin/vue-tsc.js", "--noEmit", "-p", "tsconfig.json"],
+        "cwd": "web",
+        "timeoutSec": 120,
+        "required": true,
+        "affects": ["web/**"],
+        "isMock": false,
+        "isIntegration": false
+      },
+      {
+        "id": "web-unit",
+        "kind": "unit",
+        "argv": ["node", "node_modules/vitest/vitest.mjs", "run", "--config", "vitest.config.ts"],
+        "cwd": "web",
+        "timeoutSec": 180,
+        "required": true,
+        "affects": ["web/**"],
+        "isMock": false,
+        "isIntegration": false
+      },
+      {
+        "id": "mobile-typecheck",
+        "kind": "typecheck",
+        "argv": ["node", "tools/check.cjs"],
+        "cwd": "mobile",
+        "timeoutSec": 120,
+        "required": true,
+        "affects": ["mobile/**"],
+        "isMock": false,
+        "isIntegration": false
+      },
+      {
+        "id": "mobile-unit",
+        "kind": "unit",
+        "argv": ["node", "tools/test.cjs"],
+        "cwd": "mobile",
+        "timeoutSec": 120,
+        "required": true,
+        "affects": ["mobile/**"],
+        "isMock": false,
+        "isIntegration": false
+      },
+      {
+        "id": "mobile-components",
+        "kind": "unit",
+        "argv": ["node", "../web/node_modules/vitest/vitest.mjs", "run", "--config", "vitest.config.mts", "--root", "."],
+        "cwd": "mobile",
+        "timeoutSec": 180,
+        "required": true,
+        "affects": ["mobile/**"],
+        "isMock": false,
+        "isIntegration": false
+      }
+    ],
+    "riskRules": [],
+    "delivery": {
+      "defaultRemotes": ["gitee", "github"],
+      "protectedBranches": ["master"],
+      "ciTriggers": [".github/workflows/"]
+    },
+    "provenance": {
+      "runtimeExtensions": [".py", ".ts", ".vue", ".uvue", ".uts", ".cjs", ".mjs", ".css"],
+      "lockfiles": ["web/package-lock.json"],
+      "runtimeDirs": ["server", "planner_core", "web/src", "mobile"],
+      "requiredConfigSources": ["pyproject.toml", "web/package.json", "mobile/package.json"]
+    }
+  }
+}

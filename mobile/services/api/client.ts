@@ -17,6 +17,39 @@ function validationHint(data: unknown): string | null {
   }
   return selected.size ? '请检查：' + [...selected].slice(0, 3).join('、') : null;
 }
+// Strict client-authored allowlist: never echo arbitrary upstream error bodies.
+const SAFE_CODE_MESSAGES: Record<string, string> = {
+  AI_PLAN_CONSTRAINT_CONFLICT: '训练条件存在冲突，请返回检查休息日、训练天数或赛事日期',
+  AI_PLAN_OUTPUT_PARSE_FAILED: '模型返回格式不完整，未保存草稿且未扣除额度，请重试',
+  AI_PLAN_OUTPUT_SCHEMA_INVALID: '模型返回缺少必要字段，未保存草稿且未扣除额度，请重试',
+  AI_PLAN_OUTPUT_TRUNCATED: '计划内容过长被截断，可缩短周数后重试（未扣除额度）',
+  AI_PLAN_OUTPUT_EMPTY: '模型未返回可用课表，未扣除额度，请稍后重试',
+  AI_PLAN_SAFETY_BOUNDARY: '生成结果触及训练安全规则（如连续高强度），已拦截且未扣除额度',
+  AI_PLAN_CONSTRAINT_VIOLATION: '生成结果未通过训练约束校验，已拦截且未扣除额度',
+  AI_PLAN_TIMEOUT: 'AI 模型响应超时，请稍后查看草稿或重试',
+  AI_PLAN_QUOTA_BILLING: 'AI 服务额度不足，请联系管理员检查配置',
+  AI_PLAN_PROVIDER_UNAVAILABLE: 'AI 模型服务暂时不可用，请稍后重试',
+};
+const SAFE_EXACT_MESSAGES = new Set<string>([
+  '当前已有正在生成的计划任务，请等待完成后再提交。',
+  '今日 AI 课表生成次数已用完。',
+  'AI 课表生成过于频繁，请稍后再试。',
+  '已有启用周期，请先结束当前周期；或选择“仅保存，暂不启用”。',
+  '新计划与已完成周期的日期重叠，请先调整日期。',
+  '同名训练周期已存在，请先修改草稿标题或删除已有周期。',
+  'AI 模型响应超时，请稍后在历史草稿中查看结果或重新生成。',
+  'AI 模型服务暂时不可用，请稍后在历史草稿中查看结果或重新生成。',
+]);
+function safeServerMessage(data: unknown): string | null {
+  if (data == null || typeof data !== 'object') return null;
+  const body = data as { code?: unknown; message?: unknown; detail?: unknown; error?: { code?: unknown; message?: unknown; detail?: unknown } };
+  if (Array.isArray(body.detail) || Array.isArray(body.error?.detail)) return null;
+  const code = typeof body.code === 'string' ? body.code : typeof body.error?.code === 'string' ? body.error.code : null;
+  if (code && Object.prototype.hasOwnProperty.call(SAFE_CODE_MESSAGES, code)) return SAFE_CODE_MESSAGES[code];
+  const raw = typeof body.message === 'string' ? body.message : typeof body.error?.message === 'string' ? body.error.message : null;
+  if (raw && SAFE_EXACT_MESSAGES.has(raw.trim())) return raw.trim();
+  return null;
+}
 export class ApiClient {
   private pending = new Set<() => void>();
   constructor(private transport: Transport, private baseUrl: () => string, private identity: IdentityPort) {}
@@ -51,7 +84,10 @@ export class ApiClient {
         throw new ApiError('UNAUTHENTICATED', path === '/auth/login' ? '账号或密码不正确' : '登录已失效，请重新登录', 401);
       }
       if (result.status < 200 || result.status >= 300) {
-        const message = ((result.status === 400 || result.status === 422) ? validationHint(result.data) : null) || (result.status === 429 ? '请求过于频繁，请稍后重试' : result.status === 403 ? '当前账号无权访问此功能'
+        const allowSafeServerMsg = result.status === 400 || result.status === 409 || result.status === 429 || result.status === 503;
+        const message = ((result.status === 400 || result.status === 422) ? validationHint(result.data) : null)
+          || (allowSafeServerMsg ? safeServerMessage(result.data) : null)
+          || (result.status === 429 ? '请求过于频繁，请稍后重试' : result.status === 403 ? '当前账号无权访问此功能'
           : result.status === 404 ? '当前版本暂不支持此功能或记录不存在' : result.status === 409 ? '当前会话正在处理，请稍后重试'
           : result.status >= 500 ? '服务暂不可用，请稍后重试' : '请求未完成，请检查填写内容');
         const rawRetry = result.headers?.['Retry-After'] ?? result.headers?.['retry-after'];

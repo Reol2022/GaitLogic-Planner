@@ -1,12 +1,12 @@
 <template>
-  <scroll-view :class="themeClass" direction="vertical" class="screen"><view class="page">
+  <scroll-view :class="themeClass" direction="vertical" class="screen" :scroll-into-view="keyboard.state.scrollTarget"><view class="page">
     <view class="page-heading"><view class="heading-mark" /><text class="title">{{ definition.title }}</text></view><text class="subtitle">沿用服务器权限、计划锁定与校验规则。</text>
     <StatePanel :loading="loading" :error="error" @retry="load" />
     <text v-if="notice" class="notice-text">{{ notice }}</text>
     <button v-if="!editing" class="primary" :disabled="loading || busy" @click="edit(null)">新建{{ definition.title }}</button>
     <view v-if="editing" class="card spaced">
       <text class="item-title">{{ selectedId == null ? '新建' : '编辑' }}{{ definition.title }}</text>
-      <RunnerForm class="runner-form-host" :fields="definition.fields" :values="values" :disabled="busy" @update="updateValue" />
+      <RunnerForm class="runner-form-host" :fields="definition.fields" :values="values" :disabled="busy" @update="updateValue" @fieldFocus="keyboard.onFocus" @fieldBlur="keyboard.onBlur" @keyboardChange="keyboard.onKeyboardHeightChange" />
       <text class="muted spaced">{{ selectedId == null ? '新建后不会自动启用训练周期。' : '只提交本次修改的字段，不覆盖其他训练资料。' }}</text>
       <button class="primary" :disabled="busy" @click="reviewSave">预览修改</button><button class="secondary" :disabled="busy" @click="editing = false">取消</button>
     </view>
@@ -20,10 +20,12 @@
       <button v-if="kind === 'workouts'" class="secondary" @click="platform.navigate('/pages/workspace/log?workout_id=' + item.id)">填写训练日志</button>
     </view>
     <text v-if="!loading && items.length === 0 && !error" class="muted spaced">暂无记录，可新建后继续安排训练。</text>
+    <view :style="{ height: keyboard.state.spacerHeight + 'px' }" />
   </view></scroll-view>
 </template>
 <script setup lang="ts">
 import { useTheme } from '../../services/theme'
+import { useKeyboardAvoidance } from '../../services/keyboard'
 import { ref, computed } from 'vue'
 import { onLoad, onShow, onHide, onUnload } from '@dcloudio/uni-app'
 import { api, auth, platform, requireAuth } from '../../services/runtime'
@@ -70,7 +72,8 @@ async function load(): Promise<void> {
   finally { if (scope.current(version)) loading.value = false }
 }
 function openChild(item: Record<string, any>): void { platform.navigate('/pages/workspace/resources?kind=' + (kind.value === 'cycles' ? 'blocks&cycle_id=' + positiveId(item.id) : 'workouts&cycle_id=' + positiveId(cycleId) + '&block_id=' + positiveId(item.id))) }
-function hide(): void { scope.stop(); items.value = []; values.value = {}; original = {}; editing.value = false; confirmation.value = false; busy.value = false; loading.value = false }
+const keyboard = useKeyboardAvoidance()
+function hide(): void { keyboard.reset(); scope.stop(); items.value = []; values.value = {}; original = {}; editing.value = false; confirmation.value = false; busy.value = false; loading.value = false }
 onLoad(query => { try { kind.value = resourceFor(query.kind || 'cycles').key; cycleId = query.cycle_id ? positiveId(query.cycle_id) : null; blockId = query.block_id ? positiveId(query.block_id) : null } catch { kind.value = 'cycles' } })
 onShow(() => { void load() }); onHide(hide); onUnload(hide)
 const themeClass = useTheme()

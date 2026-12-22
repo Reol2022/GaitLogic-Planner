@@ -1,7 +1,7 @@
 <template>
   <div class="page-stack my-page">
     <PageHeader title="我的" subtitle="常用入口集中在这里，手机端可以从底部导航快速进入。" />
-    <nav class="experience-links" aria-label="使用帮助"><router-link to="/welcome">重新打开使用引导</router-link><router-link to="/training-plan">我的计划</router-link><router-link to="/dashboard">记录与趋势</router-link></nav>
+    <nav class="experience-links" aria-label="使用帮助"><a href="/welcome" @click.prevent="reopenGuide">重新打开使用引导</a><router-link to="/training-plan">我的计划</router-link><router-link to="/dashboard">记录与趋势</router-link></nav>
 
     <section class="shortcut-grid">
       <router-link v-for="item in primaryItems" :key="item.path" :to="myEntryLink(item.path)" class="shortcut-card">
@@ -27,6 +27,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
+import { useRouter } from "vue-router";
 import {
   Calendar,
   ChatDotRound,
@@ -43,9 +44,20 @@ import {
   TrendCharts,
 } from "@element-plus/icons-vue";
 import { listDataSyncProviders } from "@/api/dataSync";
+import { reopenOnboarding } from "@/api/onboarding";
+import { getStoredToken } from "@/api/auth";
+import { preferenceKey } from "@/utils/coreExperience";
 import TrainingPlanWriteSettings from "@/components/TrainingPlanWriteSettings.vue";
 
+const router = useRouter();
 const garminSyncVisible = ref(false);
+
+async function reopenGuide() {
+  const key = preferenceKey(getStoredToken(), "welcome-dismissed");
+  if (key) localStorage.removeItem(key);
+  try { await reopenOnboarding(); } catch { /* Best-effort server sync before navigating. */ }
+  router.push("/welcome");
+}
 
 const allPrimaryItems = [
   { path: "/coach", title: "Gilo 教练", desc: "读懂训练，讨论你的下一个目标。", icon: ChatDotRound },

@@ -6,17 +6,58 @@
       <view class="row"><text class="title today-title">今日</text><text v-if="today" class="today-date">{{ todayLabel(today) }}</text></view>
       <StatePanel :loading="loading.anchor" :error="errors.anchor" @retry="load" />
 
+      <!-- Unified onboarding & lifecycle hero cards -->
+      <view v-if="heroMode === 'welcome'" class="card hero lifecycle-card lifecycle-welcome">
+        <text class="eyebrow">欢迎使用 GaitLogic</text>
+        <text class="hero-title">开始你的第一个训练计划</text>
+        <text class="hero-body">你还没有进行中的课表。可以 3 步制定计划，也可以先导入已有课表或按需连接运动设备。</text>
+        <button class="primary" @click="platform.navigate('/pages/workspace/ai-plan')">制定训练计划</button>
+        <view class="cta-row">
+          <button class="secondary cta-half" @click="platform.navigate('/pages/workspace/imports')">导入已有课表</button>
+          <button class="secondary cta-half-last" @click="platform.navigate('/pages/workspace/garmin-settings')">连接运动设备</button>
+        </view>
+        <view class="row lifecycle-footer">
+          <button class="ui-link" @click="platform.navigate('/pages/workspace/onboarding')">查看完整引导 ›</button>
+          <button v-if="!onboarding?.onboarding_skipped" class="quiet-action skip-link" @click="skipWelcome">暂时跳过</button>
+        </view>
+      </view>
+
+      <view v-else-if="heroMode === 'pending_draft'" class="card lifecycle-card lifecycle-draft">
+        <text class="eyebrow">待确认计划草稿</text>
+        <text class="item-title">{{ onboarding?.pending_draft_title || '你有一份待确认的 AI 计划草稿' }}</text>
+        <text class="muted">草稿尚未生效，预览并主动确认后才会成为正式训练计划。</text>
+        <button class="primary" @click="openPendingDraft">预览并启用计划</button>
+      </view>
+
+      <view v-else-if="heroMode === 'has_records_no_plan'" class="card lifecycle-card lifecycle-records">
+        <text class="eyebrow">已有训练基础</text>
+        <text class="item-title">近 28 天已记录 {{ onboarding?.recent_record_count_28d ?? 0 }} 次训练{{ onboarding?.recent_distance_km_28d != null ? ' · 共 ' + metric(onboarding?.recent_distance_km_28d) + ' 公里' : '' }}</text>
+        <text class="muted">目前没有进行中的训练计划。你可以基于已有训练记录生成个性化课表草稿。</text>
+        <button class="primary" @click="platform.navigate('/pages/workspace/ai-plan')">基于已有数据制定计划</button>
+      </view>
+
+      <view v-else-if="heroMode === 'completed_cycle'" class="card lifecycle-card lifecycle-completed">
+        <text class="eyebrow">训练周期已完成</text>
+        <text class="item-title">{{ onboarding?.latest_completed_cycle_name || '上一训练周期' }} 已顺利完成</text>
+        <text class="muted">历史训练记录已完整保留。你可以回顾周期总结，或开始制定下一个训练周期。</text>
+        <view class="cta-row">
+          <button class="primary cta-half" @click="platform.navigate('/pages/workspace/ai-plan')">制定下一周期</button>
+          <button class="secondary cta-half-last" @click="platform.navigate('/pages/workspace/resources?kind=cycles')">查看周期历史</button>
+        </view>
+      </view>
+
       <view class="section-heading today-section">
         <text class="section-title section-title-inline">{{ activityFirst ? '今天跑了什么' : '今日实际训练' }}</text>
         <text v-if="activityFirst && hasDailyTotal" class="compact-total">共 {{ dailyDistance }} 公里</text>
       </view>
-      <view v-if="actual != null && !activityFirst" class="today-summary">
+      <view v-if="actual != null && !activityFirst && heroMode !== 'welcome'" class="today-summary">
         <view class="row"><view class="col"><text class="summary-label">累计距离</text><MetricValue :value="hasDailyTotal ? dailyDistance : '—'" unit="公里" large /></view>
         <view class="col summary-secondary"><text v-if="hasDailyTotal || actual.summary.total_sessions > 0" class="summary-label">{{ actual.summary.total_sessions }} 次训练记录</text><text v-if="dailyDuration != null" class="summary-label">{{ duration(dailyDuration) }}</text></view></view>
         <text v-if="hasDailyTotal && actual.items.length === 0 && actual.summary.total_sessions === 0" class="summary-label">今天还没有已记录的训练。</text>
         <text v-else-if="!hasDailyTotal" class="summary-label">当前无法确认今日累计跑量。</text>
       </view>
-      <text v-if="activityFirst && actual != null && !hasDailyTotal" class="muted">当前无法确认今日累计跑量。</text>
+      <text v-if="heroMode === 'welcome' && actual != null && actual.items.length === 0" class="muted">暂时还没有训练记录；完成首次跑步或连接设备后会显示在这里。</text>
+      <text v-else-if="activityFirst && actual != null && !hasDailyTotal" class="muted">当前无法确认今日累计跑量。</text>
       <text v-else-if="activityFirst && actual != null && actual.items.length === 0 && actual.summary.total_sessions === 0" class="muted">今天还没有已记录的训练。</text>
       <StatePanel :loading="loading.actual" :error="errors.actual" @retry="load" />
       <view v-if="actual != null && actual.items.length > 0" class="card today-activities">
@@ -34,13 +75,17 @@
       <text v-if="(actual?.summary.unresolved_activity_count ?? 0) > 0" class="notice-text spaced">另有 {{ actual?.summary.unresolved_activity_count }} 条活动尚未归并，不计入今日跑量。</text>
       <text v-if="actual?.next_cursor != null || actual?.details_complete === false" class="muted">部分记录未显示，今日跑量按服务器汇总计算。</text>
 
-      <view class="section-heading today-section"><text class="section-title section-title-inline">训练安排</text></view>
-      <StatePanel :loading="loading.plan" :error="errors.plan" :empty="plans != null && plans.length === 0" empty-text="今天没有安排课表。" @retry="load" />
+      <view class="section-heading today-section">
+        <text class="section-title section-title-inline">训练安排</text>
+        <text v-if="onboarding?.active_cycle_name" class="muted">{{ onboarding.active_cycle_name }}</text>
+      </view>
+      <StatePanel :loading="loading.plan" :error="errors.plan" :empty="plans != null && plans.length === 0" :empty-text="emptyPlanText" @retry="load" />
       <view v-for="(plan, index) in plans" :key="index" class="card today-plan">
         <text v-if="plans != null && plans.length > 1" class="muted">第 {{ plan.session_index != null ? plan.session_index : index + 1 }} 堂</text>
-        <view class="row plan-heading"><image class="plan-icon" src="/static/navigation/training-plan.png" /><text class="run-name plan-name">{{ trainingLabel(plan.main_type_normalized, '今日训练计划') }}</text><text v-if="plan.planned_distance_km != null" class="plan-distance">{{ metric(plan.planned_distance_km, ' 公里') }}</text></view>
+        <view class="row plan-heading"><image class="plan-icon" src="/static/navigation/training-plan.png" /><text class="run-name plan-name">{{ trainingLabel(plan.main_type_normalized, '今日训练计划') }}</text><text v-if="plan.planned_distance_km != null && plan.main_type_normalized !== 'rest'" class="plan-distance">{{ metric(plan.planned_distance_km, ' 公里') }}</text></view>
         <text v-if="plan.planned_content" class="muted">{{ plan.planned_content }}</text>
         <text v-if="plan.target_pace_text" class="plan-pace">目标配速 {{ plan.target_pace_text }}</text>
+        <button v-if="plan.id != null" class="today-action" @click="platform.navigate('/pages/workspace/log?workout_id=' + plan.id)">记录训练 / 填写反馈 ›</button>
       </view>
 
       <view class="section-heading today-section"><text class="section-title section-title-inline">恢复一览</text></view>
@@ -84,6 +129,7 @@ import { garminSyncTime, limitationList } from '../../utils/presentation'
 import PageHeader from '../../components/common/PageHeader.uvue'
 import { useTheme } from '../../services/theme'
 import { activityFirst, restoreTodayLayout } from '../../services/today-layout'
+import { resolveTodayHeroMode, planEmptyLabel, type OnboardingStatusDto } from '../../domain/today-state'
 import { ref, reactive, computed } from 'vue'
 import { onShow, onHide, onUnload } from '@dcloudio/uni-app'
 import { api, requireAuth, platform } from '../../services/runtime'
@@ -96,10 +142,11 @@ import TodayBreakdown from '../../components/training/TodayBreakdown.uvue'
 import StatePanel from '../../components/common/StatePanel.uvue'
 import SeriesBars from '../../components/charts/SeriesBars.uvue'
 onShow(restoreTodayLayout)
-interface Plan { planned_content: string | null; main_type_normalized: string | null; planned_distance_km: number | null; target_pace_text: string | null; workout_date: string; session_index?: number }
+interface Plan { id?: number; planned_content: string | null; main_type_normalized: string | null; planned_distance_km: number | null; target_pace_text: string | null; workout_date: string; session_index?: number }
 interface Snapshot { identity?: { timezone?: string }; recovery: { as_of_date: string | null; freshness: string; sleep_duration_minutes: number | null; resting_heart_rate_bpm: number | null; hrv_value?: number | null; body_battery_end?: number | null; subjective_fatigue?: number | null; limitations: string[] }; inferred_state: { fatigue_state: string }; data_quality: { data_quality_level: string; limitations: string[] } }
 const plans = ref<Plan[] | null>(null)
 const snapshot = ref<Snapshot | null>(null)
+const onboarding = ref<OnboardingStatusDto | null>(null)
 interface Training { as_of: string; items: { record_ref: string | null; actual_training_type?: string | null; distance_km: number | null; duration_seconds: number | null; average_pace_seconds_per_km?: number | null }[]; summary: { total_distance_km: number | null; total_sessions: number; unresolved_activity_count?: number }; details_complete: boolean | null; next_cursor: string | null }
 interface Series { range_start: string; range_end: string; items: { date: string; distance_km: number | null; session_count: number; missing_distance_count: number }[]; unresolved_activity_count: number }
 interface Garmin { connected: boolean; status: string; last_successful_sync_at: string | null; recovery_last_successful_sync_at: string | null; last_error_code: string | null }
@@ -111,6 +158,16 @@ const today = ref('')
 const monday = ref('')
 const showMore = ref(false)
 const refreshing = ref(false)
+const heroMode = computed(() => resolveTodayHeroMode(
+  onboarding.value,
+  (plans.value?.length ?? 0) > 0,
+  (actual.value?.items.length ?? 0) > 0,
+))
+const emptyPlanText = computed(() => planEmptyLabel(
+  heroMode.value,
+  Boolean(errors.garmin || garmin.value?.last_error_code != null),
+  Boolean(garmin.value?.connected),
+))
 const hasDailyTotal = computed(() => {
   const data = actual.value
   if (data != null && (data.summary.total_distance_km ?? 0) === 0 && ((data.summary.unresolved_activity_count ?? 0) > 0 || errors.garmin || garmin.value?.last_error_code != null)) return false
@@ -127,6 +184,16 @@ const dailyDuration = computed((): number | null => {
   }
   return seconds
 })
+function openPendingDraft(): void {
+  const id = onboarding.value?.pending_draft_id
+  platform.navigate(id != null ? '/pages/workspace/ai-plan?draft_id=' + id : '/pages/workspace/ai-plan')
+}
+async function skipWelcome(): Promise<void> {
+  try {
+    const updated = await api.post<OnboardingStatusDto>('/onboarding/skip', {}).promise
+    if (updated && typeof updated === 'object') onboarding.value = updated
+  } catch { /* Non-blocking fallback. */ }
+}
 async function refresh(): Promise<void> { refreshing.value = true; try { await load() } finally { refreshing.value = false } }
 function hasTodayParts(detail: TodayDetail): boolean {
   return detail.activities.some(item => item.date === today.value)
@@ -159,8 +226,18 @@ let cancellations: (() => void)[] = []
 const keys: ModuleKey[] = ['anchor', 'plan', 'actual', 'week', 'series', 'state', 'garmin']
 function stop(): void {
   generation++; cancellations.forEach((cancel) => cancel()); cancellations = []; keys.forEach((key: ModuleKey) => { loading[key] = false })
-  plans.value = null; snapshot.value = null; actual.value = null; weekly.value = null; series.value = null; garmin.value = null
+  plans.value = null; snapshot.value = null; actual.value = null; weekly.value = null; series.value = null; garmin.value = null; onboarding.value = null
   breakdowns.value = {}; detailLoading.value = {}; detailErrors.value = {}
+}
+async function loadOnboarding(current: number): Promise<void> {
+  try {
+    const operation = api.get<OnboardingStatusDto>('/onboarding/status')
+    cancellations.push(() => operation.cancel())
+    const result = await operation.promise
+    if (current === generation && result && typeof result === 'object' && 'lifecycle_stage' in result) {
+      onboarding.value = result
+    }
+  } catch { /* Optional for legacy backends/mocks; never breaks Today view. */ }
 }
 async function loadBreakdown(ref: string, current: number): Promise<void> {
   if (current !== generation || detailLoading.value[ref] || breakdowns.value[ref]) return
@@ -190,6 +267,7 @@ async function load(): Promise<void> {
     if (current !== generation || today.value.length === 0) return
     const range = '?start_date=' + today.value + '&end_date=' + today.value
     await Promise.all([
+      loadOnboarding(current),
       read<Plan[]>('plan', '/planned-workouts' + range, (value) => { plans.value = value }, current),
       read<Training>('actual', '/mobile/training' + range + '&limit=20', (value) => {
         actual.value = value
@@ -217,6 +295,13 @@ const themeClass = useTheme(true)
 .today-date { color: var(--tone-muted); font-size: 12px; font-weight: 600; margin-bottom: 4px; font-variant-numeric: tabular-nums; }
 .today-title { font-size: 28px; line-height: 36px; margin-bottom: 4px; }
 .today-section { margin-top: 16px; margin-bottom: 8px; }
+.lifecycle-card { padding: 18px; margin-top: 8px; margin-bottom: 6px; }
+.lifecycle-welcome { background-color: var(--tone-blue-soft); border-color: var(--tone-brand); }
+.lifecycle-draft { background-color: var(--tone-primary-soft); border-color: var(--tone-primary); }
+.lifecycle-records { background-color: var(--tone-surface); border-left-width: 3px; border-left-color: var(--tone-primary); }
+.lifecycle-completed { background-color: var(--tone-success-bg); border-color: var(--tone-success); }
+.lifecycle-footer { margin-top: 10px; }
+.skip-link { margin: 0; }
 .compact-total { color: var(--tone-primary-ink); font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .daily-total { color: var(--tone-accent); font-size: 13px; margin-left: 8px; }
 .today-activities { padding: 4px 14px; border: 1px solid; border-color: var(--tone-line); background-color: var(--tone-surface); }
