@@ -456,3 +456,40 @@ def test_main_mcp_mount_runs_sdk_lifespan(monkeypatch: pytest.MonkeyPatch) -> No
         result = _request(client, _headers(None, origin="http://localhost:5173"), "tools/list", {})
     assert any(tool["name"] == "get_recent_training" for tool in result["result"]["tools"])
     get_settings.cache_clear()
+
+
+@pytest.mark.parametrize('path', ['/api/mobile/missing', '/api/not-a-route', '/mcp-extra', '/mcp/nested', '/favicon.ico'])
+def test_unmatched_rest_never_enters_mcp_auth(http_dependencies, path):
+    dependencies, users, fake, sessions = http_dependencies
+    with TestClient(create_mcp_http_app(dependencies=dependencies)) as client:
+        response = client.get(path, headers={'Authorization': 'Bearer not-an-mcp-token'})
+    assert response.status_code == 404
+    assert response.json()['code'] == 'NOT_FOUND'
+    assert 'www-authenticate' not in response.headers
+    assert 'x-gaitlogic-mcp-version' not in response.headers
+    assert sessions == []
+    assert fake.seen_user_ids == []
+
+
+def test_mcp_path_filter_respects_asgi_root_path(http_dependencies):
+    dependencies, users, fake, sessions = http_dependencies
+    with TestClient(create_mcp_http_app(dependencies=dependencies), root_path='/gateway') as client:
+        assert client.get('/gateway/api/missing').status_code == 404
+        assert client.get('/gateway/mcp').status_code == 401
+
+
+def test_main_registers_mobile_before_mcp_and_unknown_rest_is_404(monkeypatch):
+    monkeypatch.setenv('MCP_HTTP_ENABLED', 'true')
+    monkeypatch.setenv('SECURITY_CONTROLS_ENABLED', 'false')
+    get_settings.cache_clear()
+    try:
+        from server.main import create_app
+        with TestClient(create_app()) as client:
+            paths = client.get('/api/openapi.json').json()['paths']
+            assert {'/api/mobile/training', '/api/mobile/training/detail', '/api/mobile/series'} <= paths.keys()
+            unknown = client.get('/api/mobile/not-implemented')
+            assert unknown.status_code == 404
+            assert 'www-authenticate' not in unknown.headers
+            assert client.get('/mcp').status_code == 401
+    finally:
+        get_settings.cache_clear()

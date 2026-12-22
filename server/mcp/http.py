@@ -91,6 +91,20 @@ class McpHttpSecurityMiddleware:
             await self.app(scope, receive, send)
             return
 
+        # This app is mounted last at the root so the SDK keeps /mcp intact.
+        # Its auth middleware must not claim unrelated, unmatched REST paths.
+        path = scope.get('path', '')
+        root_path = scope.get('root_path', '')
+        if root_path and path.startswith(root_path):
+            relative = path[len(root_path):]
+            if not relative or relative.startswith('/'):
+                path = relative
+        if path not in {'/mcp', '/mcp/'}:
+            await JSONResponse(status_code=404, content={
+                'code': 'NOT_FOUND', 'message': '接口不存在或当前服务版本尚未提供。',
+            }, headers={'Cache-Control': 'no-store'})(scope, receive, send)
+            return
+
         original_send = send
         async def versioned_send(message):
             if message['type'] == 'http.response.start':

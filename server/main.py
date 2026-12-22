@@ -23,6 +23,7 @@ from server.api.routes import (
     pace_calculator,
     pace_rules,
     mcp_oauth,
+    mobile,
     plan_imports,
     planned_workouts,
     onboarding,
@@ -131,6 +132,7 @@ def create_app() -> FastAPI:
     app.include_router(planned_workouts.router, prefix="/api")
     app.include_router(training_intelligence.router, prefix="/api")
     app.include_router(workout_logs.router, prefix="/api")
+    app.include_router(mobile.router, prefix="/api")
     app.include_router(recovery_checkins.router, prefix="/api")
     app.include_router(run_reviews.router, prefix="/api")
     app.include_router(runner_state.router, prefix="/api")
