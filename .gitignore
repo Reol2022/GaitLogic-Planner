@@ -138,9 +138,6 @@ notes/
 *草稿*.md
 *笔记*.md
 
-# Local agent instructions
-AGENTS.md
-
 # Legacy local-only docs kept out of the public repo
 数据库设计.md
 BACKEND_LEARNING_GUIDE.md
