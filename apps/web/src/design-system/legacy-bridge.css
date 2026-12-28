@@ -1,0 +1,108 @@
+/* ==========================================================================
+   GaitLogic V7.1 Legacy Bridge
+   Harmonizes Element Plus & unmigrated secondary views with dynamic V7.1
+   light/dark surfaces and seed accent colors without breaking legacy contracts.
+   ========================================================================== */
+
+:root {
+  --el-color-primary: var(--vivid);
+  --el-color-primary-light-3: color-mix(in srgb, var(--vivid) 72%, var(--paper));
+  --el-color-primary-light-5: color-mix(in srgb, var(--vivid) 52%, var(--paper));
+  --el-color-primary-light-7: color-mix(in srgb, var(--vivid) 32%, var(--paper));
+  --el-color-primary-light-8: color-mix(in srgb, var(--vivid) 20%, var(--paper));
+  --el-color-primary-light-9: var(--soft);
+  --el-color-primary-dark-2: var(--a);
+  --el-bg-color: var(--paper);
+  --el-bg-color-page: var(--bg);
+  --el-bg-color-overlay: var(--paper);
+  --el-fill-color: var(--wash);
+  --el-fill-color-light: var(--subtle);
+  --el-fill-color-lighter: var(--subtle);
+  --el-fill-color-blank: var(--paper);
+  --el-text-color-primary: var(--ink);
+  --el-text-color-regular: var(--mut);
+  --el-text-color-secondary: var(--dim);
+  --el-text-color-placeholder: var(--dim);
+  --el-border-color: var(--edge);
+  --el-border-color-light: var(--rule);
+  --el-border-color-lighter: var(--rule);
+  --el-border-color-extra-light: var(--rule);
+  --el-mask-color: var(--backdrop);
+}
+
+/* Prevent legacy global.css body overflow/scroll from trapping glass backdrop-filter */
+body {
+  overflow: hidden;
+  background-color: var(--bg);
+  color: var(--ink);
+}
+
+/* Harmonize legacy cards/panels inside the V7.1 shell */
+.gl-scroll-stage .panel,
+.gl-scroll-stage .chart-card,
+.gl-scroll-stage .summary-table-card,
+.gl-scroll-stage .metric-card,
+.gl-scroll-stage .toolbar {
+  background: var(--paper);
+  border-color: var(--edge);
+  box-shadow: var(--sh);
+  border-radius: var(--radius-lg);
+}
+
+.gl-scroll-stage .panel-header {
+  background: transparent;
+  border-bottom-color: var(--rule);
+}
+
+.gl-scroll-stage .page-stack {
+  min-height: auto;
+  background: transparent;
+}
+
+.gl-scroll-stage .app-page-header {
+  border-bottom-color: var(--rule);
+}
+
+/* Dark-mode safe Element Plus table stripes */
+html.theme-dark .el-table__row:nth-child(even) {
+  background: rgba(255, 255, 255, 0.025);
+}
+
+html.theme-dark .el-table {
+  --el-table-bg-color: transparent;
+  --el-table-tr-bg-color: transparent;
+  --el-table-header-bg-color: var(--wash);
+  --el-table-border-color: var(--rule);
+  --el-table-row-hover-bg-color: var(--soft);
+  color: var(--ink);
+}
+
+html.theme-dark .el-input__wrapper,
+html.theme-dark .el-select__wrapper,
+html.theme-dark .el-textarea__inner {
+  background-color: var(--wash);
+  color: var(--ink);
+}
+
+html.theme-dark .el-input__inner,
+html.theme-dark .el-textarea__inner {
+  color: var(--ink);
+}
+
+html.theme-dark .el-dialog,
+html.theme-dark .el-drawer,
+html.theme-dark .el-message-box,
+html.theme-dark .el-dropdown-menu,
+html.theme-dark .el-popper {
+  background-color: var(--paper);
+  border-color: var(--edge);
+  color: var(--ink);
+}
+
+html.theme-dark .el-dialog__header,
+html.theme-dark .el-dialog__body,
+html.theme-dark .el-dialog__footer {
+  background-color: var(--paper);
+  color: var(--ink);
+  border-color: var(--rule);
+}

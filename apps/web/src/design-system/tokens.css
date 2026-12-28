@@ -1,0 +1,348 @@
+/* ==========================================================================
+   GaitLogic V7.1 Design System — Core Tokens & Defaults
+   Dynamic seed tokens are injected onto :root by useTheme() from @gaitlogic/shared.
+   Static defaults ensure crisp first-paint before hydration.
+   ========================================================================== */
+
+:root {
+  color-scheme: light;
+
+  /* Brand & Dynamic Accent (orange default) */
+  --seed: #ff732c;
+  --a: #a83c07;
+  --vivid: #ee6a24;
+  --icon-accent: #ee6a24;
+  --on: #ffffff;
+  --num-lg-ink: #c9591c;
+
+  /* Surfaces & Ink */
+  --bg: #f3f6f9;
+  --paper: #ffffff;
+  --subtle: #f8fafc;
+  --ink: #141921;
+  --mut: #5c626c;
+  --dim: #737a84;
+  --wash: #eff1f4;
+  --tint: #faece5;
+  --soft: #fdf0e9;
+  --mid: #e6b8a0;
+  --card-tint: #fff9f6;
+  --rule: rgba(20, 25, 33, 0.09);
+  --edge: rgba(20, 30, 45, 0.08);
+  --field-line: #d4d9e0;
+
+  /* Glass Material Tokens */
+  --hi: rgba(255, 255, 255, 0.92);
+  --glass: rgba(255, 255, 255, 0.68);
+  --sheet: rgba(255, 255, 255, 0.86);
+  --glass-hi-a: rgba(255, 255, 255, 0.42);
+  --glass-hi-b: rgba(255, 255, 255, 0.18);
+  --vivid-glow: rgba(238, 106, 36, 0.25);
+  --pill-glass: rgba(238, 106, 36, 0.16);
+  --bg-74: rgba(243, 246, 249, 0.74);
+  --bg-52: rgba(243, 246, 249, 0.52);
+  --bg-78: rgba(243, 246, 249, 0.78);
+  --orb-a: 0.15;
+  --orb-b: 0.10;
+  --backdrop: rgba(10, 16, 26, 0.38);
+
+  /* Dark Hero Card (Training Progress / Active Cycle) */
+  --hero-bg: #252829;
+  --hero-ink: #f8f8f5;
+  --hero-muted: #c4c8ca;
+  --hero-accent: #ffad82;
+  --hero-bar: #7c5c4a;
+  --hero-rule: rgba(255, 255, 255, 0.15);
+
+  /* Status Semantics */
+  --ok: #0d9488;
+  --ok-bg: rgba(13, 148, 136, 0.11);
+  --warn: #b45309;
+  --warn-bg: rgba(217, 119, 6, 0.11);
+  --warn-border: rgba(217, 119, 6, 0.30);
+  --err: #e11d48;
+  --err-bg: rgba(225, 29, 72, 0.10);
+  --info: #2563eb;
+  --info-bg: rgba(37, 99, 235, 0.10);
+
+  /* 7-Zone VDOT Intensity Palette */
+  --z-REC: #38bdf8;
+  --z-E: #10b981;
+  --z-M: #3b82db;
+  --z-T1: #f59e0b;
+  --z-T2: #f97316;
+  --z-I: #e11d48;
+  --z-R: #8b5cf6;
+
+  /* Typography */
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --font-num: "Roboto Condensed", "DIN Alternate", "Arial Narrow", "Avenir Next Condensed", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Spacing & Radii */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --radius-xs: 8px;
+  --radius-sm: 12px;
+  --radius-md: 16px;
+  --radius-lg: 20px;
+  --radius-xl: 24px;
+  --radius-pill: 999px;
+
+  /* Shadows */
+  --sh: 0 4px 18px rgba(15, 26, 42, 0.052);
+  --sh-pop: 0 16px 44px rgba(15, 23, 42, 0.14);
+
+  /* Layout Dimensions */
+  --sidebar-w: 232px;
+  --topbar-h: 64px;
+  --mobile-topbar-h: 56px;
+  --mobile-dock-h: 62px;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: max(12px, env(safe-area-inset-bottom, 0px));
+  --stage-max: 1440px;
+
+  /* Scroll-reactive state (updated by useScrollProgress) */
+  --scroll-p: 0;
+  --scroll-y: 0;
+
+  /* Motion Tokens */
+  --dur-instant: 120ms;
+  --dur-fast: 180ms;
+  --dur-base: 260ms;
+  --dur-slow: 360ms;
+  --dur-spring: 380ms;
+  --curve: cubic-bezier(0.22, 0.68, 0.2, 1);
+  --spring: cubic-bezier(0.32, 1.28, 0.52, 1);
+  --decel: cubic-bezier(0, 0, 0.2, 1);
+  --accel: cubic-bezier(0.4, 0, 1, 1);
+
+  /* Z-index Hierarchy */
+  --z-ambient: 0;
+  --z-stage: 1;
+  --z-bottom-blur: 20;
+  --z-header: 30;
+  --z-sidebar: 40;
+  --z-dock: 50;
+  --z-drawer: 80;
+  --z-modal: 100;
+  --z-sheet: 110;
+  --z-toast: 130;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body,
+#app {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--ink);
+  background-color: var(--bg);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Smooth theme cross-fade (scoped to shell & surface containers to avoid wildcard repaint storms) */
+html.theme-transitioning body,
+html.theme-transitioning .gl-theme-root,
+html.theme-transitioning .gl-sidebar,
+html.theme-transitioning .gl-scroll-header,
+html.theme-transitioning .gl-training-card,
+html.theme-transitioning .gl-coach-main,
+html.theme-transitioning .gl-coach-rail,
+html.theme-transitioning .gl-mobile-dock,
+html.theme-transitioning .gl-btn-primary,
+html.theme-transitioning .gl-btn-secondary,
+html.theme-transitioning .gl-notice-strip,
+html.theme-transitioning .gl-session-item {
+  transition-property: background-color, border-color, color, box-shadow;
+  transition-duration: 240ms;
+  transition-timing-function: var(--curve);
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+img {
+  display: block;
+  max-width: 100%;
+  background-color: var(--wash);
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--vivid);
+  outline-offset: 2px;
+}
+
+.gl-num {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+}
+
+.gl-num-italic {
+  font-family: var(--font-num);
+  font-style: italic;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Shared button primitives */
+.gl-btn-primary,
+.gl-btn-secondary,
+.gl-btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 0 16px;
+  border-radius: var(--radius-sm);
+  font-size: 13.5px;
+  font-weight: 650;
+  border: 1px solid transparent;
+  cursor: pointer;
+  white-space: nowrap;
+  touch-action: manipulation;
+  transition:
+    transform var(--dur-instant) var(--curve),
+    background-color var(--dur-fast) ease,
+    border-color var(--dur-fast) ease,
+    color var(--dur-fast) ease,
+    box-shadow var(--dur-fast) var(--curve);
+}
+
+.gl-btn-primary {
+  background: var(--vivid);
+  color: var(--on);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.28), 0 4px 14px var(--vivid-glow);
+}
+
+.gl-btn-primary:hover:not(:disabled) {
+  filter: brightness(1.04);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.34), 0 6px 18px var(--vivid-glow);
+}
+
+.gl-btn-primary:active:not(:disabled),
+.gl-btn-secondary:active:not(:disabled),
+.gl-btn-ghost:active:not(:disabled) {
+  transform: scale(0.965);
+}
+
+.gl-btn-primary:disabled,
+.gl-btn-secondary:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.gl-btn-secondary {
+  background: var(--wash);
+  color: var(--ink);
+  border-color: var(--rule);
+}
+
+.gl-btn-secondary:hover:not(:disabled) {
+  background: var(--tint);
+  border-color: var(--mid);
+  color: var(--a);
+}
+
+.gl-btn-ghost {
+  background: transparent;
+  color: var(--mut);
+  padding: 0 10px;
+}
+
+.gl-btn-ghost:hover:not(:disabled) {
+  background: var(--wash);
+  color: var(--ink);
+}
+
+/* Status pills */
+.gl-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  font-size: 11.5px;
+  font-weight: 650;
+  line-height: 1.3;
+  white-space: nowrap;
+  background: var(--wash);
+  color: var(--mut);
+}
+
+.gl-badge--accent {
+  background: var(--soft);
+  color: var(--a);
+}
+
+.gl-badge--ok {
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+
+.gl-badge--warn {
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+
+.gl-badge--err {
+  background: var(--err-bg);
+  color: var(--err);
+}
+
+.gl-badge--info {
+  background: var(--info-bg);
+  color: var(--info);
+}
+
+/* Subtle custom scrollbars */
+.gl-scroll-stage {
+  scrollbar-width: thin;
+  scrollbar-color: var(--rule) transparent;
+}
+
+.gl-scroll-stage::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+.gl-scroll-stage::-webkit-scrollbar-thumb {
+  background: var(--rule);
+  border-radius: 99px;
+}
+
+.gl-scroll-stage::-webkit-scrollbar-track {
+  background: transparent;
+}

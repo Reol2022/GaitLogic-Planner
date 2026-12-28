@@ -1,0 +1,14 @@
+{
+  "name": "@gaitlogic/shared",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./theme": "./src/theme/index.ts",
+    "./motion": "./src/motion/index.ts",
+    "./domain/*": "./src/domain/*.ts",
+    "./protocol/gilo/*": "./src/protocol/gilo/*.ts",
+    "./adapters": "./src/adapters/index.ts"
+  }
+}

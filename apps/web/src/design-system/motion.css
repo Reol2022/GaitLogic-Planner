@@ -1,0 +1,267 @@
+/* ==========================================================================
+   GaitLogic V7.1 Motion System & Keyframes
+   Respects OS prefers-reduced-motion AND explicit user toggle (.is-reduced-motion).
+   Never disables animations by default.
+   ========================================================================== */
+
+@keyframes gl-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes gl-msg-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes gl-draw-lane {
+  from {
+    stroke-dashoffset: 520;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes gl-wave-pulse {
+  0%, 100% {
+    transform: scaleY(0.35);
+    opacity: 0.42;
+  }
+  50% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+@keyframes gl-confirm-glow {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--ok) 48%, transparent), var(--sh);
+  }
+  38% {
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--ok) 38%, transparent), 0 10px 28px color-mix(in srgb, var(--ok) 22%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent, var(--sh);
+  }
+}
+
+@keyframes gl-shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+@keyframes gl-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Utility classes */
+.gl-page-enter {
+  animation: gl-fade-up var(--dur-base) var(--curve) both;
+}
+
+.gl-msg-enter {
+  animation: gl-msg-in 300ms var(--spring) both;
+}
+
+.gl-just-confirmed {
+  animation: gl-confirm-glow 1.2s var(--curve);
+}
+
+.gl-spin {
+  animation: gl-spin 0.72s linear infinite;
+}
+
+.gl-skeleton {
+  background: linear-gradient(
+    90deg,
+    var(--wash) 25%,
+    color-mix(in srgb, var(--ink) 8%, var(--paper)) 50%,
+    var(--wash) 75%
+  );
+  background-size: 200% 100%;
+  animation: gl-shimmer 1.4s ease-in-out infinite;
+  border-radius: var(--radius-xs);
+}
+
+/* Smooth accordion expansion */
+.gl-accordion-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows var(--dur-base) var(--curve), opacity var(--dur-fast) ease;
+}
+
+.gl-accordion-body.is-open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.gl-accordion-body > .gl-accordion-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* Vue Router page transitions */
+.gl-route-enter-active {
+  transition: opacity 220ms var(--curve), transform 260ms var(--curve);
+}
+
+.gl-route-leave-active {
+  transition: opacity 150ms var(--accel), transform 150ms var(--accel);
+}
+
+.gl-route-enter-from {
+  opacity: 0;
+  transform: translateY(8px);
+}
+
+.gl-route-leave-to {
+  opacity: 0;
+  transform: translateY(-4px);
+}
+
+/* Message TransitionGroup */
+.gl-msg-list-enter-active {
+  transition: opacity 260ms var(--curve), transform 320ms var(--spring);
+}
+
+.gl-msg-list-leave-active {
+  transition: opacity 160ms ease, transform 160ms ease;
+}
+
+.gl-msg-list-enter-from {
+  opacity: 0;
+  transform: translateY(12px) scale(0.975);
+}
+
+.gl-msg-list-leave-to {
+  opacity: 0;
+  transform: translateY(-6px) scale(0.98);
+}
+
+/* Modal & Dialog Transitions */
+.gl-overlay-enter-active,
+.gl-overlay-leave-active {
+  transition: opacity 220ms ease;
+}
+
+.gl-overlay-enter-from,
+.gl-overlay-leave-to {
+  opacity: 0;
+}
+
+.gl-dialog-enter-active {
+  transition: opacity 200ms ease, transform 280ms var(--spring);
+}
+
+.gl-dialog-leave-active {
+  transition: opacity 160ms ease, transform 160ms var(--accel);
+}
+
+.gl-dialog-enter-from,
+.gl-dialog-leave-to {
+  opacity: 0;
+  transform: scale(0.94) translateY(10px);
+}
+
+/* BottomSheet Transitions */
+.gl-sheet-enter-active {
+  transition: transform 320ms var(--spring);
+}
+
+.gl-sheet-leave-active {
+  transition: transform 220ms var(--accel);
+}
+
+.gl-sheet-enter-from,
+.gl-sheet-leave-to {
+  transform: translateY(100%);
+}
+
+/* Single-wrapper resize-safe modal/sheet transitions */
+.gl-dialog-modal-enter-active,
+.gl-dialog-modal-leave-active {
+  transition: opacity 220ms ease;
+}
+
+.gl-dialog-modal-enter-active .gl-dialog-panel {
+  transition: opacity 200ms ease, transform 280ms var(--spring);
+}
+
+.gl-dialog-modal-leave-active .gl-dialog-panel {
+  transition: opacity 150ms ease, transform 150ms var(--accel);
+}
+
+.gl-dialog-modal-enter-from,
+.gl-dialog-modal-leave-to {
+  opacity: 0;
+}
+
+.gl-dialog-modal-enter-from .gl-dialog-panel,
+.gl-dialog-modal-leave-to .gl-dialog-panel {
+  opacity: 0;
+  transform: scale(0.94) translateY(10px);
+}
+
+.gl-sheet-modal-enter-active,
+.gl-sheet-modal-leave-active {
+  transition: opacity 240ms ease;
+}
+
+.gl-sheet-modal-enter-active .gl-sheet-box {
+  transition: transform 320ms var(--spring);
+}
+
+.gl-sheet-modal-leave-active .gl-sheet-box {
+  transition: transform 220ms var(--accel);
+}
+
+.gl-sheet-modal-enter-from,
+.gl-sheet-modal-leave-to {
+  opacity: 0;
+}
+
+.gl-sheet-modal-enter-from .gl-sheet-box,
+.gl-sheet-modal-leave-to .gl-sheet-box {
+  transform: translateY(100%);
+}
+
+/* Respect explicit user toggle or OS reduced-motion preference */
+html.is-reduced-motion *,
+html.is-reduced-motion *::before,
+html.is-reduced-motion *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html:not(.allow-motion-override) *,
+  html:not(.allow-motion-override) *::before,
+  html:not(.allow-motion-override) *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
