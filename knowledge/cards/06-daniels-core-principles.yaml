@@ -1,0 +1,372 @@
+cards:
+- card_id: dan-easy-running-purpose
+  title: 丹尼尔斯 E 配速轻松跑的核心作用
+  claim: 轻松跑（E 配速）用于构建毛细血管、心肌与有氧基础并促进恢复，应占据常规训练的大部分比重。
+  source_id: daniels-running-formula-3rd-edition-cn-summary
+  source_version: 3rd-cn
+  evidence_document_id: daniels-easy-running
+  evidence_section: 核心原则
+  evidence_excerpt: E 配速轻松跑支撑有氧基础适应与日常恢复，是训练结构中的底层基石。
+  knowledge_category: TRAINING_SYSTEM
+  knowledge_type: COACHING_PHILOSOPHY
+  training_system: daniels
+  evidence_strength: MODERATE
+  study_quality: COACHING_TEXT_OR_PRACTICE
+  source_authenticity: SECONDARY_SUMMARY_REVIEWED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - novice
+  - recreational
+  - competitive
+  target_distances:
+  - 1500m
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BASE
+  - BUILD
+  - SPECIFIC
+  - PEAK
+  - RECOVERY
+  related_card_ids:
+  - dan-marathon-pace-role
+  - dan-threshold-purpose
+  review_status: SECONDARY_REFERENCE
+  reviewed_at: 2026-12-23
+  tags:
+  - daniels
+  - easy-running
+  - aerobic-base
+  human_expert_reviewed: false
+  verification_stage: SECONDARY_SUMMARY_ONLY
+- card_id: dan-marathon-pace-role
+  title: 丹尼尔斯 M 配速马拉松专项耐力作用
+  claim: M 配速训练模拟马拉松比赛强度，用于适应糖原分配、补给节奏与下肢专项耐力。
+  source_id: daniels-running-formula-3rd-edition-cn-summary
+  source_version: 3rd-cn
+  evidence_document_id: daniels-marathon-pace
+  evidence_section: 核心原则
+  evidence_excerpt: M 配速围绕马拉松目标比赛强度构建专项耐力与补给演练。
+  knowledge_category: TRAINING_SYSTEM
+  knowledge_type: COACHING_PHILOSOPHY
+  training_system: daniels
+  evidence_strength: MODERATE
+  study_quality: COACHING_TEXT_OR_PRACTICE
+  source_authenticity: SECONDARY_SUMMARY_REVIEWED
+  individual_applicability: CONTEXT_DEPENDENT
+  target_populations:
+  - recreational
+  - competitive
+  target_distances:
+  - marathon
+  applicable_phases:
+  - BUILD
+  - SPECIFIC
+  related_card_ids:
+  - dan-easy-running-purpose
+  - dan-2q-marathon
+  review_status: SECONDARY_REFERENCE
+  reviewed_at: 2026-12-23
+  tags:
+  - daniels
+  - marathon-pace
+  - marathon
+  human_expert_reviewed: false
+  verification_stage: SECONDARY_SUMMARY_ONLY
+- card_id: dan-threshold-purpose
+  title: 丹尼尔斯 T 配速乳酸阈训练目的
+  claim: 阈值跑（T 配速）旨在提高身体清除血乳酸与维持较高稳态配速的能力，体感为舒适而有挑战。
+  source_id: daniels-running-formula-3rd-edition-cn-summary
+  source_version: 3rd-cn
+  evidence_document_id: daniels-threshold-purpose
+  evidence_section: 核心原则
+  evidence_excerpt: T 配速训练提高稳态乳酸清除能力并控制在一个可持续且不崩溃的节奏范围内。
+  knowledge_category: THRESHOLD
+  knowledge_type: COACHING_PHILOSOPHY
+  training_system: daniels
+  evidence_strength: MODERATE
+  study_quality: COACHING_TEXT_OR_PRACTICE
+  source_authenticity: SECONDARY_SUMMARY_REVIEWED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - recreational
+  - competitive
+  target_distances:
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BUILD
+  - SPECIFIC
+  related_card_ids:
+  - dan-cruise-intervals
+  - thr-norwegian-vs-cruise
+  review_status: SECONDARY_REFERENCE
+  reviewed_at: 2026-12-23
+  tags:
+  - daniels
+  - threshold
+  - t-pace
+  human_expert_reviewed: false
+  verification_stage: SECONDARY_SUMMARY_ONLY
+- card_id: dan-cruise-intervals
+  title: 丹尼尔斯巡航间歇（Cruise Intervals）
+  claim: 巡航间歇将 T 配速阈值跑拆分为较短重复段配合极短休息，可在降低心理疲劳下维持阈值刺激质量。
+  source_id: daniels-running-formula-3rd-edition-cn-summary
+  source_version: 3rd-cn
+  evidence_document_id: daniels-cruise-intervals
+  evidence_section: 核心原则
+  evidence_excerpt: 巡航间歇以短休息拆分 T 配速负荷，帮助维持阈值强度稳定性与动作质量。
+  knowledge_category: THRESHOLD
+  knowledge_type: COACHING_PHILOSOPHY
+  training_system: daniels
+  evidence_strength: MODERATE
+  study_quality: COACHING_TEXT_OR_PRACTICE
+  source_authenticity: SECONDARY_SUMMARY_REVIEWED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - recreational
+  - competitive
+  target_distances:
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BUILD
+  - SPECIFIC
+  related_card_ids:
+  - dan-threshold-purpose
+  - thr-norwegian-vs-cruise
+  review_status: SECONDARY_REFERENCE
+  reviewed_at: 2026-12-23
+  tags:
+  - daniels
+  - cruise-intervals
+  - threshold
+  human_expert_reviewed: false
+  verification_stage: SECONDARY_SUMMARY_ONLY
+- card_id: dan-interval-purpose
+  title: 丹尼尔斯 I 配速 VO2max 间歇目的
+  claim: I 配速间歇用于刺激最大有氧摄氧能力，单组持续时间需足够让摄氧量接近峰值，同时控制总量与恢复比。
+  source_id: daniels-running-formula-3rd-edition-cn-summary
+  source_version: 3rd-cn
+  evidence_document_id: daniels-interval-purpose
+  evidence_section: 核心原则
+  evidence_excerpt: I 配速间歇针对有氧上限（VO2max）刺激，需配合充分间歇恢复避免跑崩。
+  knowledge_category: INTERVAL
+  knowledge_type: COACHING_PHILOSOPHY
+  training_system: daniels
+  evidence_strength: MODERATE
+  study_quality: COACHING_TEXT_OR_PRACTICE
+  source_authenticity: SECONDARY_SUMMARY_REVIEWED
+  individual_applicability: CONTEXT_DEPENDENT
+  target_populations:
+  - recreational
+  - competitive
+  target_distances:
+  - 1500m
+  - 5k
+  - 10k
+  applicable_phases:
+  - BUILD
+  - SPECIFIC
+  related_card_ids:
+  - int-billat-vvo2max-aerobic
+  - dan-repetition-purpose
+  review_status: SECONDARY_REFERENCE
+  reviewed_at: 2026-12-23
+  tags:
+  - daniels
+  - interval
+  - vo2max
+  human_expert_reviewed: false
+  verification_stage: SECONDARY_SUMMARY_ONLY
+- card_id: dan-repetition-purpose
+  title: 丹尼尔斯 R 配速重复跑提升速度与跑步经济性
+  claim: R 配速短距离重复跑以充分恢复为前提，主要改善跑步经济性、步频与神经肌肉协调性。
+  source_id: daniels-running-formula-3rd-edition-cn-summary
+  source_version: 3rd-cn
+  evidence_document_id: daniels-repetition-training
+  evidence_section: 核心原则
+  evidence_excerpt: R 配速重复跑依赖充分休息维持轻松迅捷技术，针对速度与经济性。
+  knowledge_category: INTERVAL
+  knowledge_type: COACHING_PHILOSOPHY
+  training_system: daniels
+  evidence_strength: MODERATE
+  study_quality: COACHING_TEXT_OR_PRACTICE
+  source_authenticity: SECONDARY_SUMMARY_REVIEWED
+  individual_applicability: CONTEXT_DEPENDENT
+  target_populations:
+  - recreational
+  - competitive
+  target_distances:
+  - 800m
+  - 1500m
+  - 5k
+  - 10k
+  applicable_phases:
+  - BASE
+  - BUILD
+  related_card_ids:
+  - dan-interval-purpose
+  - re-measurement-units
+  review_status: SECONDARY_REFERENCE
+  reviewed_at: 2026-12-23
+  tags:
+  - daniels
+  - repetition
+  - running-economy
+  human_expert_reviewed: false
+  verification_stage: SECONDARY_SUMMARY_ONLY
+- card_id: dan-2q-marathon
+  title: 丹尼尔斯 2Q 马拉松结构
+  claim: 2Q 模式围绕每周两次高质量关键课（Q1 长距离与 Q2 质量课）组织其余轻松填充跑，适合弹性安排日常跑量的跑者。
+  source_id: daniels-running-formula-3rd-edition-cn-summary
+  source_version: 3rd-cn
+  evidence_document_id: daniels-marathon-2q-plan
+  evidence_section: 核心原则
+  evidence_excerpt: 2Q 结构以每周两次关键质量课为核心，其余天数用轻松跑补足周目标跑量。
+  knowledge_category: TRAINING_SYSTEM
+  knowledge_type: COACHING_PHILOSOPHY
+  training_system: daniels
+  evidence_strength: MODERATE
+  study_quality: COACHING_TEXT_OR_PRACTICE
+  source_authenticity: SECONDARY_SUMMARY_REVIEWED
+  individual_applicability: CONTEXT_DEPENDENT
+  target_populations:
+  - recreational
+  - competitive
+  target_distances:
+  - marathon
+  applicable_phases:
+  - BUILD
+  - SPECIFIC
+  - PEAK
+  related_card_ids:
+  - dan-marathon-pace-role
+  - sys-marathon-long-run-tradeoff
+  review_status: SECONDARY_REFERENCE
+  reviewed_at: 2026-12-23
+  tags:
+  - daniels
+  - 2q
+  - marathon
+  human_expert_reviewed: false
+  verification_stage: SECONDARY_SUMMARY_ONLY
+- card_id: dan-long-run-progression
+  title: 丹尼尔斯长距离渐进原则
+  claim: 长距离跑量需随基础期周跑量渐进增加，避免单次长距离占周总量比例过高造成过度机械负担。
+  source_id: daniels-running-formula-3rd-edition-cn-summary
+  source_version: 3rd-cn
+  evidence_document_id: daniels-long-run-progression
+  evidence_section: 核心原则
+  evidence_excerpt: 长距离跑应与整体周跑量协调渐进，避免单次冲击过度集中。
+  knowledge_category: LONG_RUN
+  knowledge_type: COACHING_PHILOSOPHY
+  training_system: daniels
+  evidence_strength: MODERATE
+  study_quality: COACHING_TEXT_OR_PRACTICE
+  source_authenticity: SECONDARY_SUMMARY_REVIEWED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - novice
+  - recreational
+  - competitive
+  target_distances:
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BASE
+  - BUILD
+  - SPECIFIC
+  related_card_ids:
+  - sys-hansons-cumulative-fatigue
+  - sys-traditional-32km-long-run
+  review_status: SECONDARY_REFERENCE
+  reviewed_at: 2026-12-23
+  tags:
+  - daniels
+  - long-run
+  - progression
+  human_expert_reviewed: false
+  verification_stage: SECONDARY_SUMMARY_ONLY
+- card_id: dan-rest-return-volume
+  title: 丹尼尔斯停跑后回归跑量调整
+  claim: 因病、伤或外出中断训练后应按停跑时长保守折减回归跑量与强度，避免立即恢复原巅峰课表。
+  source_id: daniels-running-formula-3rd-edition-cn-summary
+  source_version: 3rd-cn
+  evidence_document_id: daniels-return-volume-adjustment
+  evidence_section: 核心原则
+  evidence_excerpt: 中断训练后须依据停训天数保守调整回归跑量与质量课比例。
+  knowledge_category: RECOVERY
+  knowledge_type: PRACTICAL_EXPERIENCE
+  training_system: daniels
+  evidence_strength: MODERATE
+  study_quality: COACHING_TEXT_OR_PRACTICE
+  source_authenticity: SECONDARY_SUMMARY_REVIEWED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - novice
+  - recreational
+  - competitive
+  target_distances:
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - RECOVERY
+  - BASE
+  related_card_ids:
+  - inj-return-to-run-conservative
+  review_status: SECONDARY_REFERENCE
+  reviewed_at: 2026-12-23
+  tags:
+  - daniels
+  - recovery
+  - return-to-run
+  human_expert_reviewed: false
+  verification_stage: SECONDARY_SUMMARY_ONLY
+- card_id: dan-heart-rate-context
+  title: 丹尼尔斯心率情境说明
+  claim: 心率易受温度、湿度、脱水与疲劳干扰，只宜配合配速与呼吸感受作为辅助参考信号。
+  source_id: daniels-running-formula-3rd-edition-cn-summary
+  source_version: 3rd-cn
+  evidence_document_id: daniels-heart-rate-context
+  evidence_section: 核心原则
+  evidence_excerpt: 心率受多种环境与身体变量影响，应结合配速和体感综合解读。
+  knowledge_category: INTENSITY_QUANTIFICATION
+  knowledge_type: COACHING_PHILOSOPHY
+  training_system: daniels
+  evidence_strength: MODERATE
+  study_quality: COACHING_TEXT_OR_PRACTICE
+  source_authenticity: SECONDARY_SUMMARY_REVIEWED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - novice
+  - recreational
+  - competitive
+  target_distances:
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BASE
+  - BUILD
+  - SPECIFIC
+  related_card_ids:
+  - err-narrow-hr-threshold-myth
+  - iq-multi-signal-hr
+  review_status: SECONDARY_REFERENCE
+  reviewed_at: 2026-12-23
+  tags:
+  - daniels
+  - heart-rate
+  - intensity-quantification
+  human_expert_reviewed: false
+  verification_stage: SECONDARY_SUMMARY_ONLY

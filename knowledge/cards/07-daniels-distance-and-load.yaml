@@ -1,0 +1,1244 @@
+cards:
+- card_id: dan-800m-speed-balance
+  title: 800m 专项强调速度耐力与有氧基础平衡
+  claim: 800m 专项训练需兼顾无氧速度耐力与有氧基础支持，避免仅靠短距离冲刺忽视持续恢复能力。
+  source_id: daniels-running-formula-3rd-edition-cn-summary
+  source_version: 3rd-cn
+  evidence_document_id: daniels-800m-training
+  evidence_section: 核心原则
+  evidence_excerpt: 800m 项目要求有氧耐力基础与无氧速度耐力协同发展。
+  knowledge_category: TRAINING_SYSTEM
+  knowledge_type: COACHING_PHILOSOPHY
+  training_system: daniels
+  evidence_strength: MODERATE
+  study_quality: COACHING_TEXT_OR_PRACTICE
+  source_authenticity: SECONDARY_SUMMARY_REVIEWED
+  individual_applicability: CONTEXT_DEPENDENT
+  target_populations:
+  - recreational
+  - competitive
+  target_distances:
+  - 800m
+  applicable_phases:
+  - BUILD
+  - SPECIFIC
+  - PEAK
+  review_status: SECONDARY_REFERENCE
+  reviewed_at: 2026-12-23
+  tags:
+  - daniels
+  - 800m
+  - middle-distance
+  human_expert_reviewed: false
+  verification_stage: SECONDARY_SUMMARY_ONLY
+- card_id: dan-1500m-3200m-balance
+  title: 1500m–3200m 专项围绕 I/R 与 T 配速分期叠加
+  claim: 1500m–3200m 专项按阶段渐进衔接有氧基础、R 配速经济性、I 配速最大摄氧量与专项比赛节奏。
+  source_id: daniels-running-formula-3rd-edition-cn-summary
+  source_version: 3rd-cn
+  evidence_document_id: daniels-1500m-3200m-training
+  evidence_section: 核心原则
+  evidence_excerpt: 1500m–3200m 专项在有氧基础之上分阶段叠加经济性、VO2max 与比赛节奏刺激。
+  knowledge_category: TRAINING_SYSTEM
+  knowledge_type: COACHING_PHILOSOPHY
+  training_system: daniels
+  evidence_strength: MODERATE
+  study_quality: COACHING_TEXT_OR_PRACTICE
+  source_authenticity: SECONDARY_SUMMARY_REVIEWED
+  individual_applicability: CONTEXT_DEPENDENT
+  target_populations:
+  - recreational
+  - competitive
+  target_distances:
+  - 1500m
+  - 3000m
+  applicable_phases:
+  - BASE
+  - BUILD
+  - SPECIFIC
+  - PEAK
+  review_status: SECONDARY_REFERENCE
+  reviewed_at: 2026-12-23
+  tags:
+  - daniels
+  - 1500m
+  - 3200m
+  human_expert_reviewed: false
+  verification_stage: SECONDARY_SUMMARY_ONLY
+- card_id: dan-5k-10k-structure
+  title: 5K/10K 专项重视 I 配速与 T 配速互补
+  claim: 5K/10K 训练应在有氧跑量支撑下均衡安排 VO2max（I 配速）与乳酸阈（T 配速）刺激。
+  source_id: daniels-running-formula-3rd-edition-cn-summary
+  source_version: 3rd-cn
+  evidence_document_id: daniels-5k-10k-training
+  evidence_section: 核心原则
+  evidence_excerpt: 5K/10K 专项结合最大摄氧量与乳酸阈刺激以同时提升上限与持续比例。
+  knowledge_category: TRAINING_SYSTEM
+  knowledge_type: COACHING_PHILOSOPHY
+  training_system: daniels
+  evidence_strength: MODERATE
+  study_quality: COACHING_TEXT_OR_PRACTICE
+  source_authenticity: SECONDARY_SUMMARY_REVIEWED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - recreational
+  - competitive
+  target_distances:
+  - 5k
+  - 10k
+  applicable_phases:
+  - BUILD
+  - SPECIFIC
+  - PEAK
+  review_status: SECONDARY_REFERENCE
+  reviewed_at: 2026-12-23
+  tags:
+  - daniels
+  - 5k
+  - 10k
+  human_expert_reviewed: false
+  verification_stage: SECONDARY_SUMMARY_ONLY
+- card_id: dan-half-marathon-structure
+  title: 半马专项聚焦 T 配速持续能力与有氧跑量
+  claim: 半马备赛核心围绕提升乳酸阈持续时间（T 配速与巡航间歇）并稳步提升长距离耐力。
+  source_id: daniels-running-formula-3rd-edition-cn-summary
+  source_version: 3rd-cn
+  evidence_document_id: daniels-half-marathon-training
+  evidence_section: 核心原则
+  evidence_excerpt: 半马专项强调持续阈值能力、有氧基础跑量与渐进长距离耐受。
+  knowledge_category: TRAINING_SYSTEM
+  knowledge_type: COACHING_PHILOSOPHY
+  training_system: daniels
+  evidence_strength: MODERATE
+  study_quality: COACHING_TEXT_OR_PRACTICE
+  source_authenticity: SECONDARY_SUMMARY_REVIEWED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - novice
+  - recreational
+  - competitive
+  target_distances:
+  - half_marathon
+  applicable_phases:
+  - BUILD
+  - SPECIFIC
+  - PEAK
+  review_status: SECONDARY_REFERENCE
+  reviewed_at: 2026-12-23
+  tags:
+  - daniels
+  - half-marathon
+  - threshold
+  human_expert_reviewed: false
+  verification_stage: SECONDARY_SUMMARY_ONLY
+- card_id: dan-marathon-beginner-priority
+  title: 新手马拉松优先安全完赛与持续有氧习惯
+  claim: 初马跑者应优先建立规律轻松跑频次、渐进适应时间负荷与补给演练，而非盲目堆砌高强度间歇。
+  source_id: daniels-running-formula-3rd-edition-cn-summary
+  source_version: 3rd-cn
+  evidence_document_id: daniels-marathon-beginner-training
+  evidence_section: 核心原则
+  evidence_excerpt: 马拉松初学者以持续规律有氧与渐进耐受为核心，控制早期高强度占比。
+  knowledge_category: TRAINING_SYSTEM
+  knowledge_type: PRACTICAL_EXPERIENCE
+  training_system: daniels
+  evidence_strength: MODERATE
+  study_quality: COACHING_TEXT_OR_PRACTICE
+  source_authenticity: SECONDARY_SUMMARY_REVIEWED
+  individual_applicability: POPULATION_SPECIFIC
+  target_populations:
+  - novice
+  target_distances:
+  - marathon
+  applicable_phases:
+  - BASE
+  - BUILD
+  - SPECIFIC
+  review_status: SECONDARY_REFERENCE
+  reviewed_at: 2026-12-23
+  tags:
+  - daniels
+  - novice
+  - marathon
+  human_expert_reviewed: false
+  verification_stage: SECONDARY_SUMMARY_ONLY
+- card_id: dan-marathon-cycles-structure
+  title: 丹尼尔斯马拉松周期划分逻辑
+  claim: 马拉松长周期需分层安排有氧积累、专项耐力、模拟节奏与赛前减量巅峰，避免全年处于同一高强度平台。
+  source_id: daniels-running-formula-3rd-edition-cn-summary
+  source_version: 3rd-cn
+  evidence_document_id: daniels-marathon-cycles
+  evidence_section: 核心原则
+  evidence_excerpt: 马拉松周期按阶段演变，保持基础累积与赛前减量节奏。
+  knowledge_category: PERIODIZATION
+  knowledge_type: COACHING_PHILOSOPHY
+  training_system: daniels
+  evidence_strength: MODERATE
+  study_quality: COACHING_TEXT_OR_PRACTICE
+  source_authenticity: SECONDARY_SUMMARY_REVIEWED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - recreational
+  - competitive
+  target_distances:
+  - marathon
+  applicable_phases:
+  - BASE
+  - BUILD
+  - SPECIFIC
+  - PEAK
+  review_status: SECONDARY_REFERENCE
+  reviewed_at: 2026-12-23
+  tags:
+  - daniels
+  - marathon
+  - periodization
+  human_expert_reviewed: false
+  verification_stage: SECONDARY_SUMMARY_ONLY
+- card_id: dan-marathon-final-prep
+  title: 马拉松赛前最终准备强调减量、恢复与补给演练
+  claim: 马拉松最后数周应逐步减少总量并保持适量比赛配速刺激，提前确认赛日补给、作息与装备。
+  source_id: daniels-running-formula-3rd-edition-cn-summary
+  source_version: 3rd-cn
+  evidence_document_id: daniels-marathon-final-preparation
+  evidence_section: 核心原则
+  evidence_excerpt: 赛前最终阶段注重降量保质、身心恢复与既定补给方案核对。
+  knowledge_category: TAPER
+  knowledge_type: PRACTICAL_EXPERIENCE
+  training_system: daniels
+  evidence_strength: MODERATE
+  study_quality: COACHING_TEXT_OR_PRACTICE
+  source_authenticity: SECONDARY_SUMMARY_REVIEWED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - novice
+  - recreational
+  - competitive
+  target_distances:
+  - marathon
+  applicable_phases:
+  - PEAK
+  review_status: SECONDARY_REFERENCE
+  reviewed_at: 2026-12-23
+  tags:
+  - daniels
+  - marathon
+  - taper
+  human_expert_reviewed: false
+  verification_stage: SECONDARY_SUMMARY_ONLY
+- card_id: dan-altitude-adjustment
+  title: 丹尼尔斯高原训练配速与恢复折减提醒
+  claim: 高原低氧环境会降低可维持绝对配速，应下调配速预期并增加恢复余量，不可强追海平面配速。
+  source_id: daniels-running-formula-3rd-edition-cn-summary
+  source_version: 3rd-cn
+  evidence_document_id: daniels-altitude-training
+  evidence_section: 核心原则
+  evidence_excerpt: 在高海拔环境下训练需按实际体感与恢复折减配速目标，保留充分适应时间。
+  knowledge_category: ENVIRONMENT_ADAPTATION
+  knowledge_type: PRACTICAL_EXPERIENCE
+  training_system: daniels
+  evidence_strength: MODERATE
+  study_quality: COACHING_TEXT_OR_PRACTICE
+  source_authenticity: SECONDARY_SUMMARY_REVIEWED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - recreational
+  - competitive
+  - elite
+  target_distances:
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BASE
+  - BUILD
+  - SPECIFIC
+  related_card_ids:
+  - env-altitude-lhtl
+  review_status: SECONDARY_REFERENCE
+  reviewed_at: 2026-12-23
+  tags:
+  - daniels
+  - altitude
+  - pace
+  human_expert_reviewed: false
+  verification_stage: SECONDARY_SUMMARY_ONLY
+- card_id: dan-cross-country-effort
+  title: 越野跑以体感强度与地形适应为主导
+  claim: 越野或起伏地形中坡度与路面显著改变能耗，应以主观努力度与持续时间取代平坦路配速硬指标。
+  source_id: daniels-running-formula-3rd-edition-cn-summary
+  source_version: 3rd-cn
+  evidence_document_id: daniels-cross-country-training
+  evidence_section: 核心原则
+  evidence_excerpt: 非平路越野训练应关注地形变化下的实际努力度而非单一均速。
+  knowledge_category: INTENSITY_QUANTIFICATION
+  knowledge_type: PRACTICAL_EXPERIENCE
+  training_system: daniels
+  evidence_strength: MODERATE
+  study_quality: COACHING_TEXT_OR_PRACTICE
+  source_authenticity: SECONDARY_SUMMARY_REVIEWED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - recreational
+  - competitive
+  target_distances:
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BASE
+  - BUILD
+  - SPECIFIC
+  review_status: SECONDARY_REFERENCE
+  reviewed_at: 2026-12-23
+  tags:
+  - daniels
+  - cross-country
+  - rpe
+  human_expert_reviewed: false
+  verification_stage: SECONDARY_SUMMARY_ONLY
+- card_id: dan-treadmill-grade-context
+  title: 跑步机训练需结合坡度与散热条件解读配速
+  claim: 跑步机缺乏真实风阻且室内散热常受限，配速与心率响应可能与户外不同，可配合轻微坡度与通风管理。
+  source_id: daniels-running-formula-3rd-edition-cn-summary
+  source_version: 3rd-cn
+  evidence_document_id: daniels-treadmill-training
+  evidence_section: 核心原则
+  evidence_excerpt: 跑步机训练需注意室内温度、通风与坡度差异对配速与心率的影响。
+  knowledge_category: ENVIRONMENT_ADAPTATION
+  knowledge_type: PRACTICAL_EXPERIENCE
+  training_system: daniels
+  evidence_strength: MODERATE
+  study_quality: COACHING_TEXT_OR_PRACTICE
+  source_authenticity: SECONDARY_SUMMARY_REVIEWED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - novice
+  - recreational
+  - competitive
+  target_distances:
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BASE
+  - BUILD
+  - SPECIFIC
+  review_status: SECONDARY_REFERENCE
+  reviewed_at: 2026-12-23
+  tags:
+  - daniels
+  - treadmill
+  - environment
+  human_expert_reviewed: false
+  verification_stage: SECONDARY_SUMMARY_ONLY
+- card_id: dan-load-stress-recording
+  title: 记录训练应激与负荷变量的连续性原则
+  claim: 同步记录训练时长、距离、配速、主观感受与恢复状态，有助于区分短期波动与真实累积应激。
+  source_id: daniels-running-formula-3rd-edition-cn-summary
+  source_version: 3rd-cn
+  evidence_document_id: daniels-training-stress-recording
+  evidence_section: 核心原则
+  evidence_excerpt: 持续记录外部负荷与主观应激变量是安全调整后续训练的基础。
+  knowledge_category: LOAD_MANAGEMENT
+  knowledge_type: PRACTICAL_EXPERIENCE
+  training_system: daniels
+  evidence_strength: MODERATE
+  study_quality: COACHING_TEXT_OR_PRACTICE
+  source_authenticity: SECONDARY_SUMMARY_REVIEWED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - novice
+  - recreational
+  - competitive
+  target_distances:
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BASE
+  - BUILD
+  - SPECIFIC
+  - PEAK
+  - RECOVERY
+  review_status: SECONDARY_REFERENCE
+  reviewed_at: 2026-12-23
+  tags:
+  - daniels
+  - load-management
+  - logging
+  human_expert_reviewed: false
+  verification_stage: SECONDARY_SUMMARY_ONLY
+- card_id: dan-load-variables-balance
+  title: 控制负荷应避免同时拉升跑量、强度与频率
+  claim: 增加训练负荷时宜优先每次只变动单一主导变量（如仅小幅增加跑量），待身体适应数周后再推进下一变量。
+  source_id: daniels-running-formula-3rd-edition-cn-summary
+  source_version: 3rd-cn
+  evidence_document_id: daniels-training-load-variables
+  evidence_section: 核心原则
+  evidence_excerpt: 避免在同一周同时大幅增加跑量、强度与训练频率。
+  knowledge_category: LOAD_MANAGEMENT
+  knowledge_type: PRACTICAL_EXPERIENCE
+  training_system: daniels
+  evidence_strength: HIGH
+  study_quality: COACHING_TEXT_OR_PRACTICE
+  source_authenticity: SECONDARY_SUMMARY_REVIEWED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - novice
+  - recreational
+  - competitive
+  target_distances:
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BASE
+  - BUILD
+  - SPECIFIC
+  review_status: SECONDARY_REFERENCE
+  reviewed_at: 2026-12-23
+  tags:
+  - daniels
+  - load-management
+  - progression
+  human_expert_reviewed: false
+  verification_stage: SECONDARY_SUMMARY_ONLY
+- card_id: dan-planned-unplanned-rest
+  title: 区分计划内休息与非计划中断
+  claim: 计划内休息主动促进超量恢复，非计划中断（疾病/伤病/忙乱）后须重新评估体能并保守衔接。
+  source_id: daniels-running-formula-3rd-edition-cn-summary
+  source_version: 3rd-cn
+  evidence_document_id: daniels-planned-unplanned-rest
+  evidence_section: 核心原则
+  evidence_excerpt: 明确区分主动计划休息与被动非计划中断，后者需按恢复情况保守回归。
+  knowledge_category: RECOVERY
+  knowledge_type: PRACTICAL_EXPERIENCE
+  training_system: daniels
+  evidence_strength: MODERATE
+  study_quality: COACHING_TEXT_OR_PRACTICE
+  source_authenticity: SECONDARY_SUMMARY_REVIEWED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - novice
+  - recreational
+  - competitive
+  target_distances:
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BASE
+  - BUILD
+  - SPECIFIC
+  - PEAK
+  - RECOVERY
+  review_status: SECONDARY_REFERENCE
+  reviewed_at: 2026-12-23
+  tags:
+  - daniels
+  - recovery
+  - rest
+  human_expert_reviewed: false
+  verification_stage: SECONDARY_SUMMARY_ONLY
+- card_id: dan-rest-and-return
+  title: 伤病停跑后禁止一次性补回错过的训练课
+  claim: 错过的训练课不能强行塞入下一周补课，回归应优先关注安全适应而非追赶旧里程数字。
+  source_id: daniels-running-formula-3rd-edition-cn-summary
+  source_version: 3rd-cn
+  evidence_document_id: daniels-rest-and-return-to-running
+  evidence_section: 核心原则
+  evidence_excerpt: 停训回归后禁止报复性补课，须渐进恢复周负荷。
+  knowledge_category: RECOVERY
+  knowledge_type: RISK_WARNING
+  training_system: daniels
+  evidence_strength: HIGH
+  study_quality: COACHING_TEXT_OR_PRACTICE
+  source_authenticity: SECONDARY_SUMMARY_REVIEWED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - novice
+  - recreational
+  - competitive
+  target_distances:
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - RECOVERY
+  - BASE
+  review_status: SECONDARY_REFERENCE
+  reviewed_at: 2026-12-23
+  tags:
+  - daniels
+  - recovery
+  - safety
+  human_expert_reviewed: false
+  verification_stage: SECONDARY_SUMMARY_ONLY
+- card_id: dan-running-mechanics-efficiency
+  title: 跑步力学优化以减少无效摆动与过度跨步为先
+  claim: 技术练习旨在消除明显代偿和无效制动（如严重过度跨步），而非把所有跑者套入僵化的单一姿态模板。
+  source_id: daniels-running-formula-3rd-edition-cn-summary
+  source_version: 3rd-cn
+  evidence_document_id: daniels-running-mechanics
+  evidence_section: 核心原则
+  evidence_excerpt: 关注自然经济性与减少无效能量损耗，而非追求绝对统一的动作外观。
+  knowledge_category: RUNNING_ECONOMY
+  knowledge_type: PRACTICAL_EXPERIENCE
+  training_system: daniels
+  evidence_strength: MODERATE
+  study_quality: COACHING_TEXT_OR_PRACTICE
+  source_authenticity: SECONDARY_SUMMARY_REVIEWED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - novice
+  - recreational
+  - competitive
+  target_distances:
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BASE
+  - BUILD
+  review_status: SECONDARY_REFERENCE
+  reviewed_at: 2026-12-23
+  tags:
+  - daniels
+  - running-economy
+  - mechanics
+  human_expert_reviewed: false
+  verification_stage: SECONDARY_SUMMARY_ONLY
+- card_id: dan-running-breathing-rhythm
+  title: 呼吸节律作为运动强度的零成本体感线索
+  claim: 呼吸深度与可交谈程度可作为轻松跑、阈值跑与间歇跑的即时强度辅助线索。
+  source_id: daniels-running-formula-3rd-edition-cn-summary
+  source_version: 3rd-cn
+  evidence_document_id: daniels-running-breathing
+  evidence_section: 核心原则
+  evidence_excerpt: 呼吸节律变化可辅助跑者即时判断有氧舒适区与阈值边界。
+  knowledge_category: INTENSITY_QUANTIFICATION
+  knowledge_type: PRACTICAL_EXPERIENCE
+  training_system: daniels
+  evidence_strength: LOW
+  study_quality: COACHING_TEXT_OR_PRACTICE
+  source_authenticity: SECONDARY_SUMMARY_REVIEWED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - novice
+  - recreational
+  - competitive
+  target_distances:
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BASE
+  - BUILD
+  - SPECIFIC
+  review_status: SECONDARY_REFERENCE
+  reviewed_at: 2026-12-23
+  tags:
+  - daniels
+  - breathing
+  - intensity-quantification
+  human_expert_reviewed: false
+  verification_stage: SECONDARY_SUMMARY_ONLY
+- card_id: dan-short-intervals-neuromuscular
+  title: 短间歇（H / R）侧重神经肌肉招募与速度储备
+  claim: 短时间高强度重复段配合充足恢复，可提升步频、速度储备与下肢刚度，但应控制总占比防止挤压有氧主线。
+  source_id: daniels-running-formula-3rd-edition-cn-summary
+  source_version: 3rd-cn
+  evidence_document_id: daniels-hard-running-short-intervals
+  evidence_section: 核心原则
+  evidence_excerpt: 短间歇刺激神经肌肉速度能力，须搭配充分恢复并控制每周总量。
+  knowledge_category: INTERVAL
+  knowledge_type: COACHING_PHILOSOPHY
+  training_system: daniels
+  evidence_strength: MODERATE
+  study_quality: COACHING_TEXT_OR_PRACTICE
+  source_authenticity: SECONDARY_SUMMARY_REVIEWED
+  individual_applicability: CONTEXT_DEPENDENT
+  target_populations:
+  - recreational
+  - competitive
+  target_distances:
+  - 800m
+  - 1500m
+  - 5k
+  - 10k
+  applicable_phases:
+  - BUILD
+  - SPECIFIC
+  review_status: SECONDARY_REFERENCE
+  reviewed_at: 2026-12-23
+  tags:
+  - daniels
+  - short-intervals
+  - speed
+  human_expert_reviewed: false
+  verification_stage: SECONDARY_SUMMARY_ONLY
+- card_id: dan-performance-variables-context
+  title: 比赛成绩受多因素共同决定而非单一指标
+  claim: 比赛表现受遗传禀赋、训练刺激、恢复、营养、动力与环境共同作用，解读单场比赛须考虑完整上下文。
+  source_id: daniels-running-formula-3rd-edition-cn-summary
+  source_version: 3rd-cn
+  evidence_document_id: daniels-performance-variables
+  evidence_section: 核心原则
+  evidence_excerpt: 跑步表现是多因素交互结果，单一训练变量不能解释全部成绩波动。
+  knowledge_category: GENERAL
+  knowledge_type: COACHING_PHILOSOPHY
+  training_system: daniels
+  evidence_strength: MODERATE
+  study_quality: COACHING_TEXT_OR_PRACTICE
+  source_authenticity: SECONDARY_SUMMARY_REVIEWED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - novice
+  - recreational
+  - competitive
+  target_distances:
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BASE
+  - BUILD
+  - SPECIFIC
+  - PEAK
+  review_status: SECONDARY_REFERENCE
+  reviewed_at: 2026-12-23
+  tags:
+  - daniels
+  - performance
+  - context
+  human_expert_reviewed: false
+  verification_stage: SECONDARY_SUMMARY_ONLY
+- card_id: dan-success-factors-consistency
+  title: 长期训练一致性是业余跑者进步的核心前提
+  claim: 连续无伤、可持续执行的中等负荷往往比短期极端的激进突击带来更稳定的长期进步。
+  source_id: daniels-running-formula-3rd-edition-cn-summary
+  source_version: 3rd-cn
+  evidence_document_id: daniels-success-factors
+  evidence_section: 核心原则
+  evidence_excerpt: 保持长期训练连续性与避免伤病中断是持续进步的根本保障。
+  knowledge_category: TRAINING_SYSTEM
+  knowledge_type: PRACTICAL_EXPERIENCE
+  training_system: daniels
+  evidence_strength: HIGH
+  study_quality: COACHING_TEXT_OR_PRACTICE
+  source_authenticity: SECONDARY_SUMMARY_REVIEWED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - novice
+  - recreational
+  - competitive
+  - elite
+  target_distances:
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BASE
+  - BUILD
+  - SPECIFIC
+  - PEAK
+  review_status: SECONDARY_REFERENCE
+  reviewed_at: 2026-12-23
+  tags:
+  - daniels
+  - consistency
+  - long-term
+  human_expert_reviewed: false
+  verification_stage: SECONDARY_SUMMARY_ONLY
+- card_id: dan-aerobic-economy-dual
+  title: 有氧体能与跑步经济性协同演进
+  claim: 长期持续的轻松跑与适量经济性刺激共同改善摄氧与动作效率，是中长跑进步的双轮驱动。
+  source_id: daniels-running-formula-3rd-edition-cn-summary
+  source_version: 3rd-cn
+  evidence_document_id: daniels-aerobic-fitness-economy
+  evidence_section: 核心原则
+  evidence_excerpt: 有氧引擎建设与经济性打磨相互补充，共同提升亚极限配速。
+  knowledge_category: RUNNING_ECONOMY
+  knowledge_type: COACHING_PHILOSOPHY
+  training_system: daniels
+  evidence_strength: MODERATE
+  study_quality: COACHING_TEXT_OR_PRACTICE
+  source_authenticity: SECONDARY_SUMMARY_REVIEWED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - novice
+  - recreational
+  - competitive
+  target_distances:
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BASE
+  - BUILD
+  review_status: SECONDARY_REFERENCE
+  reviewed_at: 2026-12-23
+  tags:
+  - daniels
+  - aerobic
+  - running-economy
+  human_expert_reviewed: false
+  verification_stage: SECONDARY_SUMMARY_ONLY
+- card_id: dan-fitness-plan-progression
+  title: 健康规律跑人群宜先建立周频率再递增时长
+  claim: 无近期比赛目标的规律训练跑者，应优先固定每周可持久跑量频率，再渐进增加时长与轻快变化。
+  source_id: daniels-running-formula-3rd-edition-cn-summary
+  source_version: 3rd-cn
+  evidence_document_id: daniels-fitness-plan-progression
+  evidence_section: 核心原则
+  evidence_excerpt: 健身与规律跑者应遵循频率优先、强度渐进的低风险推进策略。
+  knowledge_category: TRAINING_SYSTEM
+  knowledge_type: PRACTICAL_EXPERIENCE
+  training_system: daniels
+  evidence_strength: MODERATE
+  study_quality: COACHING_TEXT_OR_PRACTICE
+  source_authenticity: SECONDARY_SUMMARY_REVIEWED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - novice
+  - recreational
+  target_distances:
+  - 5k
+  - 10k
+  applicable_phases:
+  - BASE
+  review_status: SECONDARY_REFERENCE
+  reviewed_at: 2026-12-23
+  tags:
+  - daniels
+  - regular-training
+  - progression
+  human_expert_reviewed: false
+  verification_stage: SECONDARY_SUMMARY_ONLY
+- card_id: dan-runner-profile-individualize
+  title: 跑者档案评估须综合当前水平、目标与可用时间
+  claim: 制定任何计划前均应核对当前训练基数、恢复能力、既往伤病与每周可投入时间，避免一刀切模板。
+  source_id: daniels-running-formula-3rd-edition-cn-summary
+  source_version: 3rd-cn
+  evidence_document_id: daniels-runner-profile
+  evidence_section: 核心原则
+  evidence_excerpt: 需结合跑者真实体能基础、可用时间与风险史进行个体化适配。
+  knowledge_category: TRAINING_SYSTEM
+  knowledge_type: PRACTICAL_EXPERIENCE
+  training_system: daniels
+  evidence_strength: HIGH
+  study_quality: COACHING_TEXT_OR_PRACTICE
+  source_authenticity: SECONDARY_SUMMARY_REVIEWED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - novice
+  - recreational
+  - competitive
+  target_distances:
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BASE
+  - BUILD
+  - SPECIFIC
+  - PEAK
+  review_status: SECONDARY_REFERENCE
+  reviewed_at: 2026-12-23
+  tags:
+  - daniels
+  - runner-profile
+  - individualized
+  human_expert_reviewed: false
+  verification_stage: SECONDARY_SUMMARY_ONLY
+- card_id: dan-vdot-use-limits
+  title: VDOT 不适用于缺乏近期有效比赛表现的盲目外推
+  claim: 当跑者长期未比赛或仅凭单次异常训练记录估算时，应明确标出 VDOT 不确定性并保守设定强度。
+  source_id: daniels-running-formula-3rd-edition-cn-summary
+  source_version: 3rd-cn
+  evidence_document_id: daniels-vdot-use-and-limits
+  evidence_section: 核心原则
+  evidence_excerpt: 脱离近期代表性比赛或个体背景任意套用 VDOT 配速会导致强度过激。
+  knowledge_category: TRAINING_SYSTEM
+  knowledge_type: RISK_WARNING
+  training_system: daniels
+  evidence_strength: HIGH
+  study_quality: COACHING_TEXT_OR_PRACTICE
+  source_authenticity: SECONDARY_SUMMARY_REVIEWED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - novice
+  - recreational
+  - competitive
+  target_distances:
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BASE
+  - BUILD
+  - SPECIFIC
+  - PEAK
+  review_status: SECONDARY_REFERENCE
+  reviewed_at: 2026-12-23
+  tags:
+  - daniels
+  - vdot
+  - uncertainty
+  human_expert_reviewed: false
+  verification_stage: SECONDARY_SUMMARY_ONLY
+- card_id: dan-season-phasing-overview
+  title: 丹尼尔斯季内分期总览
+  claim: 完整训练季遵循由基础有氧到速度经济性、高强度转换再到巅峰赛期的有序过渡。
+  source_id: daniels-running-formula-3rd-edition-cn-summary
+  source_version: 3rd-cn
+  evidence_document_id: daniels-season-phasing
+  evidence_section: 核心原则
+  evidence_excerpt: 季节性分期确保各类刺激在不同阶段形成叠加而非相互干扰。
+  knowledge_category: PERIODIZATION
+  knowledge_type: COACHING_PHILOSOPHY
+  training_system: daniels
+  evidence_strength: MODERATE
+  study_quality: COACHING_TEXT_OR_PRACTICE
+  source_authenticity: SECONDARY_SUMMARY_REVIEWED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - recreational
+  - competitive
+  target_distances:
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BASE
+  - BUILD
+  - SPECIFIC
+  - PEAK
+  review_status: SECONDARY_REFERENCE
+  reviewed_at: 2026-12-23
+  tags:
+  - daniels
+  - periodization
+  - season
+  human_expert_reviewed: false
+  verification_stage: SECONDARY_SUMMARY_ONLY
+- card_id: dan-intensity-types-overview
+  title: 丹尼尔斯五大训练强度类型各司其职
+  claim: E/M/T/I/R 五类配速分别对应有氧恢复、马拉松专项、乳酸阈、最大摄氧量与速度经济性，缺一不可但占比随阶段变化。
+  source_id: daniels-running-formula-3rd-edition-cn-summary
+  source_version: 3rd-cn
+  evidence_document_id: daniels-training-intensity-types
+  evidence_section: 核心原则
+  evidence_excerpt: 五类训练强度各自对应明确生理刺激目的，不应混用或单一化。
+  knowledge_category: INTENSITY_QUANTIFICATION
+  knowledge_type: COACHING_PHILOSOPHY
+  training_system: daniels
+  evidence_strength: HIGH
+  study_quality: COACHING_TEXT_OR_PRACTICE
+  source_authenticity: SECONDARY_SUMMARY_REVIEWED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - novice
+  - recreational
+  - competitive
+  target_distances:
+  - 1500m
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BASE
+  - BUILD
+  - SPECIFIC
+  - PEAK
+  review_status: SECONDARY_REFERENCE
+  reviewed_at: 2026-12-23
+  tags:
+  - daniels
+  - e-m-t-i-r
+  - intensity-quantification
+  human_expert_reviewed: false
+  verification_stage: SECONDARY_SUMMARY_ONLY
+- card_id: dan-training-principles-core
+  title: 丹尼尔斯训练核心原则：特异性、渐进与恢复
+  claim: 训练刺激必须服务于特定生理目的，留足恢复窗口，并在长期一致性基础上按个体响应渐进。
+  source_id: daniels-running-formula-3rd-edition-cn-summary
+  source_version: 3rd-cn
+  evidence_document_id: daniels-training-principles
+  evidence_section: 核心原则
+  evidence_excerpt: 遵循特异性、渐进超负荷与恢复适配等基础耐力训练原则。
+  knowledge_category: TRAINING_SYSTEM
+  knowledge_type: COACHING_PHILOSOPHY
+  training_system: daniels
+  evidence_strength: HIGH
+  study_quality: COACHING_TEXT_OR_PRACTICE
+  source_authenticity: SECONDARY_SUMMARY_REVIEWED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - novice
+  - recreational
+  - competitive
+  target_distances:
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BASE
+  - BUILD
+  - SPECIFIC
+  - PEAK
+  - RECOVERY
+  review_status: SECONDARY_REFERENCE
+  reviewed_at: 2026-12-23
+  tags:
+  - daniels
+  - principles
+  - specificity
+  human_expert_reviewed: false
+  verification_stage: SECONDARY_SUMMARY_ONLY
+- card_id: dan-performance-levels-context
+  title: 避免仅凭固定周跑量或单次 PB 将跑者机械分级
+  claim: 评估跑者准备度应结合训练年限、近 4–8 周规律性、伤病史与比赛表现，不得单一靠固定 km/周阈值硬分级。
+  source_id: daniels-running-formula-3rd-edition-cn-summary
+  source_version: 3rd-cn
+  evidence_document_id: daniels-performance-levels
+  evidence_section: 核心原则
+  evidence_excerpt: 综合多项训练与比赛背景评估跑者当前阶段，而非单一门槛标签。
+  knowledge_category: TRAINING_SYSTEM
+  knowledge_type: RISK_WARNING
+  training_system: daniels
+  evidence_strength: MODERATE
+  study_quality: COACHING_TEXT_OR_PRACTICE
+  source_authenticity: SECONDARY_SUMMARY_REVIEWED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - novice
+  - recreational
+  - competitive
+  target_distances:
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BASE
+  - BUILD
+  - SPECIFIC
+  - PEAK
+  review_status: SECONDARY_REFERENCE
+  reviewed_at: 2026-12-23
+  tags:
+  - daniels
+  - runner-level
+  - individualized
+  human_expert_reviewed: false
+  verification_stage: SECONDARY_SUMMARY_ONLY
+- card_id: dan-interval-recovery-ratio
+  title: 间歇恢复设计决定实际代谢刺激方向
+  claim: VO2max 间歇的组间恢复需既防止提前力竭崩溃又避免心率过度回落，通常依据训练目的动态设定慢跑或休息比。
+  source_id: daniels-running-formula-summary
+  source_version: 4th-en
+  evidence_document_id: interval-recovery-design
+  evidence_section: 核心原则
+  evidence_excerpt: 组间恢复时长直接调节心血管停留时间与神经肌肉恢复质量。
+  knowledge_category: INTERVAL
+  knowledge_type: PRACTICAL_EXPERIENCE
+  training_system: daniels
+  evidence_strength: MODERATE
+  study_quality: COACHING_TEXT_OR_PRACTICE
+  source_authenticity: SECONDARY_SUMMARY_REVIEWED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - recreational
+  - competitive
+  target_distances:
+  - 1500m
+  - 5k
+  - 10k
+  applicable_phases:
+  - BUILD
+  - SPECIFIC
+  related_card_ids:
+  - int-billat-vvo2max-aerobic
+  review_status: SECONDARY_REFERENCE
+  reviewed_at: 2026-12-23
+  tags:
+  - daniels
+  - interval
+  - recovery
+  human_expert_reviewed: false
+  verification_stage: SECONDARY_SUMMARY_ONLY
+- card_id: dan-threshold-placement-spacing
+  title: 阈值课与高强度课之间须保留恢复间隔
+  claim: 周内安排阈值课应与长距离或间歇课保持合理间距（常搭配轻松日），避免连续堆砌关键课造成疲劳失控。
+  source_id: daniels-running-formula-summary
+  source_version: 4th-en
+  evidence_document_id: threshold-session-placement
+  evidence_section: 核心原则
+  evidence_excerpt: 合理错开关键课与长距离，确保每次质量刺激在可恢复状态下完成。
+  knowledge_category: THRESHOLD
+  knowledge_type: PRACTICAL_EXPERIENCE
+  training_system: daniels
+  evidence_strength: HIGH
+  study_quality: COACHING_TEXT_OR_PRACTICE
+  source_authenticity: SECONDARY_SUMMARY_REVIEWED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - novice
+  - recreational
+  - competitive
+  target_distances:
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BUILD
+  - SPECIFIC
+  review_status: SECONDARY_REFERENCE
+  reviewed_at: 2026-12-23
+  tags:
+  - daniels
+  - threshold
+  - scheduling
+  human_expert_reviewed: false
+  verification_stage: SECONDARY_SUMMARY_ONLY
+- card_id: gen-pain-red-flag-boundary
+  title: 疼痛红旗信号边界：保守提醒与医疗转介
+  claim: 面对静息痛、夜痛、明显跛行或单点骨压痛等警示信号，系统仅提示保守停训与及时就医，绝不做诊断结论。
+  source_id: running-strength-consensus-summary
+  source_version: '2026'
+  evidence_document_id: pain-risk-boundaries
+  evidence_section: 核心原则
+  evidence_excerpt: 疼痛与异常伤病信号只能给出保守提醒与就医建议，不得替代医生或康复师诊断。
+  knowledge_category: INJURY_PREVENTION
+  knowledge_type: RISK_WARNING
+  training_system: safety-boundary
+  evidence_strength: HIGH
+  study_quality: INTERNAL_SYNTHESIS
+  source_authenticity: SECONDARY_SUMMARY_REVIEWED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - novice
+  - recreational
+  - competitive
+  - elite
+  target_distances:
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BASE
+  - BUILD
+  - SPECIFIC
+  - PEAK
+  - RECOVERY
+  review_status: SECONDARY_REFERENCE
+  reviewed_at: 2026-12-23
+  tags:
+  - injury-prevention
+  - pain
+  - medical-boundary
+  human_expert_reviewed: false
+  verification_stage: SECONDARY_SUMMARY_ONLY
+- card_id: gen-recovery-week-deload
+  title: 周期内安排恢复周以促进适应吸收
+  claim: 在连续 3–5 周负荷推进后插入减量恢复周，有助于消化累积疲劳并降低过度伸展与伤病风险。
+  source_id: public-endurance-guidance-summary
+  source_version: '2026'
+  evidence_document_id: recovery-week-principles
+  evidence_section: 核心原则
+  evidence_excerpt: 周期性减量恢复周帮助吸收训练刺激并重置主观与生理状态。
+  knowledge_category: RECOVERY
+  knowledge_type: PRACTICAL_EXPERIENCE
+  training_system: periodization
+  evidence_strength: MODERATE
+  study_quality: INTERNAL_SYNTHESIS
+  source_authenticity: SECONDARY_SUMMARY_REVIEWED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - novice
+  - recreational
+  - competitive
+  target_distances:
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BASE
+  - BUILD
+  - SPECIFIC
+  review_status: SECONDARY_REFERENCE
+  reviewed_at: 2026-12-23
+  tags:
+  - recovery
+  - deload
+  - periodization
+  human_expert_reviewed: false
+  verification_stage: SECONDARY_SUMMARY_ONLY
+- card_id: gen-high-fatigue-adjust
+  title: 高疲劳状态下优先下调强度而非硬顶课表
+  claim: 持续高疲劳或睡眠严重不足时，优先将关键课调整为轻松跑或主动休息，保护长期适应连续性。
+  source_id: public-endurance-guidance-summary
+  source_version: '2026'
+  evidence_document_id: high-fatigue-intensity-adjustment
+  evidence_section: 核心原则
+  evidence_excerpt: 显著高疲劳期间应主动降低强度并优先恢复睡眠与能量补给。
+  knowledge_category: RECOVERY
+  knowledge_type: RISK_WARNING
+  training_system: load-safety
+  evidence_strength: HIGH
+  study_quality: INTERNAL_SYNTHESIS
+  source_authenticity: SECONDARY_SUMMARY_REVIEWED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - novice
+  - recreational
+  - competitive
+  target_distances:
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BASE
+  - BUILD
+  - SPECIFIC
+  - PEAK
+  - RECOVERY
+  review_status: SECONDARY_REFERENCE
+  reviewed_at: 2026-12-23
+  tags:
+  - fatigue
+  - recovery
+  - safety
+  human_expert_reviewed: false
+  verification_stage: SECONDARY_SUMMARY_ONLY
+- card_id: gen-progressive-volume-conservative
+  title: 跑量渐进控制结合个体历史耐受度
+  claim: 周跑量递增应参考过往无伤耐受水平与恢复反馈，避免将固定百分比规则僵化为所有人唯一标准。
+  source_id: public-endurance-guidance-summary
+  source_version: '2026'
+  evidence_document_id: progressive-volume-adjustment
+  evidence_section: 核心原则
+  evidence_excerpt: 渐进增加周跑量需同时参考既往耐受与近期恢复反馈。
+  knowledge_category: LOAD_MANAGEMENT
+  knowledge_type: PRACTICAL_EXPERIENCE
+  training_system: load-safety
+  evidence_strength: MODERATE
+  study_quality: INTERNAL_SYNTHESIS
+  source_authenticity: SECONDARY_SUMMARY_REVIEWED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - novice
+  - recreational
+  - competitive
+  target_distances:
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BASE
+  - BUILD
+  review_status: SECONDARY_REFERENCE
+  reviewed_at: 2026-12-23
+  tags:
+  - load-management
+  - volume
+  - progression
+  human_expert_reviewed: false
+  verification_stage: SECONDARY_SUMMARY_ONLY
+- card_id: gen-intensity-density-limit
+  title: 避免高强度课周内过度密集堆叠
+  claim: 同一周内高强度质量课密度过高会挤占低强度有氧恢复空间，增加累积应激与伤病风险。
+  source_id: public-endurance-guidance-summary
+  source_version: '2026'
+  evidence_document_id: intensity-density-management
+  evidence_section: 核心原则
+  evidence_excerpt: 控制关键课周内密度并预留轻松日以支持超量恢复。
+  knowledge_category: LOAD_MANAGEMENT
+  knowledge_type: PRACTICAL_EXPERIENCE
+  training_system: load-safety
+  evidence_strength: HIGH
+  study_quality: INTERNAL_SYNTHESIS
+  source_authenticity: SECONDARY_SUMMARY_REVIEWED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - novice
+  - recreational
+  - competitive
+  target_distances:
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BASE
+  - BUILD
+  - SPECIFIC
+  review_status: SECONDARY_REFERENCE
+  reviewed_at: 2026-12-23
+  tags:
+  - load-management
+  - intensity-density
+  - scheduling
+  human_expert_reviewed: false
+  verification_stage: SECONDARY_SUMMARY_ONLY
+- card_id: gen-strength-basics
+  title: 跑者基础力量训练应兼顾稳定性与下肢肌腱负荷
+  claim: 入门阶段力量训练聚焦核心稳定、单腿控制及小腿/髋部基础抗阻，循序过渡至大重量与增强式刺激。
+  source_id: running-strength-consensus-summary
+  source_version: '2026'
+  evidence_document_id: running-strength-basics
+  evidence_section: 核心原则
+  evidence_excerpt: 基础力量与肌腱耐受是进阶爆发力和预防常见过劳问题的重要支撑。
+  knowledge_category: STRENGTH
+  knowledge_type: PRACTICAL_EXPERIENCE
+  training_system: strength-for-runners
+  evidence_strength: MODERATE
+  study_quality: INTERNAL_SYNTHESIS
+  source_authenticity: SECONDARY_SUMMARY_REVIEWED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - novice
+  - recreational
+  target_distances:
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BASE
+  - BUILD
+  related_card_ids:
+  - strength-improves-re
+  - strength-weekly-scheduling
+  review_status: SECONDARY_REFERENCE
+  reviewed_at: 2026-12-23
+  tags:
+  - strength
+  - novice
+  - injury-prevention
+  human_expert_reviewed: false
+  verification_stage: SECONDARY_SUMMARY_ONLY

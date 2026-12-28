@@ -129,7 +129,7 @@ class TrainingKnowledgeRetriever:
                     knowledge_version=chunk.knowledge_version,
                     evidence_level=chunk.metadata.evidence_level,
                     relative_path=document.relative_path,
-                    limitations=[],
+                    limitations=list(document.limitations),
                 )
             )
         limitations = list(query_embedding.warnings)

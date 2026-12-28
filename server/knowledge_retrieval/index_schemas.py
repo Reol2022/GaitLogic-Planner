@@ -129,6 +129,8 @@ class IndexBuildResult(StrictModel):
     relative_path: str
     written: bool
     unchanged: bool
+    reused_chunk_count: int = Field(default=0, ge=0)
+    embedded_chunk_count: int = Field(default=0, ge=0)
 
 
 class IndexListItem(StrictModel):

@@ -9,12 +9,18 @@ from typing import Any, Iterable
 from pydantic import ValidationError
 import yaml
 
+from server.knowledge_retrieval.enums import (
+    CorpusAccessScope,
+    IngestionPermission,
+    SourceVerificationStatus,
+)
 from server.knowledge_retrieval.errors import KnowledgeLoadError, KnowledgePathError
 from server.knowledge_retrieval.paths import (
     BLOCKED_DIRECTORY_NAMES,
     CorpusPaths,
     ensure_within_root,
 )
+from server.knowledge_retrieval.sanitizer import sanitize_and_scan_text
 from server.knowledge_retrieval.schemas import (
     KnowledgeDocument,
     KnowledgeDocumentMetadata,
@@ -135,12 +141,13 @@ def _validate_document_content(
     display_path: str,
     *,
     requires_evidence_section: bool,
-) -> None:
+) -> str:
     if SCRIPT_PATTERN.search(body):
         raise KnowledgeLoadError(f"{display_path}: HTML script is not allowed.")
     if any(pattern.search(body) for pattern in REMOTE_INCLUDE_PATTERNS):
         raise KnowledgeLoadError(f"{display_path}: remote includes are not allowed.")
-    headings = [match.group(1).strip() for match in HEADING_PATTERN.finditer(body)]
+    sanitized = sanitize_and_scan_text(body, label=display_path, strict=True)
+    headings = [match.group(1).strip() for match in HEADING_PATTERN.finditer(sanitized)]
     if requires_evidence_section and EVIDENCE_SECTION not in headings:
         raise KnowledgeLoadError(
             f"{display_path}: missing required section: {EVIDENCE_SECTION}."
@@ -150,6 +157,7 @@ def _validate_document_content(
         raise KnowledgeLoadError(
             f"{display_path}: requires at least {MIN_SEMANTIC_SECTIONS} semantic section."
         )
+    return sanitized
 
 
 def _records_from_source_payload(payload: Any, display_path: str) -> list[dict[str, Any]]:
@@ -244,7 +252,28 @@ class KnowledgeCorpusLoader:
                 raise KnowledgeLoadError(
                     f"{relative}: source_type does not match source record."
                 )
-            _validate_document_content(
+            if source.corpus_scope == CorpusAccessScope.USER_PRIVATE:
+                raise KnowledgeLoadError(
+                    f"{relative}: USER_PRIVATE source cannot be ingested into knowledge corpus."
+                )
+            if source.ingestion_permission in {
+                IngestionPermission.METADATA_ONLY,
+                IngestionPermission.DENIED,
+            }:
+                raise KnowledgeLoadError(
+                    f"{relative}: source {source.source_id} does not permit content ingestion."
+                )
+            if source.verification_status in {
+                SourceVerificationStatus.UNVERIFIABLE,
+                SourceVerificationStatus.LICENSE_UNCLEAR,
+                SourceVerificationStatus.METADATA_ONLY_REGISTERED,
+                SourceVerificationStatus.PENDING_LEGAL_SOURCE,
+                SourceVerificationStatus.REVOKED_OR_SUPERSEDED,
+            }:
+                raise KnowledgeLoadError(
+                    f"{relative}: source {source.source_id} verification_status blocks ingestion."
+                )
+            body = _validate_document_content(
                 body,
                 relative,
                 requires_evidence_section=(

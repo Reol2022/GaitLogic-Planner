@@ -38,6 +38,7 @@ from server.services.ai_coach_preference_service import (
     get_or_create_preference,
     preference_to_prompt_dict,
 )
+from server.services.ai_plan_knowledge_service import retrieve_ai_plan_knowledge
 from server.services.ai_plan_prompt import build_ai_plan_system_prompt, build_ai_plan_user_prompt
 from server.model_tasks import generation_profile
 from server.provider_reliability import RetryPolicy, classify_provider_exception
@@ -624,12 +625,20 @@ def generate_ai_plan(db: Session, user_id: int, payload: AIPlanGenerateRequest) 
         # Do not let a SQL exception expose the private context JSON in generic SQL logs.
         raise ServiceUnavailableError('计划任务暂时无法保存，请稍后重试。') from None
     system_prompt = build_ai_plan_system_prompt()
-    user_prompt = build_ai_plan_user_prompt(payload, preference_json, context_json)
+    knowledge_bundle = retrieve_ai_plan_knowledge(
+        training_goal_type=payload.training_goal_type,
+        target_distance=payload.target_distance.value if payload.target_distance is not None else None,
+        preferred_training_systems=preference_json.get('preferred_training_systems') or [],
+        runner_level=payload.runner_level,
+        recovery_risk_flags=((context_json.get('runner_facts') or {}).get('runner_state') or {}).get('risk_flags') or [],
+    )
+    user_prompt = build_ai_plan_user_prompt(payload, preference_json, context_json, knowledge_bundle=knowledge_bundle)
     job_id = job.id
     try:
         output, result = generate_validated_plan(system_prompt, user_prompt, payload, runtime,
                                                  preference_json.get('disabled_workout_types', []))
         output['risk_notes'] = list(dict.fromkeys([*(output.get('risk_notes') or []), *[issue.message for issue in context.feasibility]]))
+        output['knowledge_references'] = knowledge_bundle.get('references', [])
         job.output_json = output
         job.input_tokens = result.input_tokens
         job.output_tokens = result.output_tokens
@@ -755,7 +764,14 @@ def execute_ai_plan_job(db: Session, job_id: int, user_id: int, payload_dict: di
     context = build_plan_context(db, user_id, payload)
     context_json = context.model_dump(mode="json")
     system_prompt = build_ai_plan_system_prompt()
-    user_prompt = build_ai_plan_user_prompt(payload, preference_json, context_json)
+    knowledge_bundle = retrieve_ai_plan_knowledge(
+        training_goal_type=payload.training_goal_type,
+        target_distance=payload.target_distance.value if payload.target_distance is not None else None,
+        preferred_training_systems=preference_json.get("preferred_training_systems") or [],
+        runner_level=payload.runner_level,
+        recovery_risk_flags=((context_json.get("runner_facts") or {}).get("runner_state") or {}).get("risk_flags") or [],
+    )
+    user_prompt = build_ai_plan_user_prompt(payload, preference_json, context_json, knowledge_bundle=knowledge_bundle)
 
     try:
         quota = check_ai_plan_quota(db, user_id)
@@ -769,6 +785,7 @@ def execute_ai_plan_job(db: Session, job_id: int, user_id: int, payload_dict: di
         output["risk_notes"] = list(
             dict.fromkeys([*(output.get("risk_notes") or []), *[issue.message for issue in context.feasibility]])
         )
+        output["knowledge_references"] = knowledge_bundle.get("references", [])
         job.output_json = output
         job.input_tokens = result.input_tokens
         job.output_tokens = result.output_tokens

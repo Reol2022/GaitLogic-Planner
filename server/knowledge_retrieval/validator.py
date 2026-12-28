@@ -4,8 +4,10 @@ from collections import Counter
 import re
 
 from server.knowledge_retrieval.chunker import content_sha256
+from server.knowledge_retrieval.enums import CorpusAccessScope, IngestionPermission, SourceVerificationStatus
 from server.knowledge_retrieval.errors import KnowledgeValidationError
 from server.knowledge_retrieval.manifest import calculate_root_hash
+from server.knowledge_retrieval.sanitizer import scan_prompt_injection
 from server.knowledge_retrieval.schemas import (
     CorpusManifest,
     KnowledgeChunk,
@@ -44,6 +46,8 @@ class KnowledgeCorpusValidator:
         documents: list[KnowledgeDocument],
         sources: list[KnowledgeSource],
         chunks: list[KnowledgeChunk],
+        *,
+        check_duplicate_content: bool = False,
     ) -> None:
         duplicate_documents = _duplicates(
             [item.metadata.document_id for item in documents]
@@ -99,6 +103,38 @@ class KnowledgeCorpusValidator:
                     f"{chunk.chunk_id}: source does not exist."
                 )
             _validate_public_text(chunk.content, f"chunk {chunk.chunk_id}")
+            injection_hits = scan_prompt_injection(chunk.content)
+            if injection_hits:
+                raise KnowledgeValidationError(
+                    f"chunk {chunk.chunk_id}: unsafe content ({', '.join(sorted(set(injection_hits)))})."
+                )
+        if check_duplicate_content:
+            duplicate_hashes = _duplicates([item.content_sha256 for item in chunks])
+            if duplicate_hashes:
+                raise KnowledgeValidationError(
+                    f"Duplicate chunk content detected for hashes: {duplicate_hashes[:5]}."
+                )
+        for source in sources:
+            if source.corpus_scope == CorpusAccessScope.USER_PRIVATE:
+                raise KnowledgeValidationError(
+                    f"source {source.source_id}: USER_PRIVATE scope is forbidden in shared corpus."
+                )
+            if source.ingestion_permission in {IngestionPermission.METADATA_ONLY, IngestionPermission.DENIED}:
+                if any(doc.metadata.source_id == source.source_id for doc in documents):
+                    raise KnowledgeValidationError(
+                        f"source {source.source_id}: metadata-only or denied source cannot have ingested documents."
+                    )
+            if source.verification_status in {
+                SourceVerificationStatus.UNVERIFIABLE,
+                SourceVerificationStatus.LICENSE_UNCLEAR,
+                SourceVerificationStatus.METADATA_ONLY_REGISTERED,
+                SourceVerificationStatus.PENDING_LEGAL_SOURCE,
+                SourceVerificationStatus.REVOKED_OR_SUPERSEDED,
+            }:
+                if any(doc.metadata.source_id == source.source_id for doc in documents):
+                    raise KnowledgeValidationError(
+                        f"source {source.source_id}: verification_status blocks ingested documents."
+                    )
         for document in documents:
             if chunks_by_document[document.metadata.document_id] == 0:
                 raise KnowledgeValidationError(

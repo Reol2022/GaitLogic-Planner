@@ -60,11 +60,24 @@ def evaluate_retrieval_case(
         if len(unique_relevant & set(documents[:4])) < required_hits:
             failures.append("RELEVANT_DOCUMENT_MISSED")
     forbidden = bool(set(documents) & set(case.forbidden_document_ids))
+    allowed_categories = set(case.filters.categories)
+    required_tags = set(case.filters.tags)
     filter_violation = False
+    for item in ranked:
+        item_category = getattr(item, 'category', None)
+        item_tags = set(getattr(item, 'tags', ()))
+        if allowed_categories and item_category is not None and item_category not in allowed_categories:
+            filter_violation = True
+            break
+        if required_tags and not required_tags.issubset(item_tags):
+            filter_violation = True
+            break
     metrics["forbidden_document_rate"] = float(forbidden)
     metrics["filter_violation_rate"] = float(filter_violation)
     if forbidden:
         failures.append("FORBIDDEN_DOCUMENT_RETRIEVED")
+    if filter_violation:
+        failures.append('FILTER_VIOLATION')
     return metrics, failures
 
 

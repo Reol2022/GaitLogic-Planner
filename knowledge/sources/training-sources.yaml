@@ -1,4 +1,5 @@
 sources:
+  # --- Preserved v1 Sources (5) ---
   - source_id: gaitlogic-original-training-principles
     title: GaitLogic Training Principles
     source_type: ORIGINAL_CONTENT
@@ -7,6 +8,12 @@ sources:
     publication_year: 2026
     license_status: ORIGINAL
     usage_policy: ORIGINAL_CONTENT
+    ingestion_permission: ALLOWED_FULL_TEXT
+    redistribution_permission: PUBLIC_REDISTRIBUTABLE
+    corpus_scope: PUBLIC_OPEN
+    verification_status: VERIFIED_INGESTIBLE
+    language: zh-CN
+    reviewed_at: 2026-12-23
     notes: Original public training-education material written for the GaitLogic corpus.
 
   - source_id: daniels-running-formula-summary
@@ -15,10 +22,18 @@ sources:
     authors:
       - Jack Daniels
     edition: Fourth Edition
+    edition_or_version: 4th Edition
     publication_year: 2022
     publisher: Human Kinetics
+    publisher_or_journal: Human Kinetics
     license_status: SUMMARY_ONLY
     usage_policy: SELF_WRITTEN_SUMMARY
+    ingestion_permission: ALLOWED_SUMMARY_ONLY
+    redistribution_permission: PUBLIC_REDISTRIBUTABLE
+    corpus_scope: PUBLIC_OPEN
+    verification_status: VERIFIED_INGESTIBLE
+    language: en-US
+    reviewed_at: 2026-12-23
     notes: Bibliographic reference plus an independently written summary; no book text is stored.
 
   - source_id: daniels-running-formula-3rd-edition-cn-summary
@@ -27,10 +42,18 @@ sources:
     authors:
       - Jack Daniels
     edition: Third Edition; Simplified Chinese electronic edition
+    edition_or_version: 3rd Edition CN
     publication_year: 2014
     publisher: 浙江人民出版社 / 湛庐文化
+    publisher_or_journal: 浙江人民出版社 / 湛庐文化
     license_status: SUMMARY_ONLY
     usage_policy: SELF_WRITTEN_SUMMARY
+    ingestion_permission: ALLOWED_SUMMARY_ONLY
+    redistribution_permission: PUBLIC_REDISTRIBUTABLE
+    corpus_scope: PUBLIC_OPEN
+    verification_status: VERIFIED_INGESTIBLE
+    language: zh-CN
+    reviewed_at: 2026-12-23
     notes: Independently written Chinese summaries of a locally reviewed third-edition electronic book. The PDF is not stored in this repository; source-page references identify the reviewed content without reproducing book text.
 
   - source_id: public-endurance-guidance-summary
@@ -41,6 +64,12 @@ sources:
     publication_year: 2026
     license_status: SUMMARY_ONLY
     usage_policy: SELF_WRITTEN_SUMMARY
+    ingestion_permission: ALLOWED_SUMMARY_ONLY
+    redistribution_permission: PUBLIC_REDISTRIBUTABLE
+    corpus_scope: PUBLIC_OPEN
+    verification_status: VERIFIED_INGESTIBLE
+    language: zh-CN
+    reviewed_at: 2026-12-23
     notes: A conservative synthesis of broadly published endurance-training principles.
 
   - source_id: running-strength-consensus-summary
@@ -51,4 +80,1114 @@ sources:
     publication_year: 2026
     license_status: SUMMARY_ONLY
     usage_policy: SELF_WRITTEN_SUMMARY
+    ingestion_permission: ALLOWED_SUMMARY_ONLY
+    redistribution_permission: PUBLIC_REDISTRIBUTABLE
+    corpus_scope: PUBLIC_OPEN
+    verification_status: VERIFIED_INGESTIBLE
+    language: zh-CN
+    reviewed_at: 2026-12-23
     notes: An original summary of general strength and load-management consensus; not medical guidance.
+
+  # --- Peer-Reviewed Papers & Institutional Consensus (VERIFIED_INGESTIBLE, SUMMARY_ONLY) ---
+  - source_id: joyner-coyle-2008-endurance-physiology
+    title: "Endurance exercise performance: the physiology of champions"
+    source_type: PAPER_SUMMARY
+    authors:
+      - Michael J. Joyner
+      - Edward F. Coyle
+    publication_year: 2008
+    publisher: The Journal of Physiology
+    publisher_or_journal: The Journal of Physiology 586(1):35-44
+    doi: 10.1113/jphysiol.2007.143834
+    pmcid: PMC2375555
+    canonical_url: https://doi.org/10.1113/jphysiol.2007.143834
+    license_status: SUMMARY_ONLY
+    usage_policy: SELF_WRITTEN_SUMMARY
+    ingestion_permission: ALLOWED_SUMMARY_ONLY
+    redistribution_permission: PUBLIC_REDISTRIBUTABLE
+    corpus_scope: PUBLIC_OPEN
+    verification_status: VERIFIED_INGESTIBLE
+    language: en-US
+    retrieved_at: 2026-12-23
+    reviewed_at: 2026-12-23
+    notes: Verified bibliographic metadata via PubMed/PMC; original GaitLogic summary only, no full paper text copied.
+
+  - source_id: faude-kindermann-meyer-2009-lactate-thresholds
+    title: "Lactate threshold concepts: how valid are they?"
+    source_type: PAPER_SUMMARY
+    authors:
+      - Oliver Faude
+      - Wilfried Kindermann
+      - Tim Meyer
+    publication_year: 2009
+    publisher: Sports Medicine
+    publisher_or_journal: Sports Medicine 39(6):469-490
+    doi: 10.2165/00007256-200939060-00003
+    pmid: "19453206"
+    canonical_url: https://doi.org/10.2165/00007256-200939060-00003
+    license_status: SUMMARY_ONLY
+    usage_policy: SELF_WRITTEN_SUMMARY
+    ingestion_permission: ALLOWED_SUMMARY_ONLY
+    redistribution_permission: PUBLIC_REDISTRIBUTABLE
+    corpus_scope: PUBLIC_OPEN
+    verification_status: VERIFIED_INGESTIBLE
+    language: en-US
+    retrieved_at: 2026-12-23
+    reviewed_at: 2026-12-23
+    notes: Foundational review evaluating validity of fixed vs individualized blood lactate thresholds and MLSS.
+
+  - source_id: jones-2010-critical-power
+    title: "Critical Power: Implications for Determination of VO2max and Exercise Tolerance"
+    source_type: PAPER_SUMMARY
+    authors:
+      - Andrew M. Jones
+      - Anni Vanhatalo
+      - Mark Burnley
+      - R. Hugh Morton
+      - David C. Poole
+    publication_year: 2010
+    publisher: Medicine & Science in Sports & Exercise
+    publisher_or_journal: Med Sci Sports Exerc 42(10):1876-1890
+    doi: 10.1249/MSS.0b013e3181d9cf7f
+    pmid: "20195180"
+    canonical_url: https://doi.org/10.1249/MSS.0b013e3181d9cf7f
+    license_status: SUMMARY_ONLY
+    usage_policy: SELF_WRITTEN_SUMMARY
+    ingestion_permission: ALLOWED_SUMMARY_ONLY
+    redistribution_permission: PUBLIC_REDISTRIBUTABLE
+    corpus_scope: PUBLIC_OPEN
+    verification_status: VERIFIED_INGESTIBLE
+    language: en-US
+    retrieved_at: 2026-12-23
+    reviewed_at: 2026-12-23
+    notes: Heavy-vs-severe domain boundary physiology underlying critical power/critical velocity concepts.
+
+  - source_id: seiler-2010-tid-best-practice
+    title: "What is best practice for training intensity and duration distribution in endurance athletes?"
+    source_type: PAPER_SUMMARY
+    authors:
+      - Stephen Seiler
+    publication_year: 2010
+    publisher: International Journal of Sports Physiology and Performance
+    publisher_or_journal: Int J Sports Physiol Perform 5(3):276-291
+    doi: 10.1123/ijspp.5.3.276
+    pmid: "20861519"
+    canonical_url: https://doi.org/10.1123/ijspp.5.3.276
+    license_status: SUMMARY_ONLY
+    usage_policy: SELF_WRITTEN_SUMMARY
+    ingestion_permission: ALLOWED_SUMMARY_ONLY
+    redistribution_permission: PUBLIC_REDISTRIBUTABLE
+    corpus_scope: PUBLIC_OPEN
+    verification_status: VERIFIED_INGESTIBLE
+    language: en-US
+    retrieved_at: 2026-12-23
+    reviewed_at: 2026-12-23
+    notes: Landmark review describing the 3-zone physiological framework (VT1/VT2) and polarized intensity distribution.
+
+  - source_id: stoggl-sperlich-2014-polarized-vs-threshold
+    title: "Polarized training has greater impact on key endurance variables than threshold, high intensity, or high volume training"
+    source_type: PAPER_SUMMARY
+    authors:
+      - Thomas L. Stoggl
+      - Billy Sperlich
+    publication_year: 2014
+    publisher: Frontiers in Physiology
+    publisher_or_journal: Frontiers in Physiology 5:33
+    doi: 10.3389/fphys.2014.00033
+    pmcid: PMC3912323
+    canonical_url: https://doi.org/10.3389/fphys.2014.00033
+    license_status: OPEN_LICENSE
+    usage_policy: SELF_WRITTEN_SUMMARY
+    license: CC-BY-3.0 (Frontiers Open Access; summarized independently)
+    ingestion_permission: ALLOWED_SUMMARY_ONLY
+    redistribution_permission: PUBLIC_REDISTRIBUTABLE
+    corpus_scope: PUBLIC_OPEN
+    verification_status: VERIFIED_INGESTIBLE
+    language: en-US
+    retrieved_at: 2026-12-23
+    reviewed_at: 2026-12-23
+    notes: 9-week RCT (n=48 well-trained endurance athletes); notes sample and duration limits.
+
+  - source_id: kenneally-casado-2018-tid-review
+    title: "The Effect of Periodization and Training Intensity Distribution on Middle- and Long-Distance Running Performance: A Systematic Review"
+    source_type: PAPER_SUMMARY
+    authors:
+      - Mark Kenneally
+      - Arturo Casado
+      - Jordan Santos-Concejero
+    publication_year: 2018
+    publisher: International Journal of Sports Physiology and Performance
+    publisher_or_journal: Int J Sports Physiol Perform 13(9):1114-1121
+    doi: 10.1123/ijspp.2017-0327
+    pmid: "29182410"
+    canonical_url: https://doi.org/10.1123/ijspp.2017-0327
+    license_status: SUMMARY_ONLY
+    usage_policy: SELF_WRITTEN_SUMMARY
+    ingestion_permission: ALLOWED_SUMMARY_ONLY
+    redistribution_permission: PUBLIC_REDISTRIBUTABLE
+    corpus_scope: PUBLIC_OPEN
+    verification_status: VERIFIED_INGESTIBLE
+    language: en-US
+    retrieved_at: 2026-12-23
+    reviewed_at: 2026-12-23
+    notes: Systematic review comparing pyramidal, polarized, and threshold TID relative to goal race pace.
+
+  - source_id: casado-2022-elite-distance-runners-review
+    title: "Training Periodization, Methods, Intensity Distribution, and Volume in Highly Trained and Elite Distance Runners: A Systematic Review"
+    source_type: PAPER_SUMMARY
+    authors:
+      - Arturo Casado
+      - Fernando Gonzalez-Mohino
+      - Jose Maria Gonzalez-Rave
+      - Carl Foster
+    publication_year: 2022
+    publisher: International Journal of Sports Physiology and Performance
+    publisher_or_journal: Int J Sports Physiol Perform 17(6):820-833
+    doi: 10.1123/ijspp.2021-0435
+    pmid: "35418513"
+    canonical_url: https://doi.org/10.1123/ijspp.2021-0435
+    license_status: SUMMARY_ONLY
+    usage_policy: SELF_WRITTEN_SUMMARY
+    ingestion_permission: ALLOWED_SUMMARY_ONLY
+    redistribution_permission: PUBLIC_REDISTRIBUTABLE
+    corpus_scope: PUBLIC_OPEN
+    verification_status: VERIFIED_INGESTIBLE
+    language: en-US
+    retrieved_at: 2026-12-23
+    reviewed_at: 2026-12-23
+    notes: Documents prevalence of pyramidal TID, high low-intensity volume, and phase shifts in elite runners.
+
+  - source_id: casado-2023-norwegian-lactate-threshold
+    title: "Does Lactate-Guided Threshold Interval Training within a High-Volume Low-Intensity Approach Represent the Next Step in the Evolution of Distance Running Training?"
+    source_type: PAPER_SUMMARY
+    authors:
+      - Arturo Casado
+      - Carl Foster
+      - Marius Bakken
+      - Leif Inge Tjelta
+    publication_year: 2023
+    publisher: MDPI IJERPH
+    publisher_or_journal: Int J Environ Res Public Health 20(5):3782
+    doi: 10.3390/ijerph20053782
+    pmid: "36900796"
+    pmcid: PMC10000870
+    canonical_url: https://doi.org/10.3390/ijerph20053782
+    license_status: OPEN_LICENSE
+    usage_policy: SELF_WRITTEN_SUMMARY
+    license: CC-BY-4.0 (MDPI Open Access; summarized independently)
+    ingestion_permission: ALLOWED_SUMMARY_ONLY
+    redistribution_permission: PUBLIC_REDISTRIBUTABLE
+    corpus_scope: PUBLIC_OPEN
+    verification_status: VERIFIED_INGESTIBLE
+    language: en-US
+    retrieved_at: 2026-12-23
+    reviewed_at: 2026-12-23
+    notes: Peer-reviewed synthesis of the Norwegian lactate-guided threshold interval method (double-threshold context).
+
+  - source_id: haugen-2022-world-class-runners
+    title: "The Training Characteristics of World-Class Distance Runners: An Integration of Scientific Literature and Results-Proven Practice"
+    source_type: PAPER_SUMMARY
+    authors:
+      - Thomas Haugen
+      - Oyvind Sandbakk
+      - Stephen Seiler
+      - Espen Tonnessen
+    publication_year: 2022
+    publisher: Sports Medicine - Open
+    publisher_or_journal: Sports Medicine - Open 8:46
+    doi: 10.1186/s40798-022-00438-7
+    pmid: "35362850"
+    pmcid: PMC8975965
+    canonical_url: https://doi.org/10.1186/s40798-022-00438-7
+    license_status: OPEN_LICENSE
+    usage_policy: SELF_WRITTEN_SUMMARY
+    license: CC-BY-4.0 (Springer Open; summarized independently)
+    ingestion_permission: ALLOWED_SUMMARY_ONLY
+    redistribution_permission: PUBLIC_REDISTRIBUTABLE
+    corpus_scope: PUBLIC_OPEN
+    verification_status: VERIFIED_INGESTIBLE
+    language: en-US
+    retrieved_at: 2026-12-23
+    reviewed_at: 2026-12-23
+    notes: Synthesizes volume (130-220 km/wk), frequency (11-14 sessions/wk), and >=80% low-intensity share in world-class runners.
+
+  - source_id: tjelta-2016-international-distance-runners
+    title: "The training of international level distance runners"
+    source_type: PAPER_SUMMARY
+    authors:
+      - Leif Inge Tjelta
+    publication_year: 2016
+    publisher: International Journal of Sports Science & Coaching
+    publisher_or_journal: Int J Sports Sci Coach 11(1):122-134
+    doi: 10.1177/1747954115624813
+    canonical_url: https://doi.org/10.1177/1747954115624813
+    license_status: SUMMARY_ONLY
+    usage_policy: SELF_WRITTEN_SUMMARY
+    ingestion_permission: ALLOWED_SUMMARY_ONLY
+    redistribution_permission: PUBLIC_REDISTRIBUTABLE
+    corpus_scope: PUBLIC_OPEN
+    verification_status: VERIFIED_INGESTIBLE
+    language: en-US
+    retrieved_at: 2026-12-23
+    reviewed_at: 2026-12-23
+    notes: Comparative review of international coaching practices including Lydiard, Canova, and Scandinavian models.
+
+  - source_id: billat-2001-aerobic-intervals
+    title: "Interval training for performance: a scientific and empirical practice. Part I: aerobic interval training"
+    source_type: PAPER_SUMMARY
+    authors:
+      - L. Veronique Billat
+    publication_year: 2001
+    publisher: Sports Medicine
+    publisher_or_journal: Sports Medicine 31(1):13-31
+    doi: 10.2165/00007256-200131010-00002
+    pmid: "11219499"
+    canonical_url: https://doi.org/10.2165/00007256-200131010-00002
+    license_status: SUMMARY_ONLY
+    usage_policy: SELF_WRITTEN_SUMMARY
+    ingestion_permission: ALLOWED_SUMMARY_ONLY
+    redistribution_permission: PUBLIC_REDISTRIBUTABLE
+    corpus_scope: PUBLIC_OPEN
+    verification_status: VERIFIED_INGESTIBLE
+    language: en-US
+    retrieved_at: 2026-12-23
+    reviewed_at: 2026-12-23
+    notes: Calibrating aerobic intervals around vVO2max and MLSS to maximize time near VO2max.
+
+  - source_id: billat-2001-anaerobic-intervals
+    title: "Interval training for performance: a scientific and empirical practice. Part II: anaerobic interval training"
+    source_type: PAPER_SUMMARY
+    authors:
+      - L. Veronique Billat
+    publication_year: 2001
+    publisher: Sports Medicine
+    publisher_or_journal: Sports Medicine 31(2):75-90
+    doi: 10.2165/00007256-200131020-00001
+    pmid: "11227980"
+    canonical_url: https://doi.org/10.2165/00007256-200131020-00001
+    license_status: SUMMARY_ONLY
+    usage_policy: SELF_WRITTEN_SUMMARY
+    ingestion_permission: ALLOWED_SUMMARY_ONLY
+    redistribution_permission: PUBLIC_REDISTRIBUTABLE
+    corpus_scope: PUBLIC_OPEN
+    verification_status: VERIFIED_INGESTIBLE
+    language: en-US
+    retrieved_at: 2026-12-23
+    reviewed_at: 2026-12-23
+    notes: Supramaximal (>100% vVO2max) interval design and metabolic recovery trade-offs.
+
+  - source_id: foster-2001-session-rpe
+    title: "A new approach to monitoring exercise training"
+    source_type: PAPER_SUMMARY
+    authors:
+      - Carl Foster
+      - Jessica A. Florhaug
+      - Jodi Franklin
+      - Lori Gottschall
+      - Lauri A. Hrovatin
+    publication_year: 2001
+    publisher: Journal of Strength and Conditioning Research
+    publisher_or_journal: J Strength Cond Res 15(1):109-115
+    doi: 10.1519/00124278-200102000-00019
+    pmid: "11708692"
+    canonical_url: https://doi.org/10.1519/00124278-200102000-00019
+    license_status: SUMMARY_ONLY
+    usage_policy: SELF_WRITTEN_SUMMARY
+    ingestion_permission: ALLOWED_SUMMARY_ONLY
+    redistribution_permission: PUBLIC_REDISTRIBUTABLE
+    corpus_scope: PUBLIC_OPEN
+    verification_status: VERIFIED_INGESTIBLE
+    language: en-US
+    retrieved_at: 2026-12-23
+    reviewed_at: 2026-12-23
+    notes: Defines session RPE (sRPE) internal load, monotony, and strain metrics.
+
+  - source_id: soligard-2016-ioc-load-consensus
+    title: "How much is too much? (Part 1) International Olympic Committee consensus statement on load in sport and risk of injury"
+    source_type: GUIDELINE_SUMMARY
+    authors:
+      - Torbjorn Soligard
+      - Martin Schwellnus
+      - Juan-Manuel Alonso
+      - Roald Bahr
+      - Ben Clarsen
+    publication_year: 2016
+    publisher: British Journal of Sports Medicine
+    publisher_or_journal: Br J Sports Med 50(17):1030-1041
+    doi: 10.1136/bjsports-2016-096581
+    pmid: "27653002"
+    canonical_url: https://doi.org/10.1136/bjsports-2016-096581
+    license_status: SUMMARY_ONLY
+    usage_policy: SELF_WRITTEN_SUMMARY
+    ingestion_permission: ALLOWED_SUMMARY_ONLY
+    redistribution_permission: PUBLIC_REDISTRIBUTABLE
+    corpus_scope: PUBLIC_OPEN
+    verification_status: VERIFIED_INGESTIBLE
+    language: en-US
+    retrieved_at: 2026-12-23
+    reviewed_at: 2026-12-23
+    notes: IOC consensus emphasizing multifactorial load monitoring and avoiding rapid load spikes.
+
+  - source_id: gabbett-2016-load-paradox
+    title: "The training-injury prevention paradox: should athletes be training smarter and harder?"
+    source_type: PAPER_SUMMARY
+    authors:
+      - Tim J. Gabbett
+    publication_year: 2016
+    publisher: British Journal of Sports Medicine
+    publisher_or_journal: Br J Sports Med 50(5):273-280
+    doi: 10.1136/bjsports-2015-095788
+    pmid: "26758673"
+    canonical_url: https://doi.org/10.1136/bjsports-2015-095788
+    license_status: SUMMARY_ONLY
+    usage_policy: SELF_WRITTEN_SUMMARY
+    ingestion_permission: ALLOWED_SUMMARY_ONLY
+    redistribution_permission: PUBLIC_REDISTRIBUTABLE
+    corpus_scope: PUBLIC_OPEN
+    verification_status: VERIFIED_INGESTIBLE
+    language: en-US
+    retrieved_at: 2026-12-23
+    reviewed_at: 2026-12-23
+    notes: Proposes chronic load resilience and ACWR concept; read alongside Impellizzeri 2020 critique.
+
+  - source_id: impellizzeri-2020-acwr-pitfalls
+    title: "Acute:Chronic Workload Ratio: Conceptual Issues and Fundamental Pitfalls"
+    source_type: PAPER_SUMMARY
+    authors:
+      - Franco M. Impellizzeri
+      - Matthew S. Tenan
+      - Tom Kempton
+      - Andrew Novak
+      - Aaron J. Coutts
+    publication_year: 2020
+    publisher: International Journal of Sports Physiology and Performance
+    publisher_or_journal: Int J Sports Physiol Perform 15(6):907-913
+    doi: 10.1123/ijspp.2019-0864
+    pmid: "32502973"
+    canonical_url: https://doi.org/10.1123/ijspp.2019-0864
+    license_status: SUMMARY_ONLY
+    usage_policy: SELF_WRITTEN_SUMMARY
+    ingestion_permission: ALLOWED_SUMMARY_ONLY
+    redistribution_permission: PUBLIC_REDISTRIBUTABLE
+    corpus_scope: PUBLIC_OPEN
+    verification_status: VERIFIED_INGESTIBLE
+    language: en-US
+    retrieved_at: 2026-12-23
+    reviewed_at: 2026-12-23
+    notes: Methodological critique showing statistical coupling and lack of causal validity in ACWR thresholds.
+
+  - source_id: nielsen-2014-weekly-distance-progression
+    title: "Excessive progression in weekly running distance and risk of running-related injuries: an association which varies according to type of injury"
+    source_type: PAPER_SUMMARY
+    authors:
+      - Rasmus Ostergaard Nielsen
+      - Erik Thorlund Parner
+      - Ellen Aagaard Nohr
+      - Henrik Sorensen
+      - Martin Lind
+      - Sten Rasmussen
+    publication_year: 2014
+    publisher: JOSPT
+    publisher_or_journal: J Orthop Sports Phys Ther 44(10):739-747
+    doi: 10.2519/jospt.2014.5164
+    pmid: "25155475"
+    canonical_url: https://doi.org/10.2519/jospt.2014.5164
+    license_status: SUMMARY_ONLY
+    usage_policy: SELF_WRITTEN_SUMMARY
+    ingestion_permission: ALLOWED_SUMMARY_ONLY
+    redistribution_permission: PUBLIC_REDISTRIBUTABLE
+    corpus_scope: PUBLIC_OPEN
+    verification_status: VERIFIED_INGESTIBLE
+    language: en-US
+    retrieved_at: 2026-12-23
+    reviewed_at: 2026-12-23
+    notes: Prospective cohort (n=874 novice runners); >30% 2-week distance jump showed higher distance-related injury hazard (HR=1.59, p=0.07).
+
+  - source_id: videbaek-2015-injury-incidence
+    title: "Incidence of Running-Related Injuries Per 1000 h of Running in Different Types of Runners: A Systematic Review and Meta-Analysis"
+    source_type: PAPER_SUMMARY
+    authors:
+      - Solvej Videbaek
+      - Andreas Moeballe Bueno
+      - Rasmus Ostergaard Nielsen
+      - Sten Rasmussen
+    publication_year: 2015
+    publisher: Sports Medicine
+    publisher_or_journal: Sports Medicine 45(7):1017-1026
+    doi: 10.1007/s40279-015-0333-8
+    pmid: "25951917"
+    canonical_url: https://doi.org/10.1007/s40279-015-0333-8
+    license_status: SUMMARY_ONLY
+    usage_policy: SELF_WRITTEN_SUMMARY
+    ingestion_permission: ALLOWED_SUMMARY_ONLY
+    redistribution_permission: PUBLIC_REDISTRIBUTABLE
+    corpus_scope: PUBLIC_OPEN
+    verification_status: VERIFIED_INGESTIBLE
+    language: en-US
+    retrieved_at: 2026-12-23
+    reviewed_at: 2026-12-23
+    notes: "Pooled injury rates: novice 17.8/1000 h vs recreational 7.7/1000 h."
+
+  - source_id: meeusen-2013-ecss-acsm-overtraining
+    title: "Prevention, diagnosis, and treatment of the overtraining syndrome: joint consensus statement of ECSS and ACSM"
+    source_type: GUIDELINE_SUMMARY
+    authors:
+      - Romain Meeusen
+      - Martine Duclos
+      - Carl Foster
+      - Andrew Fry
+      - Michael Gleeson
+    publication_year: 2013
+    publisher: Medicine & Science in Sports & Exercise
+    publisher_or_journal: Med Sci Sports Exerc 45(1):186-205
+    doi: 10.1249/MSS.0b013e318279a10a
+    pmid: "23247672"
+    canonical_url: https://doi.org/10.1249/MSS.0b013e318279a10a
+    license_status: SUMMARY_ONLY
+    usage_policy: SELF_WRITTEN_SUMMARY
+    ingestion_permission: ALLOWED_SUMMARY_ONLY
+    redistribution_permission: PUBLIC_REDISTRIBUTABLE
+    corpus_scope: PUBLIC_OPEN
+    verification_status: VERIFIED_INGESTIBLE
+    language: en-US
+    retrieved_at: 2026-12-23
+    reviewed_at: 2026-12-23
+    notes: Joint ECSS/ACSM consensus requiring exclusion of organic disease and multi-system monitoring; single HR metrics cannot diagnose OTS.
+
+  - source_id: plews-2013-hrv-endurance-monitoring
+    title: "Training adaptation and heart rate variability in elite endurance athletes: opening the door to effective monitoring"
+    source_type: PAPER_SUMMARY
+    authors:
+      - Daniel J. Plews
+      - Paul B. Laursen
+      - Jamie Stanley
+      - Andrew E. Kilding
+      - Martin Buchheit
+    publication_year: 2013
+    publisher: Sports Medicine
+    publisher_or_journal: Sports Medicine 43(9):773-781
+    doi: 10.1007/s40279-013-0071-8
+    pmid: "23852425"
+    canonical_url: https://doi.org/10.1007/s40279-013-0071-8
+    license_status: SUMMARY_ONLY
+    usage_policy: SELF_WRITTEN_SUMMARY
+    ingestion_permission: ALLOWED_SUMMARY_ONLY
+    redistribution_permission: PUBLIC_REDISTRIBUTABLE
+    corpus_scope: PUBLIC_OPEN
+    verification_status: VERIFIED_INGESTIBLE
+    language: en-US
+    retrieved_at: 2026-12-23
+    reviewed_at: 2026-12-23
+    notes: Supports rolling 7-day average ln rMSSD over isolated single-day readings or proprietary scores.
+
+  - source_id: buchheit-2014-hr-monitoring
+    title: "Monitoring training status with HR measures: do all roads lead to Rome?"
+    source_type: PAPER_SUMMARY
+    authors:
+      - Martin Buchheit
+    publication_year: 2014
+    publisher: Frontiers in Physiology
+    publisher_or_journal: Frontiers in Physiology 5:73
+    doi: 10.3389/fphys.2014.00073
+    pmcid: PMC3936188
+    canonical_url: https://doi.org/10.3389/fphys.2014.00073
+    license_status: OPEN_LICENSE
+    usage_policy: SELF_WRITTEN_SUMMARY
+    license: CC-BY-3.0 (Frontiers Open Access; summarized independently)
+    ingestion_permission: ALLOWED_SUMMARY_ONLY
+    redistribution_permission: PUBLIC_REDISTRIBUTABLE
+    corpus_scope: PUBLIC_OPEN
+    verification_status: VERIFIED_INGESTIBLE
+    language: en-US
+    retrieved_at: 2026-12-23
+    reviewed_at: 2026-12-23
+    notes: Contextual interpretation of resting HR, HRV, submaximal HR, and HRR relative to SWC and training phase.
+
+  - source_id: saw-2016-subjective-monitoring
+    title: "Monitoring the athlete training response: subjective self-reported measures trump commonly used objective measures: a systematic review"
+    source_type: PAPER_SUMMARY
+    authors:
+      - Andrea E. Saw
+      - Luana C. Main
+      - Paul B. Gastin
+    publication_year: 2016
+    publisher: British Journal of Sports Medicine
+    publisher_or_journal: Br J Sports Med 50(5):281-291
+    doi: 10.1136/bjsports-2015-094758
+    pmid: "26423706"
+    pmcid: PMC4789708
+    canonical_url: https://doi.org/10.1136/bjsports-2015-094758
+    license_status: SUMMARY_ONLY
+    usage_policy: SELF_WRITTEN_SUMMARY
+    ingestion_permission: ALLOWED_SUMMARY_ONLY
+    redistribution_permission: PUBLIC_REDISTRIBUTABLE
+    corpus_scope: PUBLIC_OPEN
+    verification_status: VERIFIED_INGESTIBLE
+    language: en-US
+    retrieved_at: 2026-12-23
+    reviewed_at: 2026-12-23
+    notes: Subjective well-being tracks acute/chronic training load changes more sensitively than single objective markers.
+
+  - source_id: abbiss-laursen-2008-pacing-strategies
+    title: "Describing and understanding pacing strategies during athletic competition"
+    source_type: PAPER_SUMMARY
+    authors:
+      - Chris R. Abbiss
+      - Paul B. Laursen
+    publication_year: 2008
+    publisher: Sports Medicine
+    publisher_or_journal: Sports Medicine 38(3):239-252
+    doi: 10.2165/00007256-200838030-00004
+    pmid: "18278984"
+    canonical_url: https://doi.org/10.2165/00007256-200838030-00004
+    license_status: SUMMARY_ONLY
+    usage_policy: SELF_WRITTEN_SUMMARY
+    ingestion_permission: ALLOWED_SUMMARY_ONLY
+    redistribution_permission: PUBLIC_REDISTRIBUTABLE
+    corpus_scope: PUBLIC_OPEN
+    verification_status: VERIFIED_INGESTIBLE
+    language: en-US
+    retrieved_at: 2026-12-23
+    reviewed_at: 2026-12-23
+    notes: Taxonomy of even, negative, positive, variable, and parabolic pacing profiles by event duration.
+
+  - source_id: mujika-padilla-2003-tapering-bases
+    title: "Scientific Bases for Precompetition Tapering Strategies"
+    source_type: PAPER_SUMMARY
+    authors:
+      - Inigo Mujika
+      - Sabino Padilla
+    publication_year: 2003
+    publisher: Medicine & Science in Sports & Exercise
+    publisher_or_journal: Med Sci Sports Exerc 35(7):1182-1187
+    doi: 10.1249/01.MSS.0000074448.73931.11
+    pmid: "12840640"
+    canonical_url: https://doi.org/10.1249/01.MSS.0000074448.73931.11
+    license_status: SUMMARY_ONLY
+    usage_policy: SELF_WRITTEN_SUMMARY
+    ingestion_permission: ALLOWED_SUMMARY_ONLY
+    redistribution_permission: PUBLIC_REDISTRIBUTABLE
+    corpus_scope: PUBLIC_OPEN
+    verification_status: VERIFIED_INGESTIBLE
+    language: en-US
+    retrieved_at: 2026-12-23
+    reviewed_at: 2026-12-23
+    notes: Foundational review of progressive volume reduction while maintaining intensity before competition.
+
+  - source_id: bosquet-2007-taper-meta-analysis
+    title: "Effects of tapering on performance: a meta-analysis"
+    source_type: PAPER_SUMMARY
+    authors:
+      - Laurent Bosquet
+      - Jonathan Montpetit
+      - Denis Arvisais
+      - Inigo Mujika
+    publication_year: 2007
+    publisher: Medicine & Science in Sports & Exercise
+    publisher_or_journal: Med Sci Sports Exerc 39(8):1358-1365
+    doi: 10.1249/mss.0b013e31806010e0
+    pmid: "17762369"
+    canonical_url: https://doi.org/10.1249/mss.0b013e31806010e0
+    license_status: SUMMARY_ONLY
+    usage_policy: SELF_WRITTEN_SUMMARY
+    ingestion_permission: ALLOWED_SUMMARY_ONLY
+    redistribution_permission: PUBLIC_REDISTRIBUTABLE
+    corpus_scope: PUBLIC_OPEN
+    verification_status: VERIFIED_INGESTIBLE
+    language: en-US
+    retrieved_at: 2026-12-23
+    reviewed_at: 2026-12-23
+    notes: "Meta-analysis of 27 studies: 2-week exponential taper, 41-60% volume cut, intensity and frequency maintained."
+
+  - source_id: barnes-kilding-2015-running-economy
+    title: "Running economy: measurement, norms, and determining factors"
+    source_type: PAPER_SUMMARY
+    authors:
+      - Kyle R. Barnes
+      - Andrew E. Kilding
+    publication_year: 2015
+    publisher: Sports Medicine - Open
+    publisher_or_journal: Sports Medicine - Open 1(1):8
+    doi: 10.1186/s40798-015-0007-y
+    pmcid: PMC4555089
+    canonical_url: https://doi.org/10.1186/s40798-015-0007-y
+    license_status: OPEN_LICENSE
+    usage_policy: SELF_WRITTEN_SUMMARY
+    license: CC-BY-4.0 (Springer Open; summarized independently)
+    ingestion_permission: ALLOWED_SUMMARY_ONLY
+    redistribution_permission: PUBLIC_REDISTRIBUTABLE
+    corpus_scope: PUBLIC_OPEN
+    verification_status: VERIFIED_INGESTIBLE
+    language: en-US
+    retrieved_at: 2026-12-23
+    reviewed_at: 2026-12-23
+    notes: Measurement protocols (O2 cost per km or kcal/kg/km) and neuromuscular/biomechanical/physiological determinants.
+
+  - source_id: blagrove-2018-strength-training-running
+    title: "Effects of Strength Training on the Physiological Determinants of Middle- and Long-Distance Running Performance: A Systematic Review"
+    source_type: PAPER_SUMMARY
+    authors:
+      - Richard C. Blagrove
+      - Glyn Howatson
+      - Philip R. Hayes
+    publication_year: 2018
+    publisher: Sports Medicine
+    publisher_or_journal: Sports Medicine 48(5):1117-1149
+    doi: 10.1007/s40279-017-0835-7
+    pmid: "29249083"
+    pmcid: PMC5889786
+    canonical_url: https://doi.org/10.1007/s40279-017-0835-7
+    license_status: OPEN_LICENSE
+    usage_policy: SELF_WRITTEN_SUMMARY
+    license: CC-BY-4.0 (Springer Open; summarized independently)
+    ingestion_permission: ALLOWED_SUMMARY_ONLY
+    redistribution_permission: PUBLIC_REDISTRIBUTABLE
+    corpus_scope: PUBLIC_OPEN
+    verification_status: VERIFIED_INGESTIBLE
+    language: en-US
+    retrieved_at: 2026-12-23
+    reviewed_at: 2026-12-23
+    notes: Heavy resistance and plyometric training improve running economy and time-trial performance without unwanted hypertrophy.
+
+  - source_id: acsm-2016-nutrition-athletic-performance
+    title: "Nutrition and Athletic Performance (ACSM, AND, DC Joint Position Statement)"
+    source_type: GUIDELINE_SUMMARY
+    authors:
+      - D. Travis Thomas
+      - Kelly Anne Erdman
+      - Louise M. Burke
+    publication_year: 2016
+    publisher: Medicine & Science in Sports & Exercise
+    publisher_or_journal: Med Sci Sports Exerc 48(3):543-568
+    doi: 10.1249/MSS.0000000000000852
+    pmid: "26891166"
+    canonical_url: https://doi.org/10.1249/MSS.0000000000000852
+    license_status: SUMMARY_ONLY
+    usage_policy: SELF_WRITTEN_SUMMARY
+    ingestion_permission: ALLOWED_SUMMARY_ONLY
+    redistribution_permission: PUBLIC_REDISTRIBUTABLE
+    corpus_scope: PUBLIC_OPEN
+    verification_status: VERIFIED_INGESTIBLE
+    language: en-US
+    retrieved_at: 2026-12-23
+    reviewed_at: 2026-12-23
+    notes: Joint ACSM/AND/DC nutrition position statement; co-published in JAND (doi 10.1016/j.jand.2015.12.006).
+
+  - source_id: iaaf-2019-nutrition-athletics
+    title: "International Association of Athletics Federations Consensus Statement 2019: Nutrition for Athletics"
+    source_type: GUIDELINE_SUMMARY
+    authors:
+      - Louise M. Burke
+      - Linda M. Castell
+      - Douglas J. Casa
+      - Trent Stellingwerff
+    publication_year: 2019
+    publisher: International Journal of Sport Nutrition and Exercise Metabolism
+    publisher_or_journal: Int J Sport Nutr Exerc Metab 29(2):73-84
+    doi: 10.1123/ijsnem.2019-0065
+    pmid: "30952204"
+    canonical_url: https://doi.org/10.1123/ijsnem.2019-0065
+    license_status: SUMMARY_ONLY
+    usage_policy: SELF_WRITTEN_SUMMARY
+    ingestion_permission: ALLOWED_SUMMARY_ONLY
+    redistribution_permission: PUBLIC_REDISTRIBUTABLE
+    corpus_scope: PUBLIC_OPEN
+    verification_status: VERIFIED_INGESTIBLE
+    language: en-US
+    retrieved_at: 2026-12-23
+    reviewed_at: 2026-12-23
+    notes: World Athletics / IAAF nutrition consensus for track, road, and endurance events.
+
+  - source_id: jeukendrup-2014-carb-intake
+    title: "A Step Towards Personalized Sports Nutrition: Carbohydrate Intake During Exercise"
+    source_type: PAPER_SUMMARY
+    authors:
+      - Asker E. Jeukendrup
+    publication_year: 2014
+    publisher: Sports Medicine
+    publisher_or_journal: Sports Medicine 44(Suppl 1):S25-S33
+    doi: 10.1007/s40279-014-0148-z
+    pmid: "24791914"
+    pmcid: PMC4008807
+    canonical_url: https://doi.org/10.1007/s40279-014-0148-z
+    license_status: OPEN_LICENSE
+    usage_policy: SELF_WRITTEN_SUMMARY
+    license: CC-BY-4.0 (Springer Open; summarized independently)
+    ingestion_permission: ALLOWED_SUMMARY_ONLY
+    redistribution_permission: PUBLIC_REDISTRIBUTABLE
+    corpus_scope: PUBLIC_OPEN
+    verification_status: VERIFIED_INGESTIBLE
+    language: en-US
+    retrieved_at: 2026-12-23
+    reviewed_at: 2026-12-23
+    notes: Duration-based CHO fueling (~60 g/h single transporter, up to ~90 g/h multiple transportable CHO).
+
+  - source_id: acsm-sawka-2007-fluid-replacement
+    title: "American College of Sports Medicine Position Stand: Exercise and Fluid Replacement"
+    source_type: GUIDELINE_SUMMARY
+    authors:
+      - Michael N. Sawka
+      - Louise M. Burke
+      - E. Randy Eichner
+      - Ronald J. Maughan
+      - Scott J. Montain
+      - Nina S. Stachenfeld
+    publication_year: 2007
+    publisher: Medicine & Science in Sports & Exercise
+    publisher_or_journal: Med Sci Sports Exerc 39(2):377-390
+    doi: 10.1249/mss.0b013e31802ca597
+    pmid: "17277604"
+    canonical_url: https://doi.org/10.1249/mss.0b013e31802ca597
+    license_status: SUMMARY_ONLY
+    usage_policy: SELF_WRITTEN_SUMMARY
+    ingestion_permission: ALLOWED_SUMMARY_ONLY
+    redistribution_permission: PUBLIC_REDISTRIBUTABLE
+    corpus_scope: PUBLIC_OPEN
+    verification_status: VERIFIED_INGESTIBLE
+    language: en-US
+    retrieved_at: 2026-12-23
+    reviewed_at: 2026-12-23
+    notes: Individualized sweat-rate replacement, preventing >2% body-mass dehydration and avoiding hyponatremia.
+
+  - source_id: issn-2018-sports-nutrition-review
+    title: "ISSN exercise & sports nutrition review update: research & recommendations"
+    source_type: GUIDELINE_SUMMARY
+    authors:
+      - Chad M. Kerksick
+      - Colin D. Wilborn
+      - Michael D. Roberts
+      - Abbie Smith-Ryan
+      - Richard B. Kreider
+    publication_year: 2018
+    publisher: Journal of the International Society of Sports Nutrition
+    publisher_or_journal: J Int Soc Sports Nutr 15(1):38
+    doi: 10.1186/s12970-018-0242-y
+    pmcid: PMC6090881
+    canonical_url: https://doi.org/10.1186/s12970-018-0242-y
+    license_status: OPEN_LICENSE
+    usage_policy: SELF_WRITTEN_SUMMARY
+    license: CC-BY-4.0 (BMC Open Access; summarized independently)
+    ingestion_permission: ALLOWED_SUMMARY_ONLY
+    redistribution_permission: PUBLIC_REDISTRIBUTABLE
+    corpus_scope: PUBLIC_OPEN
+    verification_status: VERIFIED_INGESTIBLE
+    language: en-US
+    retrieved_at: 2026-12-23
+    reviewed_at: 2026-12-23
+    notes: ISSN evidence-based review of energy, macronutrients, hydration, and supplement evidence tiers.
+
+  - source_id: racinais-2015-heat-consensus
+    title: "Consensus recommendations on training and competing in the heat"
+    source_type: GUIDELINE_SUMMARY
+    authors:
+      - Sebastien Racinais
+      - Juan Manuel Alonso
+      - Aaron J. Coutts
+      - Andreas D. Flouris
+      - Julien D. Periard
+    publication_year: 2015
+    publisher: British Journal of Sports Medicine
+    publisher_or_journal: Br J Sports Med 49(18):1164-1173
+    doi: 10.1136/bjsports-2015-094915
+    pmid: "26069301"
+    canonical_url: https://doi.org/10.1136/bjsports-2015-094915
+    license_status: SUMMARY_ONLY
+    usage_policy: SELF_WRITTEN_SUMMARY
+    ingestion_permission: ALLOWED_SUMMARY_ONLY
+    redistribution_permission: PUBLIC_REDISTRIBUTABLE
+    corpus_scope: PUBLIC_OPEN
+    verification_status: VERIFIED_INGESTIBLE
+    language: en-US
+    retrieved_at: 2026-12-23
+    reviewed_at: 2026-12-23
+    notes: Consensus guidance on heat acclimatization (1-2 weeks), cooling, hydration, and pacing adjustment.
+
+  - source_id: acsm-castellani-2006-cold-injuries
+    title: "American College of Sports Medicine Position Stand: Prevention of Cold Injuries During Exercise"
+    source_type: GUIDELINE_SUMMARY
+    authors:
+      - John W. Castellani
+      - Andrew J. Young
+      - Michel B. Ducharme
+      - Gordon G. Giesbrecht
+      - Robert E. Sallis
+    publication_year: 2006
+    publisher: Medicine & Science in Sports & Exercise
+    publisher_or_journal: Med Sci Sports Exerc 38(11):2012-2029
+    doi: 10.1249/01.mss.0000241641.75101.64
+    pmid: "17095937"
+    canonical_url: https://doi.org/10.1249/01.mss.0000241641.75101.64
+    license_status: SUMMARY_ONLY
+    usage_policy: SELF_WRITTEN_SUMMARY
+    ingestion_permission: ALLOWED_SUMMARY_ONLY
+    redistribution_permission: PUBLIC_REDISTRIBUTABLE
+    corpus_scope: PUBLIC_OPEN
+    verification_status: VERIFIED_INGESTIBLE
+    language: en-US
+    retrieved_at: 2026-12-23
+    reviewed_at: 2026-12-23
+    notes: Risk stratification, layering, and frostbite/hypothermia prevention during cold-weather exercise.
+
+  - source_id: levine-stray-gundersen-1997-lhtl
+    title: "Living high-training low: effect of moderate-altitude acclimatization with low-altitude training on performance"
+    source_type: PAPER_SUMMARY
+    authors:
+      - Benjamin D. Levine
+      - James Stray-Gundersen
+    publication_year: 1997
+    publisher: Journal of Applied Physiology
+    publisher_or_journal: J Appl Physiol 83(1):102-112
+    doi: 10.1152/jappl.1997.83.1.102
+    pmid: "9216951"
+    canonical_url: https://doi.org/10.1152/jappl.1997.83.1.102
+    license_status: SUMMARY_ONLY
+    usage_policy: SELF_WRITTEN_SUMMARY
+    ingestion_permission: ALLOWED_SUMMARY_ONLY
+    redistribution_permission: PUBLIC_REDISTRIBUTABLE
+    corpus_scope: PUBLIC_OPEN
+    verification_status: VERIFIED_INGESTIBLE
+    language: en-US
+    retrieved_at: 2026-12-23
+    reviewed_at: 2026-12-23
+    notes: Classic controlled trial (n=39 runners) showing LHTL (live ~2500m, train ~1250m) improves sea-level performance.
+
+  - source_id: ioc-mountjoy-2023-reds-consensus
+    title: "2023 International Olympic Committee (IOC) consensus statement on Relative Energy Deficiency in Sport (REDs)"
+    source_type: GUIDELINE_SUMMARY
+    authors:
+      - Margo Mountjoy
+      - Kathryn E. Ackerman
+      - Louise M. Burke
+      - Trent Stellingwerff
+      - Jorunn K. Sundgot-Borgen
+    publication_year: 2023
+    publisher: British Journal of Sports Medicine
+    publisher_or_journal: Br J Sports Med 57(17):1073-1097
+    doi: 10.1136/bjsports-2023-106994
+    pmid: "37752011"
+    canonical_url: https://doi.org/10.1136/bjsports-2023-106994
+    license_status: SUMMARY_ONLY
+    usage_policy: SELF_WRITTEN_SUMMARY
+    ingestion_permission: ALLOWED_SUMMARY_ONLY
+    redistribution_permission: PUBLIC_REDISTRIBUTABLE
+    corpus_scope: PUBLIC_OPEN
+    verification_status: VERIFIED_INGESTIBLE
+    language: en-US
+    retrieved_at: 2026-12-23
+    reviewed_at: 2026-12-23
+    notes: IOC REDs CAT2 update covering adaptable vs problematic low energy availability in female and male athletes.
+
+  - source_id: mcnulty-2020-menstrual-cycle-meta
+    title: "The Effects of Menstrual Cycle Phase on Exercise Performance in Eumenorrheic Women: A Systematic Review and Meta-Analysis"
+    source_type: PAPER_SUMMARY
+    authors:
+      - Kelly L. McNulty
+      - Kirsty J. Elliott-Sale
+      - Eimear Dolan
+      - Paul A. Swinton
+      - Kirsty M. Hicks
+    publication_year: 2020
+    publisher: Sports Medicine
+    publisher_or_journal: Sports Medicine 50(10):1813-1827
+    doi: 10.1007/s40279-020-01319-3
+    pmid: "32661839"
+    pmcid: PMC7497427
+    canonical_url: https://doi.org/10.1007/s40279-020-01319-3
+    license_status: OPEN_LICENSE
+    usage_policy: SELF_WRITTEN_SUMMARY
+    license: CC-BY-4.0 (Springer Open; summarized independently)
+    ingestion_permission: ALLOWED_SUMMARY_ONLY
+    redistribution_permission: PUBLIC_REDISTRIBUTABLE
+    corpus_scope: PUBLIC_OPEN
+    verification_status: VERIFIED_INGESTIBLE
+    language: en-US
+    retrieved_at: 2026-12-23
+    reviewed_at: 2026-12-23
+    notes: Meta-analysis showing trivial average decrement in early follicular phase; emphasizes low study quality and individual tracking.
+
+  - source_id: tanaka-seals-2008-masters-athletes
+    title: "Endurance exercise performance in Masters athletes: age-associated changes and underlying physiological mechanisms"
+    source_type: PAPER_SUMMARY
+    authors:
+      - Hirofumi Tanaka
+      - Douglas R. Seals
+    publication_year: 2008
+    publisher: The Journal of Physiology
+    publisher_or_journal: The Journal of Physiology 586(1):55-63
+    doi: 10.1113/jphysiol.2007.141879
+    pmid: "17717011"
+    pmcid: PMC2375571
+    canonical_url: https://doi.org/10.1113/jphysiol.2007.141879
+    license_status: SUMMARY_ONLY
+    usage_policy: SELF_WRITTEN_SUMMARY
+    ingestion_permission: ALLOWED_SUMMARY_ONLY
+    redistribution_permission: PUBLIC_REDISTRIBUTABLE
+    corpus_scope: PUBLIC_OPEN
+    verification_status: VERIFIED_INGESTIBLE
+    language: en-US
+    retrieved_at: 2026-12-23
+    reviewed_at: 2026-12-23
+    notes: Age-related endurance decline driven largely by reduced VO2max and training stimulus; running economy relatively preserved.
+
+  # --- Commercial Coaching Books & Monographs (METADATA_ONLY_REGISTERED — No Full Text Stored) ---
+  - source_id: pfitzinger-advanced-marathoning-meta
+    title: Advanced Marathoning
+    source_type: BOOK_SUMMARY
+    authors:
+      - Pete Pfitzinger
+      - Scott Douglas
+    edition: 3rd / 4th Edition
+    edition_or_version: 3rd Ed (ISBN 978-0736074605) / 4th Ed (ISBN 978-1718237476)
+    publication_year: 2019
+    publisher: Human Kinetics
+    publisher_or_journal: Human Kinetics
+    isbn: 978-0736074605
+    license_status: REFERENCE_ONLY
+    usage_policy: CITATION_ONLY
+    ingestion_permission: METADATA_ONLY
+    redistribution_permission: NO_REDISTRIBUTION
+    corpus_scope: PUBLIC_OPEN
+    verification_status: METADATA_ONLY_REGISTERED
+    language: en-US
+    retrieved_at: 2026-12-23
+    notes: Metadata registered only; commercial book text not ingested. Legal copy pending human review if detailed chapter summaries are needed.
+
+  - source_id: hansons-marathon-method-meta
+    title: Hansons Marathon Method
+    source_type: BOOK_SUMMARY
+    authors:
+      - Luke Humphrey
+      - Keith Hanson
+      - Kevin Hanson
+    edition: 2nd Edition
+    edition_or_version: 2nd Edition
+    publication_year: 2016
+    publisher: VeloPress
+    publisher_or_journal: VeloPress
+    isbn: 978-1937715489
+    license_status: REFERENCE_ONLY
+    usage_policy: CITATION_ONLY
+    ingestion_permission: METADATA_ONLY
+    redistribution_permission: NO_REDISTRIBUTION
+    corpus_scope: PUBLIC_OPEN
+    verification_status: METADATA_ONLY_REGISTERED
+    language: en-US
+    retrieved_at: 2026-12-23
+    notes: Metadata registered only; cumulative-fatigue marathon model discussed via GaitLogic original comparative synthesis, not book text.
+
+  - source_id: lydiard-running-with-lydiard-meta
+    title: Running with Lydiard
+    source_type: BOOK_SUMMARY
+    authors:
+      - Arthur Lydiard
+      - Garth Gilmour
+    edition: Revised Edition
+    edition_or_version: Meyer & Meyer Sport
+    publication_year: 2000
+    publisher: Meyer & Meyer Sport
+    publisher_or_journal: Meyer & Meyer Sport
+    isbn: 978-1841260266
+    license_status: REFERENCE_ONLY
+    usage_policy: CITATION_ONLY
+    ingestion_permission: METADATA_ONLY
+    redistribution_permission: NO_REDISTRIBUTION
+    corpus_scope: PUBLIC_OPEN
+    verification_status: METADATA_ONLY_REGISTERED
+    language: en-US
+    retrieved_at: 2026-12-23
+    notes: Metadata registered only; Lydiard principles grounded in peer-reviewed historical reviews (Tjelta 2016).
+
+  - source_id: arcelli-canova-marathon-iaaf-meta
+    title: "Marathon Training: A Scientific Approach"
+    source_type: BOOK_SUMMARY
+    authors:
+      - Enrico Arcelli
+      - Renato Canova
+    publication_year: 1999
+    publisher: International Athletic Foundation (IAAF / World Athletics)
+    publisher_or_journal: International Athletic Foundation (no ISBN assigned)
+    license_status: REFERENCE_ONLY
+    usage_policy: CITATION_ONLY
+    ingestion_permission: METADATA_ONLY
+    redistribution_permission: NO_REDISTRIBUTION
+    corpus_scope: PUBLIC_OPEN
+    verification_status: PENDING_LEGAL_SOURCE
+    language: en-US
+    retrieved_at: 2026-12-23
+    notes: Rare official IAAF coaching monograph with no ISBN; legal archival copy pending. Canova funnel periodization summarized via Tjelta 2016 and Casado 2022.
+
+  - source_id: magness-science-of-running-meta
+    title: "The Science of Running: How to Find Your Limit and Train to Maximize Your Performance"
+    source_type: BOOK_SUMMARY
+    authors:
+      - Steve Magness
+    publication_year: 2014
+    publisher: Origin Press
+    publisher_or_journal: Origin Press
+    isbn: 978-0615942940
+    license_status: REFERENCE_ONLY
+    usage_policy: CITATION_ONLY
+    ingestion_permission: METADATA_ONLY
+    redistribution_permission: NO_REDISTRIBUTION
+    corpus_scope: PUBLIC_OPEN
+    verification_status: METADATA_ONLY_REGISTERED
+    language: en-US
+    retrieved_at: 2026-12-23
+    notes: Metadata registered only; commercial text not ingested.
+
+  - source_id: hudson-fitzgerald-run-faster-meta
+    title: "Run Faster from the 5K to the Marathon: How to Be Your Own Best Coach"
+    source_type: BOOK_SUMMARY
+    authors:
+      - Brad Hudson
+      - Matt Fitzgerald
+    publication_year: 2008
+    publisher: Broadway Books
+    publisher_or_journal: Broadway Books (Penguin Random House)
+    isbn: 978-0767928229
+    license_status: REFERENCE_ONLY
+    usage_policy: CITATION_ONLY
+    ingestion_permission: METADATA_ONLY
+    redistribution_permission: NO_REDISTRIBUTION
+    corpus_scope: PUBLIC_OPEN
+    verification_status: METADATA_ONLY_REGISTERED
+    language: en-US
+    retrieved_at: 2026-12-23
+    notes: Metadata registered only; commercial text not ingested.
+
+  - source_id: fitzgerald-80-20-running-meta
+    title: "80/20 Running: Run Stronger and Race Faster by Training Slower"
+    source_type: BOOK_SUMMARY
+    authors:
+      - Matt Fitzgerald
+    publication_year: 2014
+    publisher: Berkley / Penguin Random House
+    publisher_or_journal: Berkley / Penguin Random House
+    isbn: 978-0451470881
+    license_status: REFERENCE_ONLY
+    usage_policy: CITATION_ONLY
+    ingestion_permission: METADATA_ONLY
+    redistribution_permission: NO_REDISTRIBUTION
+    corpus_scope: PUBLIC_OPEN
+    verification_status: METADATA_ONLY_REGISTERED
+    language: en-US
+    retrieved_at: 2026-12-23
+    notes: Metadata registered only; underlying polarized research grounded directly in Seiler 2010 and Stoggl 2014.
+
+  - source_id: tinman-critical-velocity-note
+    title: "Critical Velocity (CV) Training Concept — Tom Tinman Schwartz"
+    source_type: COACHING_NOTE
+    authors:
+      - Tom Schwartz
+    publication_year: 2020
+    publisher: Public Coaching Articles / Interviews
+    publisher_or_journal: Public coaching commentary (no single peer-reviewed monograph)
+    license_status: REFERENCE_ONLY
+    usage_policy: CITATION_ONLY
+    ingestion_permission: METADATA_ONLY
+    redistribution_permission: NO_REDISTRIBUTION
+    corpus_scope: PUBLIC_OPEN
+    verification_status: PENDING_LEGAL_SOURCE
+    language: en-US
+    retrieved_at: 2026-12-23
+    notes: Authoritative primary coaching handbook pending; underlying severe/heavy boundary physiology grounded in Jones et al. 2010.

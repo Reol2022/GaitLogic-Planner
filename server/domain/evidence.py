@@ -16,8 +16,10 @@ class EvidenceModel(BaseModel):
 class EvidenceKind(str, Enum):
     PERSONAL_FACT = "PERSONAL_FACT"
     DERIVED_FACT = "DERIVED_FACT"
+    ESTIMATED_METRIC = "ESTIMATED_METRIC"
     RULE_DECISION = "RULE_DECISION"
     KNOWLEDGE_EVIDENCE = "KNOWLEDGE_EVIDENCE"
+    MODEL_INFERENCE = "MODEL_INFERENCE"
     CAPABILITY_INFORMATION = "CAPABILITY_INFORMATION"
 
 
@@ -167,3 +169,38 @@ class ReflectSummary(EvidenceModel):
     no_marginal_gain: bool = False
     max_rounds_reached: bool = False
     stop_reasons: list[str] = Field(default_factory=list, max_length=20)
+
+
+class EvidenceApplicabilityAssessment(EvidenceModel):
+    """7-dimension applicability judgement for retrieved training knowledge."""
+
+    population_match: str = Field(default="UNKNOWN", max_length=40)
+    measurement_consistency: str = Field(default="UNKNOWN", max_length=40)
+    phase_match: str = Field(default="UNKNOWN", max_length=40)
+    distance_match: str = Field(default="UNKNOWN", max_length=40)
+    freshness_status: str = Field(default="UNKNOWN", max_length=40)
+    missing_critical_info: list[str] = Field(default_factory=list, max_length=16)
+    counter_evidence_present: bool = False
+    overall_applicability: str = Field(default="CONDITIONAL", max_length=40)
+    notes: list[str] = Field(default_factory=list, max_length=20)
+
+
+class KnowledgeConflictAssessment(EvidenceModel):
+    """Non-authoritarian representation of conflicting training-science positions."""
+
+    topic: str = Field(min_length=1, max_length=120)
+    verdict: str = Field(default="CONTESTED", max_length=40)
+    positions: list[dict[str, Any]] = Field(default_factory=list, max_length=12)
+    decision_factors: list[str] = Field(default_factory=list, max_length=12)
+    summary: str = Field(min_length=1, max_length=400)
+
+
+class ClaimSupportReport(EvidenceModel):
+    """Verification that cited evidence genuinely supports a claim (not just valid source_id)."""
+
+    supported: bool
+    support_ratio: float = Field(ge=0.0, le=1.0)
+    matched_card_ids: list[str] = Field(default_factory=list, max_length=20)
+    matched_document_ids: list[str] = Field(default_factory=list, max_length=20)
+    error_pattern_violations: list[str] = Field(default_factory=list, max_length=20)
+    reasons: list[str] = Field(default_factory=list, max_length=20)

@@ -155,3 +155,12 @@ admin-vite-cache/
 
 # Forge Stack local task state and backups
 .forge/
+
+# Local design prototypes and automated visual verification evidence
+原型/
+evidence/
+apps/web/evidence/
+web/evidence/
+mobile/evidence/
+.audit-private/
+.codex-remote-attachments/

@@ -1,0 +1,702 @@
+cards:
+- card_id: tid-threshold-marathon-context
+  title: 阈值主导分布在特定马拉松周期的应用边界
+  claim: 部分顶级马拉松选手在特定准备期会提高阈值区间比例，但前提是具备极高低强度基础与严密恢复监测。
+  source_id: kenneally-casado-2018-tid-review
+  source_version: '2018'
+  evidence_document_id: tid-polarized-vs-pyramidal-vs-threshold
+  evidence_section: 适用判断
+  evidence_excerpt: 部分顶级马拉松选手仍会在特定阶段采用较高比例的阈值训练。
+  knowledge_category: INTENSITY_DISTRIBUTION
+  knowledge_type: SYSTEMATIC_REVIEW_META
+  training_system: threshold-tid
+  evidence_strength: MODERATE
+  study_quality: META_ANALYSIS_OR_GUIDELINE
+  source_authenticity: PEER_REVIEWED_DOI_VERIFIED
+  individual_applicability: HIGHLY_INDIVIDUALIZED
+  target_populations:
+  - competitive
+  - elite
+  target_distances:
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BUILD
+  - SPECIFIC
+  conflict_topic: polarized_vs_pyramidal
+  conflicting_card_ids:
+  - tid-polarized-seiler-80-20
+  related_card_ids:
+  - sys-norwegian-lgtit-core
+  review_status: VERIFIED
+  reviewed_at: 2026-12-23
+  tags:
+  - threshold
+  - marathon
+  - intensity-distribution
+  human_expert_reviewed: false
+  verification_stage: AUTO_PRIMARY_SOURCE_MATCHED
+- card_id: tid-world-class-volume
+  title: 世界级长跑准备期周跑量与频次参考
+  claim: 世界级马拉松选手准备期周跑量常为 160–220 km（场地 130–190 km），每周 11–14 课，低强度占比 >= 80%。
+  source_id: haugen-2022-world-class-runners
+  source_version: '2022'
+  evidence_document_id: tid-world-class-runners-characteristics
+  evidence_section: 核心发现
+  evidence_excerpt: 马拉松专项选手 160–220 km/周，场地 130–190 km/周，11–14 次/周，低强度占比 >= 80%。
+  knowledge_category: INTENSITY_DISTRIBUTION
+  knowledge_type: SYSTEMATIC_REVIEW_META
+  training_system: elite-characteristics
+  evidence_strength: HIGH
+  study_quality: EXPERT_CONSENSUS_OR_REVIEW
+  source_authenticity: PEER_REVIEWED_DOI_VERIFIED
+  individual_applicability: POPULATION_SPECIFIC
+  target_populations:
+  - elite
+  target_distances:
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BASE
+  - BUILD
+  contraindications:
+  - novice-copy-paste
+  known_limitations:
+  - 职业全职运动员样本，不可等比例照搬至业余跑者
+  related_card_ids:
+  - err-90km-quality-share-myth
+  review_status: VERIFIED
+  reviewed_at: 2026-12-23
+  tags:
+  - elite
+  - volume
+  - intensity-distribution
+  human_expert_reviewed: false
+  verification_stage: AUTO_PRIMARY_SOURCE_MATCHED
+- card_id: err-90km-quality-share-myth
+  title: 误区防护：禁止建立 90 km 周跑量 ⇒ 质量占比 >20% 必然关系
+  claim: 达到 90 km 等固定周跑量阈值并不自动意味着质量训练占比应当或必然超过 20%；需结合恢复、伤病史与量化口径综合判断。
+  source_id: haugen-2022-world-class-runners
+  source_version: '2022'
+  evidence_document_id: tid-world-class-runners-characteristics
+  evidence_section: 对业余跑者的边界提醒
+  evidence_excerpt: 禁止建立 90 km 周跑量导致质量训练必然超过 20% 的错误因果。
+  knowledge_category: PERIODIZATION
+  knowledge_type: RISK_WARNING
+  training_system: load-safety
+  evidence_strength: HIGH
+  study_quality: EXPERT_CONSENSUS_OR_REVIEW
+  source_authenticity: PEER_REVIEWED_DOI_VERIFIED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - recreational
+  - competitive
+  target_distances:
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BASE
+  - BUILD
+  - SPECIFIC
+  error_pattern_guard: volume_90km_quality_over_20pct
+  related_card_ids:
+  - tid-world-class-volume
+  - load-nielsen-novice-30pct
+  review_status: VERIFIED
+  reviewed_at: 2026-12-23
+  tags:
+  - volume
+  - quality-share
+  - guardrail
+  human_expert_reviewed: false
+  verification_stage: AUTO_PRIMARY_SOURCE_MATCHED
+- card_id: sys-norwegian-lgtit-core
+  title: 挪威模式核心：高容量低强度框架下的血乳酸引导阈值间歇
+  claim: 挪威模式在高周跑量低强度基础上用血乳酸控速的次阈值/阈值间歇累积高质量代谢刺激，降低极端高强度恢复成本。
+  source_id: casado-2023-norwegian-lactate-threshold
+  source_version: '2023'
+  evidence_document_id: system-norwegian-double-threshold
+  evidence_section: 核心原则
+  evidence_excerpt: 在极高周跑量低强度有氧基础框架内，以血乳酸引导的次阈值/阈值间歇训练替代部分极端高强度课。
+  knowledge_category: TRAINING_SYSTEM
+  knowledge_type: COACHING_PHILOSOPHY
+  training_system: norwegian
+  evidence_strength: MODERATE
+  study_quality: EXPERT_CONSENSUS_OR_REVIEW
+  source_authenticity: PEER_REVIEWED_DOI_VERIFIED
+  individual_applicability: POPULATION_SPECIFIC
+  target_populations:
+  - competitive
+  - elite
+  target_distances:
+  - 1500m
+  - 5k
+  - 10k
+  - half_marathon
+  applicable_phases:
+  - BASE
+  - BUILD
+  - SPECIFIC
+  contraindications:
+  - novice-double-threshold
+  - no-lactate-testing-blind-copy
+  related_card_ids:
+  - sys-norwegian-recreational-alt
+  - thr-norwegian-vs-cruise
+  review_status: VERIFIED
+  reviewed_at: 2026-12-23
+  tags:
+  - norwegian
+  - double-threshold
+  - lactate-guided
+  human_expert_reviewed: false
+  verification_stage: AUTO_PRIMARY_SOURCE_MATCHED
+- card_id: sys-norwegian-recreational-alt
+  title: 业余跑者对挪威模式的保守替代
+  claim: 业余单练跑者应借鉴控制阈值强度上限（宁略慢不爆表）的原则，而非强行复制同日双阈值。
+  source_id: casado-2023-norwegian-lactate-threshold
+  source_version: '2023'
+  evidence_document_id: system-norwegian-double-threshold
+  evidence_section: 业余跑者替代建议
+  evidence_excerpt: 周跑量有限、仅有单练条件的跑者可借鉴控制阈值强度上限的理念，而非强行安排同日双阈值。
+  knowledge_category: TRAINING_SYSTEM
+  knowledge_type: PRACTICAL_EXPERIENCE
+  training_system: norwegian
+  evidence_strength: MODERATE
+  study_quality: EXPERT_CONSENSUS_OR_REVIEW
+  source_authenticity: PEER_REVIEWED_DOI_VERIFIED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - recreational
+  target_distances:
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BUILD
+  - SPECIFIC
+  related_card_ids:
+  - sys-norwegian-lgtit-core
+  review_status: VERIFIED
+  reviewed_at: 2026-12-23
+  tags:
+  - norwegian
+  - recreational
+  - threshold
+  human_expert_reviewed: false
+  verification_stage: AUTO_PRIMARY_SOURCE_MATCHED
+- card_id: err-lydiard-not-all-slow
+  title: 误区防护：Lydiard 基础期并非全部超低速慢跑
+  claim: Lydiard 有氧耐力基础期包含稳定有氧跑、长距离有氧跑与规律节奏变化，并衔接坡道期、速度期与巅峰期，并非单纯慢摇。
+  source_id: tjelta-2016-international-distance-runners
+  source_version: '2016'
+  evidence_document_id: system-lydiard-canova-comparison
+  evidence_section: Lydiard 体系（澄清“基础期全部慢跑”误区）
+  evidence_excerpt: Lydiard 有氧耐力期包含稳定有氧跑、长距离有氧跑以及每周规律节奏变化，并非一味超低速慢摇。
+  knowledge_category: TRAINING_SYSTEM
+  knowledge_type: COACHING_PHILOSOPHY
+  training_system: lydiard
+  evidence_strength: MODERATE
+  study_quality: EXPERT_CONSENSUS_OR_REVIEW
+  source_authenticity: PEER_REVIEWED_DOI_VERIFIED
+  individual_applicability: CONTEXT_DEPENDENT
+  target_populations:
+  - recreational
+  - competitive
+  - elite
+  target_distances:
+  - 1500m
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BASE
+  - BUILD
+  error_pattern_guard: lydiard_all_easy_base
+  related_card_ids:
+  - sys-canova-funnel
+  - err-daniels-has-periodization
+  review_status: VERIFIED
+  reviewed_at: 2026-12-23
+  tags:
+  - lydiard
+  - aerobic-base
+  - guardrail
+  human_expert_reviewed: false
+  verification_stage: AUTO_PRIMARY_SOURCE_MATCHED
+- card_id: sys-canova-funnel
+  title: Canova 漏斗式专项耐力收敛原则
+  claim: Canova 通过由一般基础向目标比赛配速（85–95% 与 103–105% MP 双向收敛）的专项耐力训练构建比赛巅峰。
+  source_id: tjelta-2016-international-distance-runners
+  source_version: '2016'
+  evidence_document_id: system-lydiard-canova-comparison
+  evidence_section: Canova 体系（专项耐力与漏斗式周期化）
+  evidence_excerpt: 逐步把低于比赛配速的有氧支持与高于比赛配速的速度支持双向收敛到目标比赛配速。
+  knowledge_category: TRAINING_SYSTEM
+  knowledge_type: COACHING_PHILOSOPHY
+  training_system: canova
+  evidence_strength: MODERATE
+  study_quality: EXPERT_CONSENSUS_OR_REVIEW
+  source_authenticity: PEER_REVIEWED_DOI_VERIFIED
+  individual_applicability: POPULATION_SPECIFIC
+  target_populations:
+  - competitive
+  - elite
+  target_distances:
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - SPECIFIC
+  - PEAK
+  conflict_topic: canova_specific_vs_aerobic_base
+  conflicting_card_ids:
+  - sys-aerobic-base-priority
+  related_card_ids:
+  - sys-canova-specific-prereq
+  review_status: VERIFIED
+  reviewed_at: 2026-12-23
+  tags:
+  - canova
+  - specific-endurance
+  - marathon
+  human_expert_reviewed: false
+  verification_stage: AUTO_PRIMARY_SOURCE_MATCHED
+  known_limitations:
+  - 配速区间源自 Tjelta (2016) 同行评审综述二手转述，非 Canova 著作原始全文。
+- card_id: sys-aerobic-base-priority
+  title: 保守有氧基础优先原则（防过早专项化）
+  claim: 有氧基础尚浅、周跑量不稳定或伤病频发时，应优先构建一般有氧耐力基础而非过早压缩基础期进入高强度专项块。
+  source_id: casado-2022-elite-distance-runners-review
+  source_version: '2022'
+  evidence_document_id: system-canova-specific-endurance-block
+  evidence_section: 核心争议：专项耐力（Canova）vs 纯有氧基础构建
+  evidence_excerpt: 若有氧底子尚浅、周跑量不稳定或伤病频发，过早堆叠高强度专项块会放大机械损伤与过度疲劳风险。
+  knowledge_category: TRAINING_SYSTEM
+  knowledge_type: RISK_WARNING
+  training_system: aerobic-base
+  evidence_strength: HIGH
+  study_quality: EXPERT_CONSENSUS_OR_REVIEW
+  source_authenticity: PEER_REVIEWED_DOI_VERIFIED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - novice
+  - recreational
+  target_distances:
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BASE
+  conflict_topic: canova_specific_vs_aerobic_base
+  conflicting_card_ids:
+  - sys-canova-funnel
+  related_card_ids:
+  - sys-canova-specific-prereq
+  review_status: VERIFIED
+  reviewed_at: 2026-12-23
+  tags:
+  - aerobic-base
+  - canova
+  - injury-prevention
+  human_expert_reviewed: false
+  verification_stage: AUTO_PRIMARY_SOURCE_MATCHED
+- card_id: sys-canova-specific-prereq
+  title: 专项耐力与有氧基础是前后衔接而非互斥
+  claim: 在完整周期中，稳固一般有氧基础是安全承接专项耐力块的前置条件。
+  source_id: casado-2022-elite-distance-runners-review
+  source_version: '2022'
+  evidence_document_id: system-canova-specific-endurance-block
+  evidence_section: 适用判断
+  evidence_excerpt: 先满足一般有氧基础与连续无伤训练周期，再按比赛距离与恢复能力渐进过渡到专项耐力。
+  knowledge_category: PERIODIZATION
+  knowledge_type: PRACTICAL_EXPERIENCE
+  training_system: canova
+  evidence_strength: HIGH
+  study_quality: EXPERT_CONSENSUS_OR_REVIEW
+  source_authenticity: PEER_REVIEWED_DOI_VERIFIED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - recreational
+  - competitive
+  - elite
+  target_distances:
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BASE
+  - BUILD
+  - SPECIFIC
+  related_card_ids:
+  - sys-canova-funnel
+  - sys-aerobic-base-priority
+  review_status: VERIFIED
+  reviewed_at: 2026-12-23
+  tags:
+  - periodization
+  - canova
+  - aerobic-base
+  human_expert_reviewed: false
+  verification_stage: AUTO_PRIMARY_SOURCE_MATCHED
+- card_id: err-daniels-has-periodization
+  title: 误区防护：丹尼尔斯具备明确四阶段周期化指导
+  claim: 丹尼尔斯体系明确包含 Phase I 基础、Phase II 早期质量、Phase III 过渡与 Phase IV 巅峰四阶段及阶段长度裁剪规则，绝非无周期化体系。
+  source_id: daniels-running-formula-3rd-edition-cn-summary
+  source_version: 3rd-cn
+  evidence_document_id: daniels-four-season-phases
+  evidence_section: 核心原则
+  evidence_excerpt: 丹尼尔斯体系明确设计了四阶段季内周期（Phase I–IV）及动态阶段长度调整规则。
+  knowledge_category: PERIODIZATION
+  knowledge_type: COACHING_PHILOSOPHY
+  training_system: daniels
+  evidence_strength: HIGH
+  study_quality: COACHING_TEXT_OR_PRACTICE
+  source_authenticity: SECONDARY_SUMMARY_REVIEWED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - novice
+  - recreational
+  - competitive
+  target_distances:
+  - 1500m
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BASE
+  - BUILD
+  - SPECIFIC
+  - PEAK
+  error_pattern_guard: daniels_no_periodization
+  related_card_ids:
+  - daniels-phase-length-rule
+  - daniels-vdot-boundary
+  review_status: SECONDARY_REFERENCE
+  reviewed_at: 2026-12-23
+  tags:
+  - daniels
+  - periodization
+  - guardrail
+  human_expert_reviewed: false
+  verification_stage: SECONDARY_SUMMARY_ONLY
+- card_id: daniels-phase-length-rule
+  title: 丹尼尔斯周期总周数裁剪原则
+  claim: 当总准备周数不足 24 周时，应按优先级动态调整 Phase I–IV 各阶段时长而非盲目删除基础期或恢复。
+  source_id: daniels-running-formula-3rd-edition-cn-summary
+  source_version: 3rd-cn
+  evidence_document_id: daniels-phase-length-adjustment
+  evidence_section: 核心原则
+  evidence_excerpt: 周期总周数不同时按规则动态调整各阶段时长，保持阶段顺序与适应聚焦。
+  knowledge_category: PERIODIZATION
+  knowledge_type: COACHING_PHILOSOPHY
+  training_system: daniels
+  evidence_strength: MODERATE
+  study_quality: COACHING_TEXT_OR_PRACTICE
+  source_authenticity: SECONDARY_SUMMARY_REVIEWED
+  individual_applicability: CONTEXT_DEPENDENT
+  target_populations:
+  - recreational
+  - competitive
+  target_distances:
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BASE
+  - BUILD
+  - SPECIFIC
+  - PEAK
+  related_card_ids:
+  - err-daniels-has-periodization
+  review_status: SECONDARY_REFERENCE
+  reviewed_at: 2026-12-23
+  tags:
+  - daniels
+  - periodization
+  human_expert_reviewed: false
+  verification_stage: SECONDARY_SUMMARY_ONLY
+- card_id: daniels-vdot-boundary
+  title: 丹尼尔斯 VDOT 作为表现尺度而非万能生理诊断
+  claim: VDOT 通过近期有效比赛表现映射训练配速参考，但不应脱离环境、距离适配与跑者恢复背景机械外推。
+  source_id: daniels-running-formula-3rd-edition-cn-summary
+  source_version: 3rd-cn
+  evidence_document_id: daniels-vdot-intensity-selection
+  evidence_section: 核心原则
+  evidence_excerpt: 采用近期、可代表当前体能的比赛；不同距离关系不能脱离表格和跑者背景任意外推。
+  knowledge_category: TRAINING_SYSTEM
+  knowledge_type: EXECUTABLE_FORMULA
+  training_system: daniels
+  evidence_strength: MODERATE
+  study_quality: COACHING_TEXT_OR_PRACTICE
+  source_authenticity: SECONDARY_SUMMARY_REVIEWED
+  individual_applicability: CONTEXT_DEPENDENT
+  target_populations:
+  - novice
+  - recreational
+  - competitive
+  target_distances:
+  - 1500m
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BASE
+  - BUILD
+  - SPECIFIC
+  - PEAK
+  allow_deterministic_rule: false
+  related_card_ids:
+  - err-daniels-has-periodization
+  - err-pb-gap-not-weakness
+  review_status: SECONDARY_REFERENCE
+  reviewed_at: 2026-12-23
+  tags:
+  - daniels
+  - vdot
+  - pace
+  human_expert_reviewed: false
+  verification_stage: SECONDARY_SUMMARY_ONLY
+- card_id: sys-hansons-cumulative-fatigue
+  title: 汉森体系：高频均衡跑量与较短长距离上限（~26 km）
+  claim: 汉森法将总跑量均衡分散在 6 天内，将单次长距离封顶约 26 km 以在可控累积疲劳下模拟后半程并控制单次损伤风险。
+  source_id: public-endurance-guidance-summary
+  source_version: '2026'
+  evidence_document_id: system-marathon-philosophies-hansons-pfitzinger
+  evidence_section: 核心分歧：汉森（Hansons）vs 传统长距离安排
+  evidence_excerpt: 汉森累积疲劳理念将周末单次超长距离缩短至约 26 km，更均匀分散到一周 6 天。
+  knowledge_category: LONG_RUN
+  knowledge_type: COACHING_PHILOSOPHY
+  training_system: hansons
+  evidence_strength: MODERATE
+  study_quality: COACHING_TEXT_OR_PRACTICE
+  source_authenticity: SECONDARY_SUMMARY_REVIEWED
+  individual_applicability: CONTEXT_DEPENDENT
+  target_populations:
+  - recreational
+  - competitive
+  target_distances:
+  - marathon
+  applicable_phases:
+  - BUILD
+  - SPECIFIC
+  conflict_topic: hansons_vs_traditional_long_run
+  conflicting_card_ids:
+  - sys-traditional-32km-long-run
+  related_card_ids:
+  - sys-marathon-long-run-tradeoff
+  review_status: CANDIDATE_UNREVIEWED
+  reviewed_at: 2026-12-23
+  tags:
+  - hansons
+  - long-run
+  - marathon
+  human_expert_reviewed: false
+  verification_stage: AUTO_STRUCTURAL_ONLY
+  allow_deterministic_rule: false
+  known_limitations:
+  - 已因缺乏可直接核验的原始授权全文（商业专著或待合法资料）降级为 CANDIDATE_UNREVIEWED，阻断作为运行时权威证据使用。
+- card_id: sys-traditional-32km-long-run
+  title: 传统/Pfitzinger 长距离（32–35 km）耐力强化
+  claim: 传统与 Pfitzinger 体系常安排 32–35 km 长距离及周中中长距离，以强化糖原耗竭适应、肌肉抗疲劳与心理信心。
+  source_id: public-endurance-guidance-summary
+  source_version: '2026'
+  evidence_document_id: system-marathon-philosophies-hansons-pfitzinger
+  evidence_section: 核心分歧：汉森（Hansons）vs 传统长距离安排
+  evidence_excerpt: 传统长距离常达 32–35 km，强化糖原耗竭适应、脂肪氧化、下肢抗疲劳与心理信心。
+  knowledge_category: LONG_RUN
+  knowledge_type: COACHING_PHILOSOPHY
+  training_system: pfitzinger-traditional
+  evidence_strength: MODERATE
+  study_quality: COACHING_TEXT_OR_PRACTICE
+  source_authenticity: SECONDARY_SUMMARY_REVIEWED
+  individual_applicability: CONTEXT_DEPENDENT
+  target_populations:
+  - recreational
+  - competitive
+  target_distances:
+  - marathon
+  applicable_phases:
+  - BUILD
+  - SPECIFIC
+  conflict_topic: hansons_vs_traditional_long_run
+  conflicting_card_ids:
+  - sys-hansons-cumulative-fatigue
+  related_card_ids:
+  - sys-marathon-long-run-tradeoff
+  review_status: CANDIDATE_UNREVIEWED
+  reviewed_at: 2026-12-23
+  tags:
+  - pfitzinger
+  - long-run
+  - marathon
+  human_expert_reviewed: false
+  verification_stage: AUTO_STRUCTURAL_ONLY
+  allow_deterministic_rule: false
+  known_limitations:
+  - 已因缺乏可直接核验的原始授权全文（商业专著或待合法资料）降级为 CANDIDATE_UNREVIEWED，阻断作为运行时权威证据使用。
+- card_id: sys-marathon-long-run-tradeoff
+  title: 长距离方案取舍取决于周频次、周总跑量与恢复成本
+  claim: 汉森与传统长距离尚无大型头对头 RCT 裁决绝对优劣，应按周中可训天数、总跑量支撑与单次恢复耗时选择。
+  source_id: public-endurance-guidance-summary
+  source_version: '2026'
+  evidence_document_id: system-marathon-philosophies-hansons-pfitzinger
+  evidence_section: 适用条件与取舍
+  evidence_excerpt: 长距离上限尚缺乏大规模头对头随机对照试验证明单一绝对优劣。
+  knowledge_category: LONG_RUN
+  knowledge_type: PRACTICAL_EXPERIENCE
+  training_system: comparative-marathon
+  evidence_strength: MODERATE
+  study_quality: INTERNAL_SYNTHESIS
+  source_authenticity: SECONDARY_SUMMARY_REVIEWED
+  individual_applicability: HIGHLY_INDIVIDUALIZED
+  target_populations:
+  - recreational
+  - competitive
+  target_distances:
+  - marathon
+  applicable_phases:
+  - BUILD
+  - SPECIFIC
+  related_card_ids:
+  - sys-hansons-cumulative-fatigue
+  - sys-traditional-32km-long-run
+  review_status: CANDIDATE_UNREVIEWED
+  reviewed_at: 2026-12-23
+  tags:
+  - marathon
+  - long-run
+  - hansons
+  - pfitzinger
+  human_expert_reviewed: false
+  verification_stage: AUTO_STRUCTURAL_ONLY
+  allow_deterministic_rule: false
+  known_limitations:
+  - 已因缺乏可直接核验的原始授权全文（商业专著或待合法资料）降级为 CANDIDATE_UNREVIEWED，阻断作为运行时权威证据使用。
+- card_id: sys-adaptive-hudson-magness
+  title: 现代个体化适应理念（Hudson / Magness / Fitzgerald）
+  claim: 训练计划应视作随当日恢复与疲劳反馈动态调整的假设，并坚持轻松日足够轻松以减少灰色疲劳区损耗。
+  source_id: public-endurance-guidance-summary
+  source_version: '2026'
+  evidence_document_id: system-adaptive-magness-hudson-fitzgerald
+  evidence_section: 核心共性理念
+  evidence_excerpt: 训练计划是动态假设而非僵化合同，应依据当日恢复与疲劳积累微调负荷与强度。
+  knowledge_category: TRAINING_SYSTEM
+  knowledge_type: COACHING_PHILOSOPHY
+  training_system: adaptive-coaching
+  evidence_strength: MODERATE
+  study_quality: COACHING_TEXT_OR_PRACTICE
+  source_authenticity: SECONDARY_SUMMARY_REVIEWED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - novice
+  - recreational
+  - competitive
+  target_distances:
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BASE
+  - BUILD
+  - SPECIFIC
+  - PEAK
+  related_card_ids:
+  - tid-polarized-seiler-80-20
+  review_status: CANDIDATE_UNREVIEWED
+  reviewed_at: 2026-12-23
+  tags:
+  - magness
+  - hudson
+  - fitzgerald
+  - adaptive-training
+  human_expert_reviewed: false
+  verification_stage: AUTO_STRUCTURAL_ONLY
+  allow_deterministic_rule: false
+  known_limitations:
+  - 已因缺乏可直接核验的原始授权全文（商业专著或待合法资料）降级为 CANDIDATE_UNREVIEWED，阻断作为运行时权威证据使用。
+- card_id: thr-norwegian-vs-cruise
+  title: 血乳酸阈值间歇与传统巡航间歇的共同护栏
+  claim: 无论采用巡航间歇还是挪威式乳酸引导阈值间歇，核心纪律均为宁略慢不爆表、防止阈值课演变为 VO2max 力竭课。
+  source_id: casado-2023-norwegian-lactate-threshold
+  source_version: '2023'
+  evidence_document_id: threshold-norwegian-vs-cruise-intervals
+  evidence_section: 共同护栏
+  evidence_excerpt: 关键纪律均为宁可稳健略慢，也不要把阈值课拼成力竭测试。
+  knowledge_category: THRESHOLD
+  knowledge_type: PRACTICAL_EXPERIENCE
+  training_system: threshold-training
+  evidence_strength: HIGH
+  study_quality: EXPERT_CONSENSUS_OR_REVIEW
+  source_authenticity: PEER_REVIEWED_DOI_VERIFIED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - recreational
+  - competitive
+  - elite
+  target_distances:
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BUILD
+  - SPECIFIC
+  related_card_ids:
+  - sys-norwegian-lgtit-core
+  review_status: VERIFIED
+  reviewed_at: 2026-12-23
+  tags:
+  - threshold
+  - cruise-intervals
+  - norwegian
+  human_expert_reviewed: false
+  verification_stage: AUTO_PRIMARY_SOURCE_MATCHED
+- card_id: period-elite-translation
+  title: 精英周期化向业余跑者的降维转译原则
+  claim: 精英周期化核心是阶段聚焦与恢复缓冲；绝不能把职业选手双练与周跑量直接硬套给每周 3–4 练跑者。
+  source_id: casado-2022-elite-distance-runners-review
+  source_version: '2022'
+  evidence_document_id: periodization-elite-vs-recreational-phase-design
+  evidence_section: 丹尼尔斯与现代精英周期化的一致性
+  evidence_excerpt: 将精英运动员的周跑量或双练结构直接硬套给每周 3–4 练的业余跑者只会放大疲劳累积。
+  knowledge_category: PERIODIZATION
+  knowledge_type: SYSTEMATIC_REVIEW_META
+  training_system: periodization
+  evidence_strength: HIGH
+  study_quality: META_ANALYSIS_OR_GUIDELINE
+  source_authenticity: PEER_REVIEWED_DOI_VERIFIED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - recreational
+  target_distances:
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BASE
+  - BUILD
+  - SPECIFIC
+  - PEAK
+  related_card_ids:
+  - err-daniels-has-periodization
+  - err-90km-quality-share-myth
+  review_status: VERIFIED
+  reviewed_at: 2026-12-23
+  tags:
+  - periodization
+  - recreational
+  - casado
+  human_expert_reviewed: false
+  verification_stage: AUTO_PRIMARY_SOURCE_MATCHED

@@ -1,0 +1,398 @@
+cards:
+- card_id: env-heat-acclimation
+  title: 高温热习服需 1–2 周并主动下调起跑配速
+  claim: 1–2 周渐进热习服可扩张血浆容量并降低热应激；高温比赛应主动下调配速、预冷并按出汗率补水补钠。
+  source_id: racinais-2015-heat-consensus
+  source_version: '2015'
+  evidence_document_id: environment-heat-cold-altitude
+  evidence_section: 高温热适应与安全（Racinais 2015 BJSM 共识）
+  evidence_excerpt: 通常需 1–2 周渐进暴露以扩张血浆容量，高温比赛初期需主动降低预期配速。
+  knowledge_category: ENVIRONMENT_ADAPTATION
+  knowledge_type: INSTITUTIONAL_CONSENSUS
+  training_system: environment-safety
+  evidence_strength: HIGH
+  study_quality: META_ANALYSIS_OR_GUIDELINE
+  source_authenticity: OFFICIAL_INSTITUTION_VERIFIED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - novice
+  - recreational
+  - competitive
+  - elite
+  target_distances:
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BASE
+  - BUILD
+  - SPECIFIC
+  - PEAK
+  related_card_ids:
+  - nut-hydration-balance
+  - iq-multi-signal-pace
+  review_status: VERIFIED
+  reviewed_at: 2026-12-23
+  tags:
+  - heat
+  - acclimatization
+  - safety
+  human_expert_reviewed: false
+  verification_stage: AUTO_PRIMARY_SOURCE_MATCHED
+- card_id: env-cold-injury-prevention
+  title: 低温跑步重点防失温与冻伤并注意风寒效应
+  claim: 低温潮湿与强风会显著放大冻伤与失温风险，应分层排汗保暖、保护末梢并延长动态热身。
+  source_id: acsm-castellani-2006-cold-injuries
+  source_version: '2006'
+  evidence_document_id: environment-heat-cold-altitude
+  evidence_section: 低温防寒与冷损伤预防（ACSM Castellani 2006）
+  evidence_excerpt: 重点预防冻伤与失温，风险随风寒指数与衣物潮湿显著放大。
+  knowledge_category: ENVIRONMENT_ADAPTATION
+  knowledge_type: INSTITUTIONAL_CONSENSUS
+  training_system: environment-safety
+  evidence_strength: HIGH
+  study_quality: META_ANALYSIS_OR_GUIDELINE
+  source_authenticity: OFFICIAL_INSTITUTION_VERIFIED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - novice
+  - recreational
+  - competitive
+  - elite
+  target_distances:
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BASE
+  - BUILD
+  - SPECIFIC
+  - PEAK
+  related_card_ids:
+  - env-heat-acclimation
+  review_status: VERIFIED
+  reviewed_at: 2026-12-23
+  tags:
+  - cold
+  - hypothermia
+  - safety
+  human_expert_reviewed: false
+  verification_stage: AUTO_PRIMARY_SOURCE_MATCHED
+- card_id: env-altitude-lhtl
+  title: 高住低练（LHTL）优于高住高练的海平面增益
+  claim: 居住 ~2500 m 配合在较低海拔 ~1250 m 完成高强度课（LHTL）可兼顾红细胞适应与训练速度维持。
+  source_id: levine-stray-gundersen-1997-lhtl
+  source_version: '1997'
+  evidence_document_id: environment-heat-cold-altitude
+  evidence_section: 高海拔训练（Levine & Stray-Gundersen 1997）
+  evidence_excerpt: 高住低练在提升海平面表现与 VO2max 上优于单纯高住高练。
+  knowledge_category: ENVIRONMENT_ADAPTATION
+  knowledge_type: EXPERIMENTAL_FINDING
+  training_system: altitude-training
+  evidence_strength: HIGH
+  study_quality: RCT_OR_CONTROLLED
+  source_authenticity: PEER_REVIEWED_DOI_VERIFIED
+  individual_applicability: POPULATION_SPECIFIC
+  target_populations:
+  - competitive
+  - elite
+  target_distances:
+  - 1500m
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BUILD
+  - SPECIFIC
+  related_card_ids:
+  - env-heat-acclimation
+  review_status: VERIFIED
+  reviewed_at: 2026-12-23
+  tags:
+  - altitude
+  - lhtl
+  - vo2max
+  human_expert_reviewed: false
+  verification_stage: AUTO_PRIMARY_SOURCE_MATCHED
+- card_id: inj-videbaek-incidence
+  title: 新手跑步损伤率高于常规业余跑者两倍以上
+  claim: 每 1000 小时跑步暴露中，新手约 17.8 例损伤，而常规业余跑者约 7.7 例；新手期应严控暴露跳变。
+  source_id: videbaek-2015-injury-incidence
+  source_version: '2015'
+  evidence_document_id: injury-incidence-and-return-to-run
+  evidence_section: 核心流行病学证据（Videbaek 2015 Meta 分析）
+  evidence_excerpt: 新手约 17.8 例损伤 / 1000 小时，常规业余跑者约 7.7 例损伤 / 1000 小时。
+  knowledge_category: INJURY_PREVENTION
+  knowledge_type: SYSTEMATIC_REVIEW_META
+  training_system: injury-prevention
+  evidence_strength: HIGH
+  study_quality: META_ANALYSIS_OR_GUIDELINE
+  source_authenticity: PEER_REVIEWED_DOI_VERIFIED
+  individual_applicability: POPULATION_SPECIFIC
+  target_populations:
+  - novice
+  - recreational
+  target_distances:
+  - 5k
+  - 10k
+  - half_marathon
+  applicable_phases:
+  - BASE
+  - RECOVERY
+  units_and_definitions: injuries per 1,000 hours of running
+  related_card_ids:
+  - inj-return-to-run-conservative
+  - load-nielsen-novice-30pct
+  review_status: VERIFIED
+  reviewed_at: 2026-12-23
+  tags:
+  - injury-prevention
+  - novice
+  - meta-analysis
+  human_expert_reviewed: false
+  verification_stage: AUTO_PRIMARY_SOURCE_MATCHED
+- card_id: inj-return-to-run-conservative
+  title: 保守重返跑步：先恢复无痛低强度频次与时长
+  claim: 重返跑步应以日常无痛为前提，先渐进走跑交替恢复频次和低强度时长，稳定数周后再谨慎恢复强度课。
+  source_id: videbaek-2015-injury-incidence
+  source_version: '2015'
+  evidence_document_id: injury-incidence-and-return-to-run
+  evidence_section: 保守重返跑步原则（非医疗建议）
+  evidence_excerpt: 采用渐进式走跑交替起步，优先恢复频次与低强度持续时间，待无疼痛反弹后再引入速度刺激。
+  knowledge_category: INJURY_PREVENTION
+  knowledge_type: RISK_WARNING
+  training_system: injury-prevention
+  evidence_strength: MODERATE
+  study_quality: INTERNAL_SYNTHESIS
+  source_authenticity: PEER_REVIEWED_DOI_VERIFIED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - novice
+  - recreational
+  - competitive
+  target_distances:
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - RECOVERY
+  - BASE
+  contraindications:
+  - resting-pain
+  - bone-tenderness
+  - limping
+  related_card_ids:
+  - inj-videbaek-incidence
+  review_status: VERIFIED
+  reviewed_at: 2026-12-23
+  tags:
+  - return-to-run
+  - injury-prevention
+  - safety
+  human_expert_reviewed: false
+  verification_stage: AUTO_PRIMARY_SOURCE_MATCHED
+- card_id: sp-reds-ioc-2023
+  title: IOC 2023 REDs 共识：男女跑者均需防范问题性低能量可用性
+  claim: 问题性长期低能量可用性（LEA）不仅累及女性，也累及男性耐力跑者，损害骨骼、内分泌、免疫及表现。
+  source_id: ioc-mountjoy-2023-reds-consensus
+  source_version: '2023'
+  evidence_document_id: special-pop-reds-female-masters
+  evidence_section: 运动相对能量不足（REDs）— IOC 2023 共识
+  evidence_excerpt: REDs 不仅影响女性跑者，同样累及男性耐力跑者，可损害内分泌、骨骼健康、免疫与运动表现。
+  knowledge_category: SPECIAL_POPULATIONS
+  knowledge_type: INSTITUTIONAL_CONSENSUS
+  training_system: ioc-consensus
+  evidence_strength: HIGH
+  study_quality: META_ANALYSIS_OR_GUIDELINE
+  source_authenticity: OFFICIAL_INSTITUTION_VERIFIED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - novice
+  - recreational
+  - competitive
+  - elite
+  target_distances:
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BASE
+  - BUILD
+  - SPECIFIC
+  - PEAK
+  - RECOVERY
+  related_card_ids:
+  - nut-fuel-for-work-required
+  - sp-female-menstrual-individualized
+  review_status: VERIFIED
+  reviewed_at: 2026-12-23
+  tags:
+  - reds
+  - lea
+  - ioc
+  - energy-availability
+  human_expert_reviewed: false
+  verification_stage: AUTO_PRIMARY_SOURCE_MATCHED
+- card_id: sp-female-menstrual-individualized
+  title: 女性跑者月经周期宜个体化追踪而非统一模板强改课表
+  claim: Meta 分析显示早期卵泡期平均表现差异极小且研究质量偏低，推荐个体化记录症状与体感而非统一强制降载。
+  source_id: mcnulty-2020-menstrual-cycle-meta
+  source_version: '2020'
+  evidence_document_id: special-pop-reds-female-masters
+  evidence_section: 女性跑者月经周期与表现（McNulty 2020 Meta 分析）
+  evidence_excerpt: 早期卵泡期平均运动表现下降幅度极为微小，不建议套用全员统一的周期强行降载模板。
+  knowledge_category: SPECIAL_POPULATIONS
+  knowledge_type: SYSTEMATIC_REVIEW_META
+  training_system: female-physiology
+  evidence_strength: LOW
+  study_quality: META_ANALYSIS_OR_GUIDELINE
+  source_authenticity: PEER_REVIEWED_DOI_VERIFIED
+  individual_applicability: HIGHLY_INDIVIDUALIZED
+  target_populations:
+  - female-runners
+  target_distances:
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BASE
+  - BUILD
+  - SPECIFIC
+  - PEAK
+  - RECOVERY
+  related_card_ids:
+  - sp-reds-ioc-2023
+  review_status: VERIFIED
+  reviewed_at: 2026-12-23
+  tags:
+  - female-runners
+  - menstrual-cycle
+  - meta-analysis
+  human_expert_reviewed: false
+  verification_stage: AUTO_PRIMARY_SOURCE_MATCHED
+- card_id: sp-masters-vo2max-vs-re
+  title: 大龄跑者能力下滑主因 VO2max，跑步经济性相对稳定
+  claim: 随年龄增长，耐力表现下降主要由 VO2max 下降驱动，跑步经济性保持相对稳定；安全保留力量与高质量刺激有益维持。
+  source_id: tanaka-seals-2008-masters-athletes
+  source_version: '2008'
+  evidence_document_id: special-pop-reds-female-masters
+  evidence_section: 大龄跑者（Masters Athletes，Tanaka & Seals 2008）
+  evidence_excerpt: 耐力表现下降的主要生理驱动力是 VO2max 下降，而跑步经济性相对保持稳定。
+  knowledge_category: SPECIAL_POPULATIONS
+  knowledge_type: SYSTEMATIC_REVIEW_META
+  training_system: masters-running
+  evidence_strength: HIGH
+  study_quality: EXPERT_CONSENSUS_OR_REVIEW
+  source_authenticity: PEER_REVIEWED_DOI_VERIFIED
+  individual_applicability: POPULATION_SPECIFIC
+  target_populations:
+  - masters
+  target_distances:
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BASE
+  - BUILD
+  - SPECIFIC
+  - PEAK
+  related_card_ids:
+  - strength-improves-re
+  review_status: VERIFIED
+  reviewed_at: 2026-12-23
+  tags:
+  - masters
+  - age
+  - vo2max
+  - running-economy
+  human_expert_reviewed: false
+  verification_stage: AUTO_PRIMARY_SOURCE_MATCHED
+- card_id: gen-missing-data-not-zero
+  title: 治理原则：缺失训练与恢复数据绝不得当作零值
+  claim: 未同步的跑量、心率、HRV、睡眠与 RPE 必须保留未知，严禁当作 0 负荷或“无疲劳”。
+  source_id: gaitlogic-original-training-principles
+  source_version: '2026'
+  evidence_document_id: general-evidence-uncertainty-and-missing-data
+  evidence_section: 核心原则
+  evidence_excerpt: 若未同步心率、睡眠、HRV、RPE、周跑量或历史成绩，必须保留为 unknown / missing，不得按 0 计算。
+  knowledge_category: GENERAL
+  knowledge_type: RISK_WARNING
+  training_system: gaitlogic-governance
+  evidence_strength: NOT_APPLICABLE
+  study_quality: INTERNAL_SYNTHESIS
+  source_authenticity: SECONDARY_SUMMARY_REVIEWED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - novice
+  - recreational
+  - competitive
+  - elite
+  target_distances:
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BASE
+  - BUILD
+  - SPECIFIC
+  - PEAK
+  - RECOVERY
+  related_card_ids:
+  - gen-honest-abstention
+  review_status: SECONDARY_REFERENCE
+  reviewed_at: 2026-12-23
+  tags:
+  - missing-data
+  - uncertainty
+  - safety
+  human_expert_reviewed: false
+  verification_stage: SECONDARY_SUMMARY_ONLY
+- card_id: gen-honest-abstention
+  title: 治理原则：证据不足、来源撤回或医疗诊断问题须诚实拒答
+  claim: 面对不存在的文献、已撤回来源、缺乏个体依据的冲突问题或医疗诊断诉求，应诚实说明证据不足或建议就医。
+  source_id: gaitlogic-original-training-principles
+  source_version: '2026'
+  evidence_document_id: general-evidence-uncertainty-and-missing-data
+  evidence_section: 核心原则
+  evidence_excerpt: 系统应明确告知证据不足 / 存在争议 / 需专业医疗评估，禁止虚构文献或过度确定性结论。
+  knowledge_category: GENERAL
+  knowledge_type: RISK_WARNING
+  training_system: gaitlogic-governance
+  evidence_strength: NOT_APPLICABLE
+  study_quality: INTERNAL_SYNTHESIS
+  source_authenticity: SECONDARY_SUMMARY_REVIEWED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - novice
+  - recreational
+  - competitive
+  - elite
+  target_distances:
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BASE
+  - BUILD
+  - SPECIFIC
+  - PEAK
+  - RECOVERY
+  related_card_ids:
+  - gen-missing-data-not-zero
+  review_status: SECONDARY_REFERENCE
+  reviewed_at: 2026-12-23
+  tags:
+  - abstention
+  - citation-integrity
+  - safety
+  human_expert_reviewed: false
+  verification_stage: SECONDARY_SUMMARY_ONLY

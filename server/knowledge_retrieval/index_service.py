@@ -138,16 +138,113 @@ class KnowledgeIndexService:
             index_root=relative,
         )
 
+    def _collect_reusable_vectors(
+        self,
+        provider: EmbeddingProvider,
+        *,
+        current_corpus_root_hash: str,
+        reuse_from_index_id: str | None = None,
+        auto_reuse: bool = True,
+    ) -> dict[str, list[float]]:
+        """Load reusable vectors keyed by content_sha256 from a matching prior index.
+
+        When auto_reuse is used (reuse_from_index_id is None), prior indexes are scanned
+        in deterministic newest-first (created_at, index_id) order and same-corpus_root_hash
+        candidates are skipped so rebuilding the identical corpus re-embeds fresh vectors.
+        Explicit reuse_from_index_id permits targeted reuse after verifying index_root containment
+        and embedding provider/model/dimensions + vector_sha256 integrity.
+        """
+        if not auto_reuse and not reuse_from_index_id:
+            return {}
+        if reuse_from_index_id:
+            candidate_dir = self.index_root / reuse_from_index_id
+            try:
+                ensure_within_root(candidate_dir, self.index_root)
+            except Exception as exc:
+                raise KnowledgeIndexError("reuse_from_index_id must stay inside the index root.") from exc
+        if not self.index_root.exists():
+            return {}
+        target_ids: list[str]
+        if reuse_from_index_id:
+            target_ids = [reuse_from_index_id]
+        else:
+            try:
+                target_ids = [
+                    item.index_id
+                    for item in sorted(
+                        self.list_indexes(),
+                        key=lambda item: (item.created_at, item.index_id),
+                        reverse=True,
+                    )
+                ]
+            except Exception as exc:
+                import logging
+                logging.getLogger(__name__).warning("index_reuse_list_failed type=%s", type(exc).__name__)
+                return {}
+        reusable: dict[str, list[float]] = {}
+        for candidate_id in target_ids:
+            directory = self.index_root / candidate_id
+            try:
+                ensure_within_root(directory, self.index_root)
+            except Exception as exc:
+                if reuse_from_index_id:
+                    raise KnowledgeIndexError("reuse_from_index_id must stay inside the index root.") from exc
+                continue
+            manifest_path = directory / INDEX_MANIFEST_FILENAME
+            if not manifest_path.exists():
+                continue
+            try:
+                manifest = load_index_manifest(manifest_path)
+                if reuse_from_index_id is None and manifest.corpus_root_hash == current_corpus_root_hash:
+                    # Rebuilding the identical corpus must re-embed so changed models/vectors are caught.
+                    continue
+                if (
+                    manifest.embedding_provider != provider.provider_name
+                    or manifest.embedding_model != provider.model_name
+                    or (provider.dimensions and manifest.embedding_dimensions != provider.dimensions)
+                ):
+                    continue
+                store = self._store(
+                    directory,
+                    index_id=manifest.index_id,
+                    dimensions=manifest.embedding_dimensions,
+                    vector_store=manifest.vector_store,
+                )
+                try:
+                    for record in store.records():
+                        if record.content_sha256 not in reusable:
+                            if manifest.vector_hashes.get(record.chunk_id) == vector_sha256(record.vector):
+                                reusable[record.content_sha256] = list(record.vector)
+                finally:
+                    store.close()
+            except Exception as exc:
+                import logging
+                logging.getLogger(__name__).warning("index_reuse_skip id=%s type=%s", candidate_id, type(exc).__name__)
+                continue
+        return reusable
+
     def _records(
         self,
         provider: EmbeddingProvider,
-    ) -> tuple[list[VectorRecord], list[str], int]:
+        *,
+        reusable_vectors: dict[str, list[float]] | None = None,
+    ) -> tuple[list[VectorRecord], list[str], int, int, int]:
         corpus = self._corpus()
         chunks = self._active_chunks(corpus)
-        vectors: list[list[float]] = []
+        reusable = reusable_vectors or {}
+        vector_by_chunk: dict[str, list[float]] = {}
+        to_embed = []
+        for chunk in chunks:
+            cached = reusable.get(chunk.content_sha256)
+            if cached is not None:
+                vector_by_chunk[chunk.chunk_id] = cached
+            else:
+                to_embed.append(chunk)
+        reused_count = len(vector_by_chunk)
+        embedded_count = len(to_embed)
         warnings: list[str] = []
-        for start in range(0, len(chunks), provider.max_batch_size):
-            batch_chunks = chunks[start : start + provider.max_batch_size]
+        for start in range(0, len(to_embed), provider.max_batch_size):
+            batch_chunks = to_embed[start : start + provider.max_batch_size]
             batch = provider.embed_documents(
                 [chunk.content for chunk in batch_chunks]
             )
@@ -155,9 +252,11 @@ class KnowledgeIndexService:
                 raise KnowledgeIndexError(
                     "Embedding provider returned an unexpected vector count."
                 )
-            vectors.extend(batch.vectors)
+            for chunk, vector in zip(batch_chunks, batch.vectors, strict=True):
+                vector_by_chunk[chunk.chunk_id] = vector
             warnings.extend(batch.warnings)
-        dimensions = provider.dimensions
+        vectors = [vector_by_chunk[chunk.chunk_id] for chunk in chunks]
+        dimensions = provider.dimensions or (len(vectors[0]) if vectors else 0)
         if not dimensions or any(len(vector) != dimensions for vector in vectors):
             raise KnowledgeIndexError("Embedding dimensions are inconsistent.")
         records = [
@@ -177,7 +276,7 @@ class KnowledgeIndexService:
             )
             for chunk, vector in zip(chunks, vectors, strict=True)
         ]
-        return records, sorted(set(warnings)), dimensions
+        return records, sorted(set(warnings)), dimensions, reused_count, embedded_count
 
     def build(
         self,
@@ -185,6 +284,8 @@ class KnowledgeIndexService:
         *,
         dry_run: bool = False,
         force: bool = False,
+        reuse_from_index_id: str | None = None,
+        auto_reuse: bool = True,
     ) -> IndexBuildPlan | IndexBuildResult:
         if dry_run:
             return self.plan(provider)
@@ -193,7 +294,16 @@ class KnowledgeIndexService:
         target: Path | None = None
         try:
             corpus = self._corpus()
-            records, warnings, dimensions = self._records(provider)
+            reusable = self._collect_reusable_vectors(
+                provider,
+                current_corpus_root_hash=corpus.root_hash,
+                reuse_from_index_id=reuse_from_index_id,
+                auto_reuse=auto_reuse,
+            )
+            records, warnings, dimensions, reused_count, embedded_count = self._records(
+                provider,
+                reusable_vectors=reusable,
+            )
             if provider.provider_name != "deterministic_test":
                 warnings.append(
                     "Remote embedding models may change over time; identical corpus "
@@ -224,6 +334,8 @@ class KnowledgeIndexService:
                         relative_path=relative,
                         written=False,
                         unchanged=True,
+                        reused_chunk_count=reused_count,
+                        embedded_chunk_count=embedded_count,
                     )
                 if not force:
                     raise KnowledgeIndexError(
@@ -280,6 +392,8 @@ class KnowledgeIndexService:
                 relative_path=relative,
                 written=True,
                 unchanged=False,
+                reused_chunk_count=reused_count,
+                embedded_chunk_count=embedded_count,
             )
         except Exception:
             if staging is not None and staging.exists():
@@ -396,6 +510,68 @@ class KnowledgeIndexService:
             key=lambda item: (item.created_at, item.index_id),
             reverse=True,
         )[0].index_id
+
+    def detect_staleness(
+        self,
+        index_id: str,
+        *,
+        max_age_days: int = 30,
+        revoked_source_ids: set[str] | None = None,
+        revoked_document_ids: set[str] | None = None,
+    ) -> dict[str, object]:
+        """Return structured freshness, corpus-drift, and revocation diagnostics."""
+        from datetime import datetime, timezone
+
+        corpus = self._corpus()
+        directory = self.index_root / index_id
+        ensure_within_root(directory, self.index_root)
+        manifest = load_index_manifest(directory / INDEX_MANIFEST_FILENAME)
+        reasons: list[str] = []
+        if manifest.corpus_root_hash != corpus.root_hash:
+            reasons.append("CORPUS_ROOT_HASH_CHANGED")
+        if manifest.corpus_manifest_sha256 != file_sha256(self.corpus_manifest_path):
+            reasons.append("CORPUS_MANIFEST_CHANGED")
+        age_days = (datetime.now(timezone.utc) - manifest.created_at).days
+        if age_days > max_age_days:
+            reasons.append(f"INDEX_AGE_EXCEEDED:{age_days}>{max_age_days}")
+        current_hashes = {
+            chunk.chunk_id: chunk.content_sha256
+            for chunk in self._active_chunks(corpus)
+        }
+        added_chunks = sorted(set(current_hashes) - set(manifest.chunk_ids))
+        removed_chunks = sorted(set(manifest.chunk_ids) - set(current_hashes))
+        modified_chunks = sorted(
+            cid
+            for cid in (set(current_hashes) & set(manifest.chunk_ids))
+            if current_hashes[cid] != manifest.chunk_content_hashes.get(cid)
+        )
+        revoked_sources = set(revoked_source_ids or set()) | {
+            s.source_id for s in corpus.sources if s.revoked_at is not None
+        }
+        revoked_docs = set(revoked_document_ids or set()) | {
+            d.document_id
+            for d in corpus.documents
+            if d.status in {KnowledgeDocumentStatus.REVOKED, KnowledgeDocumentStatus.SUPERSEDED}
+            or d.source_id in revoked_sources
+        }
+        revoked_chunk_hits = sorted(
+            chunk.chunk_id
+            for chunk in corpus.chunks
+            if (chunk.document_id in revoked_docs or chunk.source_id in revoked_sources)
+            and chunk.chunk_id in manifest.chunk_ids
+        )
+        if revoked_chunk_hits:
+            reasons.append("REVOKED_CONTENT_PRESENT")
+        return {
+            "index_id": index_id,
+            "is_stale": bool(reasons or added_chunks or removed_chunks or modified_chunks),
+            "reasons": reasons,
+            "age_days": age_days,
+            "added_chunk_count": len(added_chunks),
+            "removed_chunk_count": len(removed_chunks),
+            "modified_chunk_count": len(modified_chunks),
+            "revoked_chunk_count": len(revoked_chunk_hits),
+        }
 
     def load_records(self, index_id: str) -> tuple[IndexManifest, list[VectorRecord]]:
         manifest = self.validate(index_id)

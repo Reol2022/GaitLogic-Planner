@@ -218,6 +218,10 @@ class McpKnowledgeRetrieval(McpVersionedData):
     query_status: Literal["SUCCEEDED", "EMPTY"]
     references: list[McpKnowledgeReference] = Field(default_factory=list, max_length=6)
     limitations: list[str] = Field(default_factory=list, max_length=20)
+    # RAG 2.0 optional additive enrichment (defaults keep legacy clients 100% compatible)
+    applicability_notes: list[str] = Field(default_factory=list, max_length=12)
+    conflict_notices: list[str] = Field(default_factory=list, max_length=12)
+    source_metadata: list[dict[str, object]] = Field(default_factory=list, max_length=12)
 
 
 class McpKnowledgeRetrievalResult(_McpToolResult):

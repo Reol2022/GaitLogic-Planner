@@ -44,6 +44,7 @@ def _add_common_options(parser: argparse.ArgumentParser) -> None:
     )
     parser.add_argument("--include-draft", action="store_true")
     parser.add_argument("--include-deprecated", action="store_true")
+    parser.add_argument("--format", choices=("v1", "v2"), default="v1", dest="corpus_format")
     parser.add_argument("--json", action="store_true", dest="json_output")
 
 
@@ -77,6 +78,7 @@ def _service(args: argparse.Namespace) -> KnowledgeCorpusService:
         args.root,
         repository_root=REPOSITORY_ROOT,
         output_path=args.output,
+        corpus_format=getattr(args, "corpus_format", "v1"),
     )
 
 

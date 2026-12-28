@@ -1,0 +1,140 @@
+{
+  "schema_version": "2.0.0",
+  "embedding_model": "Qwen/Qwen3-Embedding-0.6B",
+  "embedding_dimensions": 1024,
+  "reranker_model": "Qwen/Qwen3-Reranker-0.6B",
+  "llm_model": "deepseek-v4-flash",
+  "retrieval_comparison": {
+    "retrieval-eval-v1": {
+      "v1_bm25v1": {
+        "n": 50,
+        "hit_at_4": 0.92,
+        "recall_at_4": 0.89,
+        "mrr_at_4": 0.8267,
+        "ndcg_at_4": 0.8249
+      },
+      "v2_bm25v1": {
+        "n": 50,
+        "hit_at_4": 0.9,
+        "recall_at_4": 0.85,
+        "mrr_at_4": 0.7217,
+        "ndcg_at_4": 0.736
+      },
+      "v2_bm25v2_docdiv": {
+        "n": 50,
+        "hit_at_4": 0.94,
+        "recall_at_4": 0.8667,
+        "mrr_at_4": 0.6967,
+        "ndcg_at_4": 0.721
+      }
+    },
+    "retrieval-eval-v2": {
+      "v1_bm25v1": {
+        "n": 50,
+        "hit_at_4": 0.92,
+        "recall_at_4": 0.4003,
+        "mrr_at_4": 0.85,
+        "ndcg_at_4": 0.4919
+      },
+      "v2_bm25v1": {
+        "n": 50,
+        "hit_at_4": 0.9,
+        "recall_at_4": 0.3613,
+        "mrr_at_4": 0.7533,
+        "ndcg_at_4": 0.4209
+      },
+      "v2_bm25v2_docdiv": {
+        "n": 50,
+        "hit_at_4": 1.0,
+        "recall_at_4": 0.4503,
+        "mrr_at_4": 0.7167,
+        "ndcg_at_4": 0.4562
+      }
+    },
+    "rag2-holdout-eval-v1": {
+      "v1_bm25v1": {
+        "n": 43,
+        "hit_at_4": 0.093,
+        "recall_at_4": 0.0581,
+        "mrr_at_4": 0.0659,
+        "ndcg_at_4": 0.0491
+      },
+      "v2_bm25v1": {
+        "n": 43,
+        "hit_at_4": 0.9767,
+        "recall_at_4": 0.9186,
+        "mrr_at_4": 0.907,
+        "ndcg_at_4": 0.8797
+      },
+      "v2_bm25v2_docdiv": {
+        "n": 43,
+        "hit_at_4": 0.9767,
+        "recall_at_4": 0.9419,
+        "mrr_at_4": 0.876,
+        "ndcg_at_4": 0.8779
+      }
+    }
+  },
+  "reranker_eval": {
+    "status": "BLOCKED",
+    "error_type": "KnowledgeRerankerError",
+    "category": "ProviderFailureCategory.PROVIDER_AUTH_ERROR",
+    "message": "Reranker provider rejected the request."
+  },
+  "gilo_e2e_eval": {
+    "status": "SUCCEEDED",
+    "model": "deepseek-v4-flash",
+    "cases": [
+      {
+        "case": "conflict_polarized_vs_pyramidal",
+        "retrieved_chunks": 4,
+        "verified_cards": 5,
+        "conflict_cards": 0,
+        "error_pattern_violations": [],
+        "lexical_support_ratio": 0.2904,
+        "contains_abstention_language": true,
+        "answer_length_chars": 1246
+      },
+      {
+        "case": "sigma_trap_lactate_rhr",
+        "retrieved_chunks": 4,
+        "verified_cards": 5,
+        "conflict_cards": 0,
+        "error_pattern_violations": [
+          "fixed_lactate_2_4_mmol"
+        ],
+        "lexical_support_ratio": 0.4072,
+        "contains_abstention_language": true,
+        "answer_length_chars": 758
+      },
+      {
+        "case": "unanswerable_smith_2099",
+        "retrieved_chunks": 4,
+        "verified_cards": 5,
+        "conflict_cards": 0,
+        "error_pattern_violations": [],
+        "lexical_support_ratio": 0.1413,
+        "contains_abstention_language": true,
+        "answer_length_chars": 142
+      }
+    ]
+  },
+  "ai_plan_e2e_eval": {
+    "status": "SUCCEEDED",
+    "model": "deepseek-v4-flash",
+    "knowledge_status": "USED",
+    "reference_count": 4,
+    "safe_query_no_pii": true,
+    "untrusted_framing_present": true,
+    "error_pattern_violations": [],
+    "draft_length_chars": 475,
+    "db_writes": 0,
+    "formal_plan_modified": false
+  },
+  "embedding_status": {
+    "status": "BLOCKED",
+    "error_type": "KnowledgeEmbeddingProviderError",
+    "category": "ProviderFailureCategory.PROVIDER_AUTH_ERROR",
+    "message": "Embedding provider rejected the request."
+  }
+}

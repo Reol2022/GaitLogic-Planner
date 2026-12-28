@@ -7,12 +7,16 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from server.knowledge_retrieval.enums import (
+    CorpusAccessScope,
+    IngestionPermission,
     KnowledgeCategory,
     KnowledgeDocumentStatus,
     KnowledgeEvidenceLevel,
     KnowledgeSourceType,
     LicenseStatus,
+    RedistributionPermission,
     SourceUsagePolicy,
+    SourceVerificationStatus,
 )
 from server.schemas.runner_state import TrainingPhaseState
 
@@ -100,12 +104,50 @@ class KnowledgeSourceDefinition(StrictModel):
     usage_policy: SourceUsagePolicy
     url: str | None = Field(default=None, max_length=500)
     notes: str | None = Field(default=None, max_length=1000)
+    # RAG 2.0 optional backward-compatible governance & bibliographic metadata
+    publisher_or_journal: str | None = Field(default=None, max_length=240)
+    doi: str | None = Field(default=None, max_length=160)
+    pmid: str | None = Field(default=None, max_length=40)
+    pmcid: str | None = Field(default=None, max_length=40)
+    isbn: str | None = Field(default=None, max_length=40)
+    canonical_url: str | None = Field(default=None, max_length=500)
+    edition_or_version: str | None = Field(default=None, max_length=160)
+    language: str | None = Field(default=None, max_length=20)
+    license: str | None = Field(default=None, max_length=200)
+    ingestion_permission: IngestionPermission | None = None
+    redistribution_permission: RedistributionPermission | None = None
+    corpus_scope: CorpusAccessScope | None = None
+    retrieved_at: date | None = None
+    reviewed_at: date | None = None
+    content_hash: str | None = None
+    verification_status: SourceVerificationStatus | None = None
+    revoked_at: date | None = None
+    revocation_reason: str | None = Field(default=None, max_length=400)
+    superseded_by_source_id: str | None = None
 
     @field_validator("source_id")
     @classmethod
     def validate_source_id(cls, value: str) -> str:
         if not ID_PATTERN.fullmatch(value):
             raise ValueError("source_id must use stable lowercase kebab-case.")
+        return value
+
+    @field_validator("canonical_url")
+    @classmethod
+    def validate_canonical_url(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        if not value.startswith(("https://", "http://")):
+            raise ValueError("canonical_url must start with https:// or http://.")
+        return value
+
+    @field_validator("content_hash")
+    @classmethod
+    def validate_optional_content_hash(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        if not SHA256_PATTERN.fullmatch(value):
+            raise ValueError("content_hash must be lowercase SHA-256.")
         return value
 
 
@@ -202,6 +244,13 @@ class ManifestDocumentRecord(StrictModel):
     category: KnowledgeCategory
     tags: list[str]
     chunk_ids: list[str]
+    # RAG 2.0 optional metadata (defaults keep corpus-v1.json 100% compatible)
+    applicable_phases: list[TrainingPhaseState] = Field(default_factory=list)
+    valid_from: date | None = None
+    valid_until: date | None = None
+    reviewed_at: date | None = None
+    limitations: list[str] = Field(default_factory=list)
+    source_type: KnowledgeSourceType | None = None
 
 
 class ManifestSourceRecord(StrictModel):
@@ -210,6 +259,25 @@ class ManifestSourceRecord(StrictModel):
     source_type: KnowledgeSourceType
     relative_path: str
     record_sha256: str
+    # RAG 2.0 optional governance metadata (defaults keep corpus-v1.json compatible)
+    license_status: LicenseStatus | None = None
+    usage_policy: SourceUsagePolicy | None = None
+    license: str | None = None
+    ingestion_permission: IngestionPermission | None = None
+    redistribution_permission: RedistributionPermission | None = None
+    corpus_scope: CorpusAccessScope | None = None
+    verification_status: SourceVerificationStatus | None = None
+    doi: str | None = None
+    pmid: str | None = None
+    pmcid: str | None = None
+    isbn: str | None = None
+    canonical_url: str | None = None
+    edition_or_version: str | None = None
+    publication_year: int | None = None
+    publisher_or_journal: str | None = None
+    revoked_at: date | None = None
+    revocation_reason: str | None = None
+    superseded_by_source_id: str | None = None
 
 
 class CorpusStatistics(StrictModel):

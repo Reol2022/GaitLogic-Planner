@@ -1,0 +1,532 @@
+cards:
+- card_id: race-even-negative-pacing
+  title: 半马与全马优先匀速或轻微负分段配速
+  claim: 在平路标准条件下，半马与全马应避免激进正分段起跑，优先稳健匀速或略保守起跑（轻微负分段）。
+  source_id: abbiss-laursen-2008-pacing-strategies
+  source_version: '2008'
+  evidence_document_id: race-strategy-pacing-profiles
+  evidence_section: 距离差异与推荐原则
+  evidence_excerpt: 平路标准条件下优先采用稳健匀速或略保守起跑（轻微负分段），避免过快起跑导致后半程掉速。
+  knowledge_category: RACE_STRATEGY
+  knowledge_type: SYSTEMATIC_REVIEW_META
+  training_system: pacing-science
+  evidence_strength: HIGH
+  study_quality: EXPERT_CONSENSUS_OR_REVIEW
+  source_authenticity: PEER_REVIEWED_DOI_VERIFIED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - novice
+  - recreational
+  - competitive
+  - elite
+  target_distances:
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - SPECIFIC
+  - PEAK
+  related_card_ids:
+  - race-5k-10k-parabolic
+  - err-pb-gap-not-weakness
+  review_status: VERIFIED
+  reviewed_at: 2026-12-23
+  tags:
+  - pacing
+  - marathon
+  - half-marathon
+  human_expert_reviewed: false
+  verification_stage: AUTO_PRIMARY_SOURCE_MATCHED
+- card_id: race-5k-10k-parabolic
+  title: 5K/10K 常见抛物线或稳健匀速配速
+  claim: 5K/10K 常呈轻微 U 形/抛物线或稳健匀速配速，末段 1–2 km 依据余量逐步提速。
+  source_id: abbiss-laursen-2008-pacing-strategies
+  source_version: '2008'
+  evidence_document_id: race-strategy-pacing-profiles
+  evidence_section: 距离差异与推荐原则
+  evidence_excerpt: 5K/10K 常呈现轻微 U 形/抛物线或稳健匀速配速，最后 1–2 km 视余量提速。
+  knowledge_category: RACE_STRATEGY
+  knowledge_type: SYSTEMATIC_REVIEW_META
+  training_system: pacing-science
+  evidence_strength: MODERATE
+  study_quality: EXPERT_CONSENSUS_OR_REVIEW
+  source_authenticity: PEER_REVIEWED_DOI_VERIFIED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - recreational
+  - competitive
+  - elite
+  target_distances:
+  - 5k
+  - 10k
+  applicable_phases:
+  - SPECIFIC
+  - PEAK
+  related_card_ids:
+  - race-even-negative-pacing
+  review_status: VERIFIED
+  reviewed_at: 2026-12-23
+  tags:
+  - pacing
+  - 5k
+  - 10k
+  human_expert_reviewed: false
+  verification_stage: AUTO_PRIMARY_SOURCE_MATCHED
+- card_id: err-pb-gap-not-weakness
+  title: 误区防护：禁止仅凭预测成绩与 PB 差距确定生理短板
+  claim: 比赛预测值与历史 PB 之间的差距不能直接断定某一单一生理短板，须排查天气、补给、伤病、配速失控及样本陈旧度。
+  source_id: abbiss-laursen-2008-pacing-strategies
+  source_version: '2008'
+  evidence_document_id: race-strategy-pacing-profiles
+  evidence_section: 预测成绩与历史 PB 差距的边界
+  evidence_excerpt: 若预测与历史 PB 存在差距，不能直接认定为单一生理短板，须先排查天气、补给、伤病与配速失控。
+  knowledge_category: RACE_STRATEGY
+  knowledge_type: RISK_WARNING
+  training_system: performance-diagnostics
+  evidence_strength: HIGH
+  study_quality: EXPERT_CONSENSUS_OR_REVIEW
+  source_authenticity: PEER_REVIEWED_DOI_VERIFIED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - novice
+  - recreational
+  - competitive
+  - elite
+  target_distances:
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - SPECIFIC
+  - PEAK
+  error_pattern_guard: pb_gap_direct_physiology_weakness
+  related_card_ids:
+  - phys-vo2max-determinant
+  - daniels-vdot-boundary
+  review_status: VERIFIED
+  reviewed_at: 2026-12-23
+  tags:
+  - pb
+  - race-prediction
+  - diagnostics
+  - guardrail
+  human_expert_reviewed: false
+  verification_stage: AUTO_PRIMARY_SOURCE_MATCHED
+- card_id: taper-bosquet-2week-exponential
+  title: Bosquet 2007 Meta：2 周指数式减量 41–60%
+  claim: 赛前约 2 周指数式削减 41%–60% 训练量，同时维持强度与基本频次，是 Meta 分析中最优减量策略。
+  source_id: bosquet-2007-taper-meta-analysis
+  source_version: '2007'
+  evidence_document_id: taper-bosquet-meta-analysis
+  evidence_section: 核心结论（Bosquet 2007 Meta 分析）
+  evidence_excerpt: 减量时长约 2 周，指数式逐步削减约 41%–60% 跑量，保持训练强度不变并基本维持频次。
+  knowledge_category: TAPER
+  knowledge_type: SYSTEMATIC_REVIEW_META
+  training_system: taper-science
+  evidence_strength: HIGH
+  study_quality: META_ANALYSIS_OR_GUIDELINE
+  source_authenticity: PEER_REVIEWED_DOI_VERIFIED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - recreational
+  - competitive
+  - elite
+  target_distances:
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - PEAK
+  related_card_ids:
+  - taper-maintain-intensity
+  - taper-avoid-cramming
+  review_status: VERIFIED
+  reviewed_at: 2026-12-23
+  tags:
+  - taper
+  - peaking
+  - meta-analysis
+  human_expert_reviewed: false
+  verification_stage: AUTO_PRIMARY_SOURCE_MATCHED
+- card_id: taper-maintain-intensity
+  title: 减量期维持训练强度与频次以避免神经迟钝
+  claim: 减量期应主要削减训练量而非大幅砍掉强度或完全停跑，以清除疲劳同时保留节奏与神经肌肉张力。
+  source_id: mujika-padilla-2003-tapering-bases
+  source_version: '2003'
+  evidence_document_id: taper-bosquet-meta-analysis
+  evidence_section: 与 Mujika & Padilla（2003）的衔接
+  evidence_excerpt: 在不丧失前期已获得有氧/神经适应的前提下清除累积疲劳；大幅砍掉强度反而容易导致神经肌肉迟钝。
+  knowledge_category: TAPER
+  knowledge_type: SYSTEMATIC_REVIEW_META
+  training_system: taper-science
+  evidence_strength: HIGH
+  study_quality: EXPERT_CONSENSUS_OR_REVIEW
+  source_authenticity: PEER_REVIEWED_DOI_VERIFIED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - recreational
+  - competitive
+  - elite
+  target_distances:
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - PEAK
+  related_card_ids:
+  - taper-bosquet-2week-exponential
+  review_status: VERIFIED
+  reviewed_at: 2026-12-23
+  tags:
+  - taper
+  - intensity
+  - frequency
+  human_expert_reviewed: false
+  verification_stage: AUTO_PRIMARY_SOURCE_MATCHED
+- card_id: taper-avoid-cramming
+  title: 减量期禁止焦虑补课与临时更换装备补给
+  claim: 赛前 1 周不应因焦虑强行补课，也不应首次尝试未经训练测试的比赛跑鞋或能量胶。
+  source_id: mujika-padilla-2003-tapering-bases
+  source_version: '2003'
+  evidence_document_id: taper-bosquet-meta-analysis
+  evidence_section: 与 Mujika & Padilla（2003）的衔接
+  evidence_excerpt: 常见误区包括赛前 1 周焦虑补课、同时大幅砍掉跑量与频率，或尝试全新的比赛补给/跑鞋。
+  knowledge_category: TAPER
+  knowledge_type: RISK_WARNING
+  training_system: taper-science
+  evidence_strength: MODERATE
+  study_quality: EXPERT_CONSENSUS_OR_REVIEW
+  source_authenticity: PEER_REVIEWED_DOI_VERIFIED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - novice
+  - recreational
+  - competitive
+  target_distances:
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - PEAK
+  related_card_ids:
+  - taper-bosquet-2week-exponential
+  review_status: VERIFIED
+  reviewed_at: 2026-12-23
+  tags:
+  - taper
+  - race-preparation
+  - safety
+  human_expert_reviewed: false
+  verification_stage: AUTO_PRIMARY_SOURCE_MATCHED
+- card_id: re-measurement-units
+  title: 跑步经济性测量口径：O2 成本与能量成本
+  claim: 跑步经济性须注明速度、坡度、鞋具与呼吸交换率，严格跨研究对比常优选 kcal/kg/km 而非仅看手表估算功率。
+  source_id: barnes-kilding-2015-running-economy
+  source_version: '2015'
+  evidence_document_id: running-economy-determinants
+  evidence_section: 核心定义与测量口径
+  evidence_excerpt: 在给定稳态亚极限跑速下维持该速度所需的氧耗（mL O2/kg/km）或能量成本（kcal/kg/km）。
+  knowledge_category: RUNNING_ECONOMY
+  knowledge_type: PHYSIOLOGICAL_MECHANISM
+  training_system: running-economy
+  evidence_strength: HIGH
+  study_quality: EXPERT_CONSENSUS_OR_REVIEW
+  source_authenticity: PEER_REVIEWED_DOI_VERIFIED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - recreational
+  - competitive
+  - elite
+  target_distances:
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BASE
+  - BUILD
+  - SPECIFIC
+  units_and_definitions: mL O2/kg/km or kcal/kg/km
+  related_card_ids:
+  - re-no-universal-180-cadence
+  - strength-improves-re
+  review_status: VERIFIED
+  reviewed_at: 2026-12-23
+  tags:
+  - running-economy
+  - measurement
+  - units
+  human_expert_reviewed: false
+  verification_stage: AUTO_PRIMARY_SOURCE_MATCHED
+- card_id: re-no-universal-180-cadence
+  title: 不存在所有人通用的唯一最佳步频 180
+  claim: 下肢经济性受腿长、速度、力量与个体肌腱刚度影响，不应强行把所有跑者的步频统一改造为 180 spm。
+  source_id: barnes-kilding-2015-running-economy
+  source_version: '2015'
+  evidence_document_id: running-economy-determinants
+  evidence_section: 四大决定因素
+  evidence_excerpt: 适度下肢肌腱弹性回弹与合理着地经济性有效，但不存在所有人通用的唯一最佳步频 180。
+  knowledge_category: RUNNING_ECONOMY
+  knowledge_type: RISK_WARNING
+  training_system: running-economy
+  evidence_strength: MODERATE
+  study_quality: EXPERT_CONSENSUS_OR_REVIEW
+  source_authenticity: PEER_REVIEWED_DOI_VERIFIED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - novice
+  - recreational
+  - competitive
+  target_distances:
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BASE
+  - BUILD
+  related_card_ids:
+  - re-measurement-units
+  review_status: VERIFIED
+  reviewed_at: 2026-12-23
+  tags:
+  - running-economy
+  - cadence
+  - biomechanics
+  human_expert_reviewed: false
+  verification_stage: AUTO_PRIMARY_SOURCE_MATCHED
+- card_id: strength-improves-re
+  title: Blagrove 2018：大重量抗阻与增强式训练提升 RE
+  claim: 并发耐力训练中加入大重量抗阻与增强式训练可改善跑步经济性（常见约 2%–8%）和计时表现，通常不引起不利增重。
+  source_id: blagrove-2018-strength-training-running
+  source_version: '2018'
+  evidence_document_id: strength-blagrove-distance-runners
+  evidence_section: 核心发现
+  evidence_excerpt: 结构化力量训练可较一致改善跑步经济性（常见报道约 2%–8%）、计时表现与发力率，通常不导致明显增重。
+  knowledge_category: STRENGTH
+  knowledge_type: SYSTEMATIC_REVIEW_META
+  training_system: strength-for-runners
+  evidence_strength: HIGH
+  study_quality: META_ANALYSIS_OR_GUIDELINE
+  source_authenticity: PEER_REVIEWED_DOI_VERIFIED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - recreational
+  - competitive
+  - elite
+  target_distances:
+  - 1500m
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BASE
+  - BUILD
+  - SPECIFIC
+  related_card_ids:
+  - strength-weekly-scheduling
+  - re-measurement-units
+  review_status: VERIFIED
+  reviewed_at: 2026-12-23
+  tags:
+  - strength
+  - plyometrics
+  - running-economy
+  human_expert_reviewed: false
+  verification_stage: AUTO_PRIMARY_SOURCE_MATCHED
+- card_id: strength-weekly-scheduling
+  title: 力量课周内编排：每周 2 次并避开关键课前一日
+  claim: 准备期与强化期建议每周 2 次力量课，安排在关键跑步课同日稍晚或次日轻松日，赛前减量期减至 0–1 次维持。
+  source_id: blagrove-2018-strength-training-running
+  source_version: '2018'
+  evidence_document_id: strength-blagrove-distance-runners
+  evidence_section: 实务编排原则
+  evidence_excerpt: 常规建议每周 2 次，优先安排在关键跑步课同日稍晚或次日轻松日，避免高强度跑前一日严重疲劳。
+  knowledge_category: STRENGTH
+  knowledge_type: PRACTICAL_EXPERIENCE
+  training_system: strength-for-runners
+  evidence_strength: MODERATE
+  study_quality: EXPERT_CONSENSUS_OR_REVIEW
+  source_authenticity: PEER_REVIEWED_DOI_VERIFIED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - novice
+  - recreational
+  - competitive
+  target_distances:
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BASE
+  - BUILD
+  - SPECIFIC
+  - PEAK
+  related_card_ids:
+  - strength-improves-re
+  review_status: VERIFIED
+  reviewed_at: 2026-12-23
+  tags:
+  - strength
+  - scheduling
+  - recovery
+  human_expert_reviewed: false
+  verification_stage: AUTO_PRIMARY_SOURCE_MATCHED
+- card_id: nut-cho-duration-60-90
+  title: 赛中碳水补给：2–3h ≤60 g/h，>2.5–3h ≤90 g/h
+  claim: 2–3 小时耐力跑单一碳水氧化上限约 60 g/h；超 2.5–3 小时需用葡萄糖+果糖多转运体混合碳水最高达 90 g/h 并提前练胃肠耐受。
+  source_id: jeukendrup-2014-carb-intake
+  source_version: '2014'
+  evidence_document_id: nutrition-carb-fueling-durability-en
+  evidence_section: Core Fueling Thresholds
+  evidence_excerpt: Up to ~60 g/h from single-transporter sources for 2–3 hours; up to ~90 g/h using multiple transportable
+    carbohydrates for >2.5–3 hours.
+  knowledge_category: NUTRITION
+  knowledge_type: SYSTEMATIC_REVIEW_META
+  training_system: sports-nutrition
+  evidence_strength: HIGH
+  study_quality: EXPERT_CONSENSUS_OR_REVIEW
+  source_authenticity: PEER_REVIEWED_DOI_VERIFIED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - recreational
+  - competitive
+  - elite
+  target_distances:
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - SPECIFIC
+  - PEAK
+  units_and_definitions: g/h（碳水化合物摄入速率）
+  related_card_ids:
+  - nut-cho-mouth-rinse
+  - nut-hydration-balance
+  review_status: VERIFIED
+  reviewed_at: 2026-12-23
+  tags:
+  - nutrition
+  - carbohydrate
+  - fueling
+  - marathon
+  human_expert_reviewed: false
+  verification_stage: AUTO_PRIMARY_SOURCE_MATCHED
+- card_id: nut-cho-mouth-rinse
+  title: 约 1 小时高强度运动可采用碳水漱口或少量补给
+  claim: 对于持续约 1 小时的高强度跑步，少量碳水摄入或碳水漱口可通过中枢口腔受体提供潜在表现增益。
+  source_id: jeukendrup-2014-carb-intake
+  source_version: '2014'
+  evidence_document_id: nutrition-acsm-iaaf-issn-guidelines
+  evidence_section: 运动中碳水化合物补给（Jeukendrup 2014）
+  evidence_excerpt: 约 1 小时高强度可通过少量摄入或碳水漱口刺激中枢神经带来表现增益。
+  knowledge_category: NUTRITION
+  knowledge_type: SYSTEMATIC_REVIEW_META
+  training_system: sports-nutrition
+  evidence_strength: MODERATE
+  study_quality: EXPERT_CONSENSUS_OR_REVIEW
+  source_authenticity: PEER_REVIEWED_DOI_VERIFIED
+  individual_applicability: CONTEXT_DEPENDENT
+  target_populations:
+  - competitive
+  - elite
+  target_distances:
+  - 10k
+  - half_marathon
+  applicable_phases:
+  - PEAK
+  related_card_ids:
+  - nut-cho-duration-60-90
+  review_status: VERIFIED
+  reviewed_at: 2026-12-23
+  tags:
+  - nutrition
+  - carbohydrate
+  - 10k
+  human_expert_reviewed: false
+  verification_stage: AUTO_PRIMARY_SOURCE_MATCHED
+- card_id: nut-hydration-balance
+  title: 个体化补水：防 >2% 脱水同时防低钠血症
+  claim: 补液应基于个人出汗率制定，既避免超过约 2% 体重丢失的脱水，也避免盲目过量饮水导致运动相关性低钠血症。
+  source_id: acsm-sawka-2007-fluid-replacement
+  source_version: '2007'
+  evidence_document_id: nutrition-acsm-iaaf-issn-guidelines
+  evidence_section: 补水与电解质原则（ACSM Sawka 2007）
+  evidence_excerpt: 避免超过约 2% 体重丢失的显著脱水，同时避免饮水量超过出汗量引发低钠血症。
+  knowledge_category: NUTRITION
+  knowledge_type: INSTITUTIONAL_CONSENSUS
+  training_system: acsm-consensus
+  evidence_strength: HIGH
+  study_quality: META_ANALYSIS_OR_GUIDELINE
+  source_authenticity: OFFICIAL_INSTITUTION_VERIFIED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - novice
+  - recreational
+  - competitive
+  - elite
+  target_distances:
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BASE
+  - BUILD
+  - SPECIFIC
+  - PEAK
+  related_card_ids:
+  - env-heat-acclimation
+  review_status: VERIFIED
+  reviewed_at: 2026-12-23
+  tags:
+  - nutrition
+  - hydration
+  - sodium
+  - hyponatremia
+  human_expert_reviewed: false
+  verification_stage: AUTO_PRIMARY_SOURCE_MATCHED
+- card_id: nut-fuel-for-work-required
+  title: 日常营养周期化：按当日负荷调整能量与宏量营养素
+  claim: ACSM/IAAF/ISSN 共识均强调随训练负荷动态匹配碳水与能量摄入，防止长期低能量可用性损害健康与恢复。
+  source_id: acsm-2016-nutrition-athletic-performance
+  source_version: '2016'
+  evidence_document_id: nutrition-acsm-iaaf-issn-guidelines
+  evidence_section: 日常营养与能量可用性（ACSM / AND / DC 2016 & IAAF 2019 & ISSN 2018）
+  evidence_excerpt: 碳水化合物、蛋白质、脂肪与水分的摄入时机与总量需随当日训练负荷动态周期化。
+  knowledge_category: NUTRITION
+  knowledge_type: INSTITUTIONAL_CONSENSUS
+  training_system: acsm-iaaf-issn
+  evidence_strength: HIGH
+  study_quality: META_ANALYSIS_OR_GUIDELINE
+  source_authenticity: OFFICIAL_INSTITUTION_VERIFIED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - novice
+  - recreational
+  - competitive
+  - elite
+  target_distances:
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BASE
+  - BUILD
+  - SPECIFIC
+  - PEAK
+  - RECOVERY
+  related_card_ids:
+  - sp-reds-ioc-2023
+  review_status: VERIFIED
+  reviewed_at: 2026-12-23
+  tags:
+  - nutrition
+  - acsm
+  - iaaf
+  - issn
+  - energy-availability
+  human_expert_reviewed: false
+  verification_stage: AUTO_PRIMARY_SOURCE_MATCHED

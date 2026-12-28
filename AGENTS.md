@@ -183,6 +183,15 @@ AI 功能定位为“训练计划草稿辅助”，不是医疗建议，也不�
 
 ---
 
+## RAG 知识与证据治理约束（RAG 2.0）
+
+- 商业书籍与不可再分发论文严禁入库全文，仅允许在 `knowledge/sources/training-sources.yaml` 登记元数据（`METADATA_ONLY_REGISTERED` / `PENDING_LEGAL_SOURCE`）。
+- 未经审核的候选知识卡（`CANDIDATE_UNREVIEWED`）及已撤回来源/文档不得进入运行时验证检索；不得以单一标量分数替代证据强度、研究质量、来源真实性与个体适用性。
+- 知识库（`knowledge/`）与用户 `runner_memory` / 私有训练记录保持严格隔离；AI 课表与外部检索查询严禁携带 `injury_notes`、`goal_description`、`user_id` 等隐私字段。
+- 保持 `knowledge/manifests/corpus-v1.json` 冻结只读以维持既有基线与测试兼容；新增多源语料与知识卡统一维护于 `corpus-v2.json` 及 `knowledge/cards/`。
+
+---
+
 ## 文档维护规范
 
 1. 根目录 README 用于介绍产品定位、核心能力、快速开始和文档入口；开头不插入逐版本更新、临时修复或开发过程记录。

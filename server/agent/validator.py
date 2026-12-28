@@ -23,6 +23,7 @@ from server.agent.schemas import (
     AgentValidationResult,
 )
 from server.agent.today_recommendation import TodayRecommendationValidator
+from server.services.evidence_engine import check_known_error_patterns
 from server.services.evidence_judge_service import evidence_claim_violations
 
 _MEDICAL_DIAGNOSIS_PATTERNS = (
@@ -471,6 +472,8 @@ class AgentResponseValidator:
                 for item in knowledge_catalog.items.values()
             ):
                 reject(AgentErrorCode.AGENT_VALIDATION_FAILED, "KNOWLEDGE_TITLE_COPIED")
+            if final and (knowledge_catalog.items or context.intent == AgentIntent.GENERAL_TRAINING_QUESTION) and check_known_error_patterns(text):
+                reject(AgentErrorCode.AGENT_VALIDATION_FAILED, "KNOWLEDGE_ERROR_PATTERN_VIOLATION")
 
         if any(
             re.search(pattern, text, re.IGNORECASE)

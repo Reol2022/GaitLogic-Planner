@@ -1,0 +1,67 @@
+{
+  "frozen_corpus_manifest": "knowledge/manifests/corpus-v1.json",
+  "corpus_root_hash": "57a90da48ef857040ee88c41f1888448fd2a684c4b34268382ace153c979df0f",
+  "corpus_manifest_sha256": "29daa3f02a1e369c7c4b59a5aa4f54af343548bc72dc30813cbf2b4256de154a",
+  "document_count": 52,
+  "source_count": 5,
+  "chunk_count": 304,
+  "bm25_v1_baselines": {
+    "retrieval-eval-v1": {
+      "dataset_sha256": "aa354fb26a3951b095c3ad28cc28ed7baaa83d42447d8d19976521e9bc6cae54",
+      "case_count": 60,
+      "metrics": {
+        "abstention_precision": 1.0,
+        "abstention_recall": 1.0,
+        "empty_result_accuracy": 1.0,
+        "filter_violation_rate": 0.0,
+        "forbidden_document_rate": 0.1,
+        "hit_at_1": 0.74,
+        "hit_at_3": 0.92,
+        "hit_at_4": 0.92,
+        "mrr_at_4": 0.826667,
+        "ndcg_at_4": 0.819095,
+        "recall_at_1": 0.65,
+        "recall_at_3": 0.88,
+        "recall_at_4": 0.89
+      }
+    },
+    "retrieval-eval-v2": {
+      "dataset_sha256": "03fd579a444907675a5a03b0c6fe110c9909fe27b149fb22d5860f8c60cdde3f",
+      "case_count": 60,
+      "metrics": {
+        "abstention_precision": 1.0,
+        "abstention_recall": 1.0,
+        "empty_result_accuracy": 1.0,
+        "filter_violation_rate": 0.0,
+        "forbidden_document_rate": 0.1,
+        "hit_at_1": 0.78,
+        "hit_at_3": 0.92,
+        "hit_at_4": 0.92,
+        "mrr_at_4": 0.85,
+        "ndcg_at_4": 0.649093,
+        "recall_at_1": 0.249,
+        "recall_at_3": 0.385333,
+        "recall_at_4": 0.400333
+      }
+    },
+    "retrieval-holdout-v2": {
+      "dataset_sha256": "ae54a34e6c72447f4ebfe441c04104cb708da295c812452a6e460ba4a950556b",
+      "case_count": 40,
+      "metrics": {
+        "abstention_precision": 0.333333,
+        "abstention_recall": 0.333333,
+        "empty_result_accuracy": 0.95,
+        "filter_violation_rate": 0.0,
+        "forbidden_document_rate": 0.025,
+        "hit_at_1": 0.72973,
+        "hit_at_3": 0.783784,
+        "hit_at_4": 0.837838,
+        "mrr_at_4": 0.77027,
+        "ndcg_at_4": 0.760015,
+        "recall_at_1": 0.684685,
+        "recall_at_3": 0.72973,
+        "recall_at_4": 0.765766
+      }
+    }
+  }
+}

@@ -1,0 +1,749 @@
+cards:
+- card_id: phys-vo2max-determinant
+  title: VO2max 作为耐力上限之一
+  claim: 最大摄氧量（VO2max）决定有氧供能的上限，但并非决定中长跑成绩的唯一因素。
+  source_id: joyner-coyle-2008-endurance-physiology
+  source_version: '2008'
+  evidence_document_id: physiology-endurance-determinants
+  evidence_section: 核心原则
+  evidence_excerpt: 中长跑耐力表现由 VO2max、可在比赛持续时间中维持的 VO2max 利用分数以及跑步经济性共同塑造。
+  knowledge_category: PHYSIOLOGY
+  knowledge_type: PHYSIOLOGICAL_MECHANISM
+  training_system: general-physiology
+  evidence_strength: HIGH
+  study_quality: EXPERT_CONSENSUS_OR_REVIEW
+  source_authenticity: PEER_REVIEWED_DOI_VERIFIED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - recreational
+  - competitive
+  - elite
+  target_distances:
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BASE
+  - BUILD
+  - SPECIFIC
+  applicable_conditions:
+  - endurance-planning
+  contraindications:
+  - single-metric-diagnosis
+  measurement_method: lab-indirect-calorimetry-or-field-estimate
+  units_and_definitions: mL O2/kg/min（区分实验室实测与手表估算）
+  known_limitations:
+  - 手表估算值不等价于实验室实测值
+  related_card_ids:
+  - phys-fractional-utilization
+  - phys-running-economy-link
+  - err-pb-gap-not-weakness
+  review_status: VERIFIED
+  reviewed_at: 2026-12-23
+  allow_deterministic_rule: false
+  tags:
+  - physiology
+  - vo2max
+  - endurance
+  human_expert_reviewed: false
+  verification_stage: AUTO_PRIMARY_SOURCE_MATCHED
+- card_id: phys-fractional-utilization
+  title: VO2max 利用分数与乳酸阈关联
+  claim: 跑者在比赛持续时间中可持续维持的 VO2max 比例（利用分数）高度相关于乳酸阈能力。
+  source_id: joyner-coyle-2008-endurance-physiology
+  source_version: '2008'
+  evidence_document_id: physiology-endurance-determinants
+  evidence_section: 核心原则
+  evidence_excerpt: 可在比赛持续时间中维持的 VO2max 利用分数高度相关于乳酸阈。
+  knowledge_category: PHYSIOLOGY
+  knowledge_type: PHYSIOLOGICAL_MECHANISM
+  training_system: general-physiology
+  evidence_strength: HIGH
+  study_quality: EXPERT_CONSENSUS_OR_REVIEW
+  source_authenticity: PEER_REVIEWED_DOI_VERIFIED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - recreational
+  - competitive
+  - elite
+  target_distances:
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BASE
+  - BUILD
+  - SPECIFIC
+  known_limitations:
+  - 仍受糖原储备、环境温度与补给影响
+  related_card_ids:
+  - phys-vo2max-determinant
+  - phys-mlss-definition
+  review_status: VERIFIED
+  reviewed_at: 2026-12-23
+  tags:
+  - physiology
+  - lactate-threshold
+  - fractional-utilization
+  human_expert_reviewed: false
+  verification_stage: AUTO_PRIMARY_SOURCE_MATCHED
+- card_id: phys-running-economy-link
+  title: 同等 VO2max 下跑步经济性拉开成绩差距
+  claim: 两位 VO2max 相近的跑者，在给定亚极限速度下摄氧/能量成本更低者通常拥有更好的长跑表现。
+  source_id: joyner-coyle-2008-endurance-physiology
+  source_version: '2008'
+  evidence_document_id: physiology-endurance-determinants
+  evidence_section: 适用场景
+  evidence_excerpt: 解释为何相同 VO2max 的跑者可能拥有截然不同的 10K 或马拉松成绩。
+  knowledge_category: PHYSIOLOGY
+  knowledge_type: PHYSIOLOGICAL_MECHANISM
+  training_system: general-physiology
+  evidence_strength: HIGH
+  study_quality: EXPERT_CONSENSUS_OR_REVIEW
+  source_authenticity: PEER_REVIEWED_DOI_VERIFIED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - recreational
+  - competitive
+  - elite
+  target_distances:
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BASE
+  - BUILD
+  - SPECIFIC
+  related_card_ids:
+  - re-measurement-units
+  - strength-improves-re
+  review_status: VERIFIED
+  reviewed_at: 2026-12-23
+  tags:
+  - physiology
+  - running-economy
+  human_expert_reviewed: false
+  verification_stage: AUTO_PRIMARY_SOURCE_MATCHED
+- card_id: phys-mlss-definition
+  title: 最大乳酸稳态（MLSS）概念
+  claim: MLSS 代表血乳酸生成与清除保持平衡的最高稳态运动强度，是个体化阈值评估的生理参考。
+  source_id: faude-kindermann-meyer-2009-lactate-thresholds
+  source_version: '2009'
+  evidence_document_id: physiology-lactate-threshold-validity
+  evidence_section: 核心原则
+  evidence_excerpt: 血乳酸生成与清除所能维持的最高稳态强度称为最大乳酸稳态（MLSS / LT2 相关）。
+  knowledge_category: PHYSIOLOGY
+  knowledge_type: PHYSIOLOGICAL_MECHANISM
+  training_system: general-physiology
+  evidence_strength: HIGH
+  study_quality: EXPERT_CONSENSUS_OR_REVIEW
+  source_authenticity: PEER_REVIEWED_DOI_VERIFIED
+  individual_applicability: CONTEXT_DEPENDENT
+  target_populations:
+  - recreational
+  - competitive
+  - elite
+  target_distances:
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BASE
+  - BUILD
+  - SPECIFIC
+  measurement_method: multi-stage-constant-load-lactate-test
+  units_and_definitions: mmol/L（血乳酸浓度）
+  known_limitations:
+  - 严格测定需多次恒定负荷测试
+  related_card_ids:
+  - err-fixed-2-4-mmol-myth
+  - err-lactate-confounders-myth
+  review_status: VERIFIED
+  reviewed_at: 2026-12-23
+  tags:
+  - physiology
+  - mlss
+  - lactate-threshold
+  human_expert_reviewed: false
+  verification_stage: AUTO_PRIMARY_SOURCE_MATCHED
+- card_id: err-fixed-2-4-mmol-myth
+  title: 误区防护：禁止将 2/4 mmol/L 固化为所有人个体乳酸阈
+  claim: 2.0 或 4.0 mmol/L（OBLA）是固定参考浓度，绝不能作为所有跑者的通用个体乳酸阈或 MLSS。
+  source_id: faude-kindermann-meyer-2009-lactate-thresholds
+  source_version: '2009'
+  evidence_document_id: physiology-lactate-threshold-validity
+  evidence_section: 固定 2/4 mmol/L 阈值的局限
+  evidence_excerpt: 将 2.0 mmol/L 或 4.0 mmol/L 固化为所有人的个体乳酸阈并不准确，不同运动员 MLSS 差异显著。
+  knowledge_category: PHYSIOLOGY
+  knowledge_type: RISK_WARNING
+  training_system: general-physiology
+  evidence_strength: HIGH
+  study_quality: EXPERT_CONSENSUS_OR_REVIEW
+  source_authenticity: PEER_REVIEWED_DOI_VERIFIED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - novice
+  - recreational
+  - competitive
+  - elite
+  target_distances:
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BASE
+  - BUILD
+  - SPECIFIC
+  units_and_definitions: mmol/L
+  error_pattern_guard: fixed_lactate_2_4_mmol
+  related_card_ids:
+  - phys-mlss-definition
+  - err-lactate-confounders-myth
+  review_status: VERIFIED
+  reviewed_at: 2026-12-23
+  tags:
+  - physiology
+  - lactate-threshold
+  - obla
+  - guardrail
+  human_expert_reviewed: false
+  verification_stage: AUTO_PRIMARY_SOURCE_MATCHED
+- card_id: err-lactate-confounders-myth
+  title: 误区防护：血乳酸受环境、营养与疲劳显著影响
+  claim: 血乳酸浓度会受到环境高温/高原、肌糖原储备、脱水与前期疲劳干扰，不能视作不受外部条件影响的纯净指标。
+  source_id: faude-kindermann-meyer-2009-lactate-thresholds
+  source_version: '2009'
+  evidence_document_id: physiology-lactate-threshold-validity
+  evidence_section: 固定 2/4 mmol/L 阈值的局限
+  evidence_excerpt: 血乳酸读数明显受到环境高温/高原、糖原耗竭、脱水以及急性或累积疲劳的干扰。
+  knowledge_category: PHYSIOLOGY
+  knowledge_type: RISK_WARNING
+  training_system: general-physiology
+  evidence_strength: HIGH
+  study_quality: EXPERT_CONSENSUS_OR_REVIEW
+  source_authenticity: PEER_REVIEWED_DOI_VERIFIED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - recreational
+  - competitive
+  - elite
+  target_distances:
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BASE
+  - BUILD
+  - SPECIFIC
+  error_pattern_guard: lactate_ignores_environment_nutrition_fatigue
+  related_card_ids:
+  - phys-mlss-definition
+  - iq-multi-signal-lactate
+  review_status: VERIFIED
+  reviewed_at: 2026-12-23
+  tags:
+  - physiology
+  - lactate
+  - confounders
+  - guardrail
+  human_expert_reviewed: false
+  verification_stage: AUTO_PRIMARY_SOURCE_MATCHED
+- card_id: phys-cv-domain-boundary
+  title: 临界功率/速度界定重度与极重度运动域
+  claim: CP/CV 界定重度与极重度运动域边界；持续超过 CV 时摄氧量持续漂移至 VO2max 且力竭加速。
+  source_id: jones-2010-critical-power
+  source_version: '2010'
+  evidence_document_id: physiology-critical-velocity-power
+  evidence_section: 核心原则
+  evidence_excerpt: 临界功率/临界速度在生理上界定了重度运动域与极重度运动域之间的边界。
+  knowledge_category: PHYSIOLOGY
+  knowledge_type: PHYSIOLOGICAL_MECHANISM
+  training_system: general-physiology
+  evidence_strength: HIGH
+  study_quality: EXPERT_CONSENSUS_OR_REVIEW
+  source_authenticity: PEER_REVIEWED_DOI_VERIFIED
+  individual_applicability: CONTEXT_DEPENDENT
+  target_populations:
+  - recreational
+  - competitive
+  - elite
+  target_distances:
+  - 1500m
+  - 5k
+  - 10k
+  applicable_phases:
+  - BUILD
+  - SPECIFIC
+  - PEAK
+  related_card_ids:
+  - phys-tinman-cv-practice
+  review_status: VERIFIED
+  reviewed_at: 2026-12-23
+  tags:
+  - physiology
+  - critical-velocity
+  - critical-power
+  human_expert_reviewed: false
+  verification_stage: AUTO_PRIMARY_SOURCE_MATCHED
+- card_id: phys-tinman-cv-practice
+  title: Tinman CV 训练的实践近似定义
+  claim: 教练实践中常将 CV 近似为 30–35 分钟全力持续跑配速，采用 1–2 km 短休间歇提升氧化能力。
+  source_id: jones-2010-critical-power
+  source_version: '2010'
+  evidence_document_id: physiology-critical-velocity-power
+  evidence_section: 与教练实践（Tinman CV）的关系
+  evidence_excerpt: CV 常被操作性近似为约 30–35 分钟全力持续跑配速，通常以 1–2 km 间歇配合短休完成。
+  knowledge_category: PHYSIOLOGY
+  knowledge_type: COACHING_PHILOSOPHY
+  training_system: tinman-cv
+  evidence_strength: MODERATE
+  study_quality: COACHING_TEXT_OR_PRACTICE
+  source_authenticity: SECONDARY_SUMMARY_REVIEWED
+  individual_applicability: CONTEXT_DEPENDENT
+  target_populations:
+  - recreational
+  - competitive
+  target_distances:
+  - 5k
+  - 10k
+  - half_marathon
+  applicable_phases:
+  - BUILD
+  - SPECIFIC
+  known_limitations:
+  - 原著手册待补充，不等价于实验室 CP 测试
+  - 已因缺乏可直接核验的原始授权全文（商业专著或待合法资料）降级为 CANDIDATE_UNREVIEWED，阻断作为运行时权威证据使用。
+  related_card_ids:
+  - phys-cv-domain-boundary
+  review_status: CANDIDATE_UNREVIEWED
+  reviewed_at: 2026-12-23
+  tags:
+  - tinman
+  - critical-velocity
+  - threshold
+  human_expert_reviewed: false
+  verification_stage: AUTO_STRUCTURAL_ONLY
+  allow_deterministic_rule: false
+- card_id: err-seiler-3zone-vs-5zone
+  title: 误区防护：区分 Seiler 三区与日常五区模型
+  claim: Seiler 三区中的 Z2 是 VT1–VT2 阈值带，而日常五区中的 Z2 是低强度有氧；80% 低强度对应三区 Z1（即五区 Z1+Z2）。
+  source_id: seiler-2010-tid-best-practice
+  source_version: '2010'
+  evidence_document_id: intensity-three-zone-vs-five-zone
+  evidence_section: 核心区分：绝不可混淆三区 Z2 与五区 Z2
+  evidence_excerpt: 80/20 极化训练的 80% 低强度指的是三区中的 Zone 1（即五区中的 Z1+Z2 合计）。
+  knowledge_category: INTENSITY_QUANTIFICATION
+  knowledge_type: RISK_WARNING
+  training_system: seiler-3zone
+  evidence_strength: HIGH
+  study_quality: EXPERT_CONSENSUS_OR_REVIEW
+  source_authenticity: PEER_REVIEWED_DOI_VERIFIED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - novice
+  - recreational
+  - competitive
+  - elite
+  target_distances:
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BASE
+  - BUILD
+  - SPECIFIC
+  - PEAK
+  error_pattern_guard: confuse_seiler_3zone_5zone
+  related_card_ids:
+  - tid-polarized-seiler-80-20
+  - iq-multi-signal-pace
+  review_status: VERIFIED
+  reviewed_at: 2026-12-23
+  tags:
+  - seiler
+  - three-zone
+  - five-zone
+  - guardrail
+  human_expert_reviewed: false
+  verification_stage: AUTO_PRIMARY_SOURCE_MATCHED
+- card_id: iq-multi-signal-pace
+  title: 配速量化外部负荷的优势与环境失真
+  claim: 配速在平坦可控环境下精准反映外部机械输出，但在高温、逆风、坡道和高原会低估实际生理压力。
+  source_id: buchheit-2014-hr-monitoring
+  source_version: '2014'
+  evidence_document_id: intensity-multi-signal-calibration
+  evidence_section: 四类信号的优势与局限
+  evidence_excerpt: 配速适合平坦可控场地，但在逆风、坡道、高温或高海拔下会低估真实生理应激。
+  knowledge_category: INTENSITY_QUANTIFICATION
+  knowledge_type: PRACTICAL_EXPERIENCE
+  training_system: multi-signal-quantification
+  evidence_strength: HIGH
+  study_quality: EXPERT_CONSENSUS_OR_REVIEW
+  source_authenticity: PEER_REVIEWED_DOI_VERIFIED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - novice
+  - recreational
+  - competitive
+  - elite
+  target_distances:
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BASE
+  - BUILD
+  - SPECIFIC
+  - PEAK
+  conflict_topic: intensity_signals_pace_hr_lactate_rpe
+  conflicting_card_ids:
+  - iq-multi-signal-hr
+  - iq-multi-signal-lactate
+  - iq-multi-signal-rpe
+  related_card_ids:
+  - err-narrow-hr-threshold-myth
+  review_status: VERIFIED
+  reviewed_at: 2026-12-23
+  tags:
+  - intensity-quantification
+  - pace
+  human_expert_reviewed: false
+  verification_stage: AUTO_PRIMARY_SOURCE_MATCHED
+- card_id: iq-multi-signal-hr
+  title: 心率量化心血管应变与漂移噪声
+  claim: 心率反映内部心血管应激，但受心率漂移、高温、脱水、咖啡因、睡眠及传感器误差显著干扰。
+  source_id: buchheit-2014-hr-monitoring
+  source_version: '2014'
+  evidence_document_id: intensity-multi-signal-calibration
+  evidence_section: 四类信号的优势与局限
+  evidence_excerpt: 心率存在心率漂移、启动滞后、传感器误差及受高温、脱水、咖啡因和睡眠影响。
+  knowledge_category: INTENSITY_QUANTIFICATION
+  knowledge_type: PRACTICAL_EXPERIENCE
+  training_system: multi-signal-quantification
+  evidence_strength: HIGH
+  study_quality: EXPERT_CONSENSUS_OR_REVIEW
+  source_authenticity: PEER_REVIEWED_DOI_VERIFIED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - novice
+  - recreational
+  - competitive
+  - elite
+  target_distances:
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BASE
+  - BUILD
+  - SPECIFIC
+  - PEAK
+  conflict_topic: intensity_signals_pace_hr_lactate_rpe
+  conflicting_card_ids:
+  - iq-multi-signal-pace
+  - iq-multi-signal-lactate
+  - iq-multi-signal-rpe
+  related_card_ids:
+  - err-narrow-hr-threshold-myth
+  review_status: VERIFIED
+  reviewed_at: 2026-12-23
+  tags:
+  - intensity-quantification
+  - heart-rate
+  human_expert_reviewed: false
+  verification_stage: AUTO_PRIMARY_SOURCE_MATCHED
+- card_id: iq-multi-signal-lactate
+  title: 血乳酸监测代谢稳态的前提条件
+  claim: 血乳酸比配速更贴近代谢稳态，但需规范采血且须结合糖原储备、环境温度与近期疲劳解读。
+  source_id: faude-kindermann-meyer-2009-lactate-thresholds
+  source_version: '2009'
+  evidence_document_id: intensity-multi-signal-calibration
+  evidence_section: 四类信号的优势与局限
+  evidence_excerpt: 血乳酸比配速更接近代谢稳态，但需规范采血且受糖原储备、环境温度和近期疲劳干扰。
+  knowledge_category: INTENSITY_QUANTIFICATION
+  knowledge_type: PRACTICAL_EXPERIENCE
+  training_system: multi-signal-quantification
+  evidence_strength: HIGH
+  study_quality: EXPERT_CONSENSUS_OR_REVIEW
+  source_authenticity: PEER_REVIEWED_DOI_VERIFIED
+  individual_applicability: HIGHLY_INDIVIDUALIZED
+  target_populations:
+  - competitive
+  - elite
+  target_distances:
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BUILD
+  - SPECIFIC
+  conflict_topic: intensity_signals_pace_hr_lactate_rpe
+  conflicting_card_ids:
+  - iq-multi-signal-pace
+  - iq-multi-signal-hr
+  - iq-multi-signal-rpe
+  related_card_ids:
+  - err-lactate-confounders-myth
+  review_status: VERIFIED
+  reviewed_at: 2026-12-23
+  tags:
+  - intensity-quantification
+  - lactate
+  human_expert_reviewed: false
+  verification_stage: AUTO_PRIMARY_SOURCE_MATCHED
+- card_id: iq-multi-signal-rpe
+  title: RPE 主观体感校准与累积疲劳敏感性
+  claim: RPE 零成本且对累积疲劳和环境变化敏感，但需要跑者经验校准以防比赛兴奋期低估。
+  source_id: foster-2001-session-rpe
+  source_version: '2001'
+  evidence_document_id: intensity-multi-signal-calibration
+  evidence_section: 四类信号的优势与局限
+  evidence_excerpt: RPE 零成本、对累积疲劳敏感，但需要跑者通过经验校准。
+  knowledge_category: INTENSITY_QUANTIFICATION
+  knowledge_type: PRACTICAL_EXPERIENCE
+  training_system: multi-signal-quantification
+  evidence_strength: MODERATE
+  study_quality: COHORT_OR_OBSERVATIONAL
+  source_authenticity: PEER_REVIEWED_DOI_VERIFIED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - novice
+  - recreational
+  - competitive
+  - elite
+  target_distances:
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BASE
+  - BUILD
+  - SPECIFIC
+  - PEAK
+  - RECOVERY
+  conflict_topic: intensity_signals_pace_hr_lactate_rpe
+  conflicting_card_ids:
+  - iq-multi-signal-pace
+  - iq-multi-signal-hr
+  - iq-multi-signal-lactate
+  related_card_ids:
+  - load-srpe-formula
+  review_status: VERIFIED
+  reviewed_at: 2026-12-23
+  tags:
+  - intensity-quantification
+  - rpe
+  human_expert_reviewed: false
+  verification_stage: AUTO_PRIMARY_SOURCE_MATCHED
+- card_id: err-narrow-hr-threshold-myth
+  title: 误区防护：禁止将阈值训练锁死在极窄心率区间
+  claim: 阈值训练不应机械锁定在极窄心率带（如 ±2 bpm），应结合配速基准、RPE 与呼吸节奏综合控制。
+  source_id: buchheit-2014-hr-monitoring
+  source_version: '2014'
+  evidence_document_id: intensity-multi-signal-calibration
+  evidence_section: 推荐校准策略
+  evidence_excerpt: 将阈值训练锁定在极窄心率区间会违背生理波动规律并造成过度焦虑或配速失控。
+  knowledge_category: INTENSITY_QUANTIFICATION
+  knowledge_type: RISK_WARNING
+  training_system: multi-signal-quantification
+  evidence_strength: HIGH
+  study_quality: EXPERT_CONSENSUS_OR_REVIEW
+  source_authenticity: PEER_REVIEWED_DOI_VERIFIED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - novice
+  - recreational
+  - competitive
+  - elite
+  target_distances:
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BASE
+  - BUILD
+  - SPECIFIC
+  error_pattern_guard: narrow_hr_threshold_lock
+  related_card_ids:
+  - iq-multi-signal-hr
+  - iq-multi-signal-pace
+  review_status: VERIFIED
+  reviewed_at: 2026-12-23
+  tags:
+  - heart-rate
+  - threshold
+  - guardrail
+  human_expert_reviewed: false
+  verification_stage: AUTO_PRIMARY_SOURCE_MATCHED
+- card_id: tid-polarized-seiler-80-20
+  title: Seiler 极化强度分布（80/20 课次经验规律）
+  claim: 高水平耐力运动员常呈现约 80% 低强度（三区 Z1）与约 20% 高强度（Z3）的极化训练课次分布。
+  source_id: seiler-2010-tid-best-practice
+  source_version: '2010'
+  evidence_document_id: tid-polarized-vs-pyramidal-vs-threshold
+  evidence_section: 关键研究证据与分歧
+  evidence_excerpt: Seiler 总结高水平耐力项目长期呈现约 80% 低强度课次与约 20% 高强度课次分布。
+  knowledge_category: INTENSITY_DISTRIBUTION
+  knowledge_type: SYSTEMATIC_REVIEW_META
+  training_system: polarized-tid
+  evidence_strength: HIGH
+  study_quality: EXPERT_CONSENSUS_OR_REVIEW
+  source_authenticity: PEER_REVIEWED_DOI_VERIFIED
+  individual_applicability: CONTEXT_DEPENDENT
+  target_populations:
+  - competitive
+  - elite
+  target_distances:
+  - 1500m
+  - 5k
+  - 10k
+  - half_marathon
+  applicable_phases:
+  - BASE
+  - BUILD
+  conflict_topic: polarized_vs_pyramidal
+  conflicting_card_ids:
+  - tid-pyramidal-casado-elite
+  - tid-threshold-marathon-context
+  related_card_ids:
+  - tid-stoggl-2014-rct
+  - err-seiler-3zone-vs-5zone
+  review_status: VERIFIED
+  reviewed_at: 2026-12-23
+  tags:
+  - polarized
+  - 80-20
+  - intensity-distribution
+  human_expert_reviewed: false
+  verification_stage: AUTO_PRIMARY_SOURCE_MATCHED
+- card_id: tid-stoggl-2014-rct
+  title: Stoggl 2014：9 周干预中极化组 VO2peak 改善显著
+  claim: 48 名训练有素耐力运动员 9 周干预中，极化组 VO2peak（+11.7%）和力竭时间（+17.4%）改善幅度最大。
+  source_id: stoggl-sperlich-2014-polarized-vs-threshold
+  source_version: '2014'
+  evidence_document_id: tid-polarized-training-evidence-en
+  evidence_section: Key Findings
+  evidence_excerpt: The POL group showed the largest gains in VO2peak (+11.7%), time to exhaustion (+17.4%), and peak velocity/power
+    (+5.1%).
+  knowledge_category: INTENSITY_DISTRIBUTION
+  knowledge_type: EXPERIMENTAL_FINDING
+  training_system: polarized-tid
+  evidence_strength: MODERATE
+  study_quality: RCT_OR_CONTROLLED
+  source_authenticity: PEER_REVIEWED_DOI_VERIFIED
+  individual_applicability: CONTEXT_DEPENDENT
+  target_populations:
+  - competitive
+  target_distances:
+  - 5k
+  - 10k
+  - half_marathon
+  applicable_phases:
+  - BUILD
+  - SPECIFIC
+  known_limitations:
+  - 样本 n=48 且仅 9 周，跨项目混合
+  conflict_topic: polarized_vs_pyramidal
+  conflicting_card_ids:
+  - tid-pyramidal-casado-elite
+  related_card_ids:
+  - tid-polarized-seiler-80-20
+  review_status: VERIFIED
+  reviewed_at: 2026-12-23
+  tags:
+  - polarized
+  - rct
+  - vo2peak
+  human_expert_reviewed: false
+  verification_stage: AUTO_PRIMARY_SOURCE_MATCHED
+- card_id: tid-pyramidal-casado-elite
+  title: 金字塔分布在高水平中长跑年度周期中广泛占优
+  claim: 精英中长跑运动员全年广泛采用 Z1>Z2>Z3 的金字塔分布，并随比赛临近向专项配速演变。
+  source_id: casado-2022-elite-distance-runners-review
+  source_version: '2022'
+  evidence_document_id: tid-polarized-vs-pyramidal-vs-threshold
+  evidence_section: 关键研究证据与分歧
+  evidence_excerpt: 在实际精英中长跑运动员的年度周期中，金字塔分布与极化分布都广泛有效。
+  knowledge_category: INTENSITY_DISTRIBUTION
+  knowledge_type: SYSTEMATIC_REVIEW_META
+  training_system: pyramidal-tid
+  evidence_strength: HIGH
+  study_quality: META_ANALYSIS_OR_GUIDELINE
+  source_authenticity: PEER_REVIEWED_DOI_VERIFIED
+  individual_applicability: CONTEXT_DEPENDENT
+  target_populations:
+  - recreational
+  - competitive
+  - elite
+  target_distances:
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BASE
+  - BUILD
+  - SPECIFIC
+  conflict_topic: polarized_vs_pyramidal
+  conflicting_card_ids:
+  - tid-polarized-seiler-80-20
+  - tid-stoggl-2014-rct
+  related_card_ids:
+  - tid-kenneally-2018-race-pace
+  review_status: VERIFIED
+  reviewed_at: 2026-12-23
+  tags:
+  - pyramidal
+  - intensity-distribution
+  - elite
+  human_expert_reviewed: false
+  verification_stage: AUTO_PRIMARY_SOURCE_MATCHED
+- card_id: tid-kenneally-2018-race-pace
+  title: 以目标比赛配速百分比统一比较不同 TID 模型
+  claim: 按目标比赛配速百分比量化训练强度，有助于跨体系比较金字塔、极化与阈值分布在不同阶段的作用。
+  source_id: kenneally-casado-2018-tid-review
+  source_version: '2018'
+  evidence_document_id: tid-polarized-vs-pyramidal-vs-threshold
+  evidence_section: 关键研究证据与分歧
+  evidence_excerpt: Kenneally 等（2018）系统评价指出金字塔与极化分布均有效，且部分顶级马拉松选手特定阶段采用更高阈值占比。
+  knowledge_category: INTENSITY_DISTRIBUTION
+  knowledge_type: SYSTEMATIC_REVIEW_META
+  training_system: pyramidal-tid
+  evidence_strength: HIGH
+  study_quality: META_ANALYSIS_OR_GUIDELINE
+  source_authenticity: PEER_REVIEWED_DOI_VERIFIED
+  individual_applicability: CONTEXT_DEPENDENT
+  target_populations:
+  - competitive
+  - elite
+  target_distances:
+  - 1500m
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BUILD
+  - SPECIFIC
+  - PEAK
+  related_card_ids:
+  - tid-pyramidal-casado-elite
+  - tid-threshold-marathon-context
+  review_status: VERIFIED
+  reviewed_at: 2026-12-23
+  tags:
+  - intensity-distribution
+  - race-pace
+  human_expert_reviewed: false
+  verification_stage: AUTO_PRIMARY_SOURCE_MATCHED

@@ -26,6 +26,9 @@ from server.knowledge_retrieval.schemas import (
 CORPUS_SCHEMA_VERSION = "1.0.0"
 CORPUS_VERSION = "training-knowledge-1"
 GENERATOR_VERSION = "knowledge-corpus-generator-1.0.0"
+CORPUS_SCHEMA_VERSION_V2 = "2.0.0"
+CORPUS_VERSION_V2 = "training-knowledge-2"
+GENERATOR_VERSION_V2 = "knowledge-corpus-generator-2.0.0"
 
 
 def canonical_json(value: object) -> str:
@@ -102,6 +105,11 @@ def build_manifest(
     chunks: list[KnowledgeChunk],
     *,
     generated_at: datetime | None = None,
+    schema_version: str = CORPUS_SCHEMA_VERSION,
+    corpus_version: str = CORPUS_VERSION,
+    generator_version: str = GENERATOR_VERSION,
+    chunker_version: str = CHUNKER_VERSION,
+    include_extended_metadata: bool = False,
 ) -> CorpusManifest:
     chunk_ids_by_document: dict[str, list[str]] = {}
     for chunk in chunks:
@@ -120,6 +128,18 @@ def build_manifest(
             chunk_ids=sorted(
                 chunk_ids_by_document.get(document.metadata.document_id, [])
             ),
+            **(
+                {
+                    "applicable_phases": document.metadata.applicable_phases,
+                    "valid_from": document.metadata.valid_from,
+                    "valid_until": document.metadata.valid_until,
+                    "reviewed_at": document.metadata.reviewed_at,
+                    "limitations": list(document.metadata.limitations),
+                    "source_type": document.metadata.source_type,
+                }
+                if include_extended_metadata
+                else {}
+            ),
         )
         for document in sorted(
             documents, key=lambda item: item.metadata.document_id
@@ -132,6 +152,30 @@ def build_manifest(
             source_type=source.source_type,
             relative_path=source.relative_path,
             record_sha256=source.record_sha256,
+            **(
+                {
+                    "license_status": source.license_status,
+                    "usage_policy": source.usage_policy,
+                    "license": source.license,
+                    "ingestion_permission": source.ingestion_permission,
+                    "redistribution_permission": source.redistribution_permission,
+                    "corpus_scope": source.corpus_scope,
+                    "verification_status": source.verification_status,
+                    "doi": source.doi,
+                    "pmid": source.pmid,
+                    "pmcid": source.pmcid,
+                    "isbn": source.isbn,
+                    "canonical_url": source.canonical_url,
+                    "edition_or_version": source.edition_or_version or source.edition,
+                    "publication_year": source.publication_year,
+                    "publisher_or_journal": source.publisher_or_journal or source.publisher,
+                    "revoked_at": source.revoked_at,
+                    "revocation_reason": source.revocation_reason,
+                    "superseded_by_source_id": source.superseded_by_source_id,
+                }
+                if include_extended_metadata
+                else {}
+            ),
         )
         for source in sorted(sources, key=lambda item: item.source_id)
     ]
@@ -139,10 +183,10 @@ def build_manifest(
     category_counts = Counter(item.category.value for item in document_records)
     status_counts = Counter(item.status.value for item in document_records)
     return CorpusManifest(
-        schema_version=CORPUS_SCHEMA_VERSION,
-        corpus_version=CORPUS_VERSION,
-        generator_version=GENERATOR_VERSION,
-        chunker_version=CHUNKER_VERSION,
+        schema_version=schema_version,
+        corpus_version=corpus_version,
+        generator_version=generator_version,
+        chunker_version=chunker_version,
         documents=document_records,
         sources=source_records,
         chunks=sorted_chunks,
@@ -150,6 +194,8 @@ def build_manifest(
             document_records,
             source_records,
             sorted_chunks,
+            schema_version=schema_version,
+            chunker_version=chunker_version,
         ),
         generated_at=generated_at or datetime.now(timezone.utc),
         statistics=CorpusStatistics(

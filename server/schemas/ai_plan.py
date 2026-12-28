@@ -139,6 +139,7 @@ class AIPlanDraftDetail(AIPlanDraftRead):
     workouts: list[AIPlanDraftWorkoutRead]
     plan_context: PlanContextRead | None = None
     prescription_validation: dict | None = None
+    knowledge_references: list[dict] = Field(default_factory=list)
 
 
 class AIPlanGenerateResponse(BaseModel):
@@ -150,6 +151,7 @@ class AIPlanGenerateResponse(BaseModel):
     risk_notes: list[str] | None = None
     workouts: list[AIPlanDraftWorkoutRead]
     prescription_validation: dict | None = None
+    knowledge_references: list[dict] = Field(default_factory=list)
 
 
 class AIPlanApplyResponse(BaseModel):

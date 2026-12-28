@@ -1,9 +1,16 @@
 from __future__ import annotations
 
+from datetime import date
 from pathlib import Path
 from typing import Any
 
-from server.knowledge_retrieval.chunker import DeterministicKnowledgeChunker
+from server.knowledge_retrieval.chunker import (
+    CHUNKER_VERSION,
+    CHUNKER_VERSION_V2,
+    DeterministicKnowledgeChunker,
+    DeterministicKnowledgeChunkerV2,
+)
+from server.knowledge_retrieval.admission import is_document_admitted, is_source_admitted
 from server.knowledge_retrieval.enums import KnowledgeDocumentStatus
 from server.knowledge_retrieval.errors import (
     KnowledgeBuildError,
@@ -12,6 +19,12 @@ from server.knowledge_retrieval.errors import (
 )
 from server.knowledge_retrieval.loader import KnowledgeCorpusLoader
 from server.knowledge_retrieval.manifest import (
+    CORPUS_SCHEMA_VERSION,
+    CORPUS_SCHEMA_VERSION_V2,
+    CORPUS_VERSION,
+    CORPUS_VERSION_V2,
+    GENERATOR_VERSION,
+    GENERATOR_VERSION_V2,
     build_manifest,
     load_manifest,
     write_manifest_atomic,
@@ -29,6 +42,7 @@ from server.knowledge_retrieval.validator import KnowledgeCorpusValidator
 
 
 DEFAULT_MANIFEST_PATH = Path("knowledge/manifests/corpus-v1.json")
+DEFAULT_MANIFEST_V2_PATH = Path("knowledge/manifests/corpus-v2.json")
 
 
 class KnowledgeCorpusService:
@@ -39,6 +53,7 @@ class KnowledgeCorpusService:
         repository_root: Path | None = None,
         output_path: Path = DEFAULT_MANIFEST_PATH,
         chunker: DeterministicKnowledgeChunker | None = None,
+        corpus_format: str = "v1",
     ) -> None:
         repository = (repository_root or Path.cwd()).resolve()
         resolved_knowledge = (
@@ -57,9 +72,38 @@ class KnowledgeCorpusService:
             raise KnowledgeBuildError(
                 "Manifest output must be inside knowledge/manifests."
             ) from exc
+        self.corpus_format = corpus_format
         self.loader = KnowledgeCorpusLoader(self.paths)
-        self.chunker = chunker or DeterministicKnowledgeChunker()
+        if chunker is not None:
+            self.chunker = chunker
+        elif corpus_format == "v2":
+            self.chunker = DeterministicKnowledgeChunkerV2()
+        else:
+            self.chunker = DeterministicKnowledgeChunker()
         self.validator = KnowledgeCorpusValidator()
+
+    def _build_manifest_for_format(self, documents, sources, chunks):
+        if self.corpus_format == "v2":
+            return build_manifest(
+                documents,
+                sources,
+                chunks,
+                schema_version=CORPUS_SCHEMA_VERSION_V2,
+                corpus_version=CORPUS_VERSION_V2,
+                generator_version=GENERATOR_VERSION_V2,
+                chunker_version=getattr(self.chunker, "version", CHUNKER_VERSION_V2),
+                include_extended_metadata=True,
+            )
+        return build_manifest(
+            documents,
+            sources,
+            chunks,
+            schema_version=CORPUS_SCHEMA_VERSION,
+            corpus_version=CORPUS_VERSION,
+            generator_version=GENERATOR_VERSION,
+            chunker_version=getattr(self.chunker, "version", CHUNKER_VERSION),
+            include_extended_metadata=False,
+        )
 
     @staticmethod
     def _filter_documents(
@@ -97,7 +141,7 @@ class KnowledgeCorpusService:
 
     def validate(self) -> CorpusManifest:
         documents, sources, chunks = self._current_corpus()
-        manifest = build_manifest(documents, sources, chunks)
+        manifest = self._build_manifest_for_format(documents, sources, chunks)
         self.validator.validate_manifest(manifest)
         if self.output_path.exists():
             existing = load_manifest(self.output_path)
@@ -121,7 +165,7 @@ class KnowledgeCorpusService:
             include_draft=include_draft,
             include_deprecated=include_deprecated,
         )
-        manifest = build_manifest(documents, sources, chunks)
+        manifest = self._build_manifest_for_format(documents, sources, chunks)
         self.validator.validate_manifest(manifest)
         relative_output = self.output_path.relative_to(
             self.paths.repository_root
@@ -222,18 +266,31 @@ class KnowledgeCorpusService:
         self.validate()
         documents, sources, _ = self._current_corpus()
         source_by_id = {source.source_id: source for source in sources}
-        return [
-            {
+        items: list[dict[str, object]] = []
+        today = date.today()
+        for document in documents:
+            source = source_by_id[document.metadata.source_id]
+            if not is_document_admitted(document.metadata, as_of_date=today):
+                continue
+            if not is_source_admitted(source, require_public_redistribution=True):
+                continue
+            entry: dict[str, object] = {
                 "document_key": document.metadata.document_id,
                 "title": document.metadata.title,
                 "category": document.metadata.category.value,
                 "version": document.metadata.knowledge_version,
                 "evidence_level": document.metadata.evidence_level.value,
-                "source": source_by_id[document.metadata.source_id].title,
+                "source": source.title,
                 "limitations": document.metadata.limitations,
             }
-            for document in documents
-        ]
+            if source.doi:
+                entry["doi"] = source.doi
+            if source.verification_status is not None:
+                entry["verification_status"] = source.verification_status.value
+            if source.redistribution_permission is not None:
+                entry["redistribution_permission"] = source.redistribution_permission.value
+            items.append(entry)
+        return items
 
     def read_public_document(self, document_key: str) -> dict[str, object]:
         """Read one allowlisted active corpus document without exposing file metadata."""
@@ -245,9 +302,13 @@ class KnowledgeCorpusService:
         )
         if document is None:
             raise KnowledgeNotFoundError("Published knowledge document was not found.")
+        if not is_document_admitted(document.metadata, as_of_date=date.today()):
+            raise KnowledgeNotFoundError("Published knowledge document is expired or revoked.")
         source_by_id = {source.source_id: source for source in sources}
         source = source_by_id[document.metadata.source_id]
-        return {
+        if not is_source_admitted(source, require_public_redistribution=True):
+            raise KnowledgeNotFoundError("Published knowledge document is restricted or revoked.")
+        payload: dict[str, object] = {
             "document_key": document.metadata.document_id,
             "title": document.metadata.title,
             "category": document.metadata.category.value,
@@ -257,6 +318,13 @@ class KnowledgeCorpusService:
             "content": document.body,
             "limitations": document.metadata.limitations,
         }
+        if source.doi:
+            payload["doi"] = source.doi
+        if source.canonical_url:
+            payload["canonical_url"] = source.canonical_url
+        if source.verification_status is not None:
+            payload["verification_status"] = source.verification_status.value
+        return payload
 
     def inspect_chunk(
         self,

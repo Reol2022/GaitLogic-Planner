@@ -45,6 +45,6 @@ class TrainingKnowledgeBm25Retriever:
             # unbounded, so expose only its monotonic bounded projection; raw
             # scores remain process-local and are never part of the API contract.
             bounded_score = score / (1.0 + score)
-            results.append(KnowledgeRetrievalResult(rank=len(results) + 1, score=round(bounded_score, 8), chunk_id=chunk.chunk_id, document_id=chunk.document_id, title=chunk.title, section=chunk.section, excerpt=chunk.content[:MAX_EXCERPT_CHARS], category=chunk.category, tags=chunk.tags, source_id=chunk.source_id, source_title=source.title, knowledge_version=chunk.knowledge_version, evidence_level=chunk.metadata.evidence_level, relative_path=document.relative_path, limitations=[]))
+            results.append(KnowledgeRetrievalResult(rank=len(results) + 1, score=round(bounded_score, 8), chunk_id=chunk.chunk_id, document_id=chunk.document_id, title=chunk.title, section=chunk.section, excerpt=chunk.content[:MAX_EXCERPT_CHARS], category=chunk.category, tags=chunk.tags, source_id=chunk.source_id, source_title=source.title, knowledge_version=chunk.knowledge_version, evidence_level=chunk.metadata.evidence_level, relative_path=document.relative_path, limitations=list(document.limitations)))
         limitations = [] if results else ["No knowledge chunks matched the requested filters."]
         return KnowledgeRetrievalResponse(query=request.query, results=results, limitations=limitations, index_id=manifest.index_id, corpus_root_hash=manifest.corpus_root_hash)

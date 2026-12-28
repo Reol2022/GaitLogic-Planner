@@ -1,0 +1,531 @@
+cards:
+- card_id: int-billat-vvo2max-aerobic
+  title: 有氧间歇旨在最大化 VO2max 附近有效停留时间
+  claim: Billat 有氧间歇围绕 90–105% vVO2max 调节组时长与休息，最大化 VO2max 附近停留时间并避免早期酸化崩盘。
+  source_id: billat-2001-aerobic-intervals
+  source_version: '2001'
+  evidence_document_id: interval-billat-aerobic-and-anaerobic
+  evidence_section: 有氧间歇（Part I：聚焦 VO2max 附近停留时间）
+  evidence_excerpt: 以 vVO2max 与 MLSS 为生理锚点，最大化跑者在接近 VO2max 区间内的有效累积时间。
+  knowledge_category: INTERVAL
+  knowledge_type: SYSTEMATIC_REVIEW_META
+  training_system: billat-intervals
+  evidence_strength: HIGH
+  study_quality: EXPERT_CONSENSUS_OR_REVIEW
+  source_authenticity: PEER_REVIEWED_DOI_VERIFIED
+  individual_applicability: CONTEXT_DEPENDENT
+  target_populations:
+  - recreational
+  - competitive
+  - elite
+  target_distances:
+  - 1500m
+  - 5k
+  - 10k
+  applicable_phases:
+  - BUILD
+  - SPECIFIC
+  related_card_ids:
+  - int-billat-supramaximal
+  review_status: VERIFIED
+  reviewed_at: 2026-12-23
+  tags:
+  - interval
+  - vvo2max
+  - billat
+  human_expert_reviewed: false
+  verification_stage: AUTO_PRIMARY_SOURCE_MATCHED
+- card_id: int-billat-supramaximal
+  title: 超最大强度无氧间歇（>100% vVO2max）的恢复代价
+  claim: '>100% vVO2max 无氧间歇主要刺激快肌与神经输出，但伴随着高糖原消耗、酸中毒与机械冲击。'
+  source_id: billat-2001-anaerobic-intervals
+  source_version: '2001'
+  evidence_document_id: interval-billat-aerobic-and-anaerobic
+  evidence_section: 无氧与超最大强度间歇（Part II：>100% vVO2max）
+  evidence_excerpt: 大于 100% vVO2max 的超最大强度间歇伴随较高肌糖原消耗、酸中毒与机械冲击。
+  knowledge_category: INTERVAL
+  knowledge_type: SYSTEMATIC_REVIEW_META
+  training_system: billat-intervals
+  evidence_strength: HIGH
+  study_quality: EXPERT_CONSENSUS_OR_REVIEW
+  source_authenticity: PEER_REVIEWED_DOI_VERIFIED
+  individual_applicability: CONTEXT_DEPENDENT
+  target_populations:
+  - competitive
+  - elite
+  target_distances:
+  - 800m
+  - 1500m
+  - 5k
+  applicable_phases:
+  - SPECIFIC
+  - PEAK
+  related_card_ids:
+  - int-billat-vvo2max-aerobic
+  review_status: VERIFIED
+  reviewed_at: 2026-12-23
+  tags:
+  - interval
+  - anaerobic
+  - recovery
+  human_expert_reviewed: false
+  verification_stage: AUTO_PRIMARY_SOURCE_MATCHED
+- card_id: load-srpe-formula
+  title: Session RPE（sRPE）内部负荷量化公式
+  claim: 单次内部负荷（AU）= 训练时长（分钟）× 课后整体 CR-10 RPE；缺失 RPE 必须保留未知，严禁当作 0 负荷。
+  source_id: foster-2001-session-rpe
+  source_version: '2001'
+  evidence_document_id: load-srpe-internal-load-monitoring
+  evidence_section: 核心公式与定义
+  evidence_excerpt: 单次课负荷（AU）= 训练持续时间（分钟）× 课后整体主观疲劳度（CR-10 量表，0–10）。
+  knowledge_category: LOAD_MANAGEMENT
+  knowledge_type: EXECUTABLE_FORMULA
+  training_system: internal-load
+  evidence_strength: HIGH
+  study_quality: COHORT_OR_OBSERVATIONAL
+  source_authenticity: PEER_REVIEWED_DOI_VERIFIED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - novice
+  - recreational
+  - competitive
+  - elite
+  target_distances:
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BASE
+  - BUILD
+  - SPECIFIC
+  - PEAK
+  - RECOVERY
+  units_and_definitions: AU = min × RPE(0-10)
+  allow_deterministic_rule: true
+  related_card_ids:
+  - load-monotony-strain
+  - iq-multi-signal-rpe
+  review_status: VERIFIED
+  reviewed_at: 2026-12-23
+  tags:
+  - load-management
+  - srpe
+  - formula
+  human_expert_reviewed: false
+  verification_stage: AUTO_PRIMARY_SOURCE_MATCHED
+- card_id: load-monotony-strain
+  title: 训练单调性（Monotony）与应变度（Strain）
+  claim: 周日均负荷除以标准差衡量单调性；连续高强度且缺乏高低起伏会显著放大累积疲劳风险。
+  source_id: foster-2001-session-rpe
+  source_version: '2001'
+  evidence_document_id: load-srpe-internal-load-monitoring
+  evidence_section: 核心公式与定义
+  evidence_excerpt: 训练单调性 = 周日均负荷 / 周负荷标准差；训练应变度 = 周总负荷 × 训练单调性。
+  knowledge_category: LOAD_MANAGEMENT
+  knowledge_type: EXECUTABLE_FORMULA
+  training_system: internal-load
+  evidence_strength: MODERATE
+  study_quality: COHORT_OR_OBSERVATIONAL
+  source_authenticity: PEER_REVIEWED_DOI_VERIFIED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - recreational
+  - competitive
+  - elite
+  target_distances:
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BASE
+  - BUILD
+  - SPECIFIC
+  allow_deterministic_rule: true
+  related_card_ids:
+  - load-srpe-formula
+  review_status: VERIFIED
+  reviewed_at: 2026-12-23
+  tags:
+  - load-management
+  - monotony
+  - strain
+  human_expert_reviewed: false
+  verification_stage: AUTO_PRIMARY_SOURCE_MATCHED
+- card_id: load-gabbett-chronic-resilience
+  title: Gabbett 慢性负荷韧性与避免骤增视角
+  claim: 渐进建立的慢性训练负荷可提升运动耐受韧性，但短期急剧负荷突增会升高受伤风险。
+  source_id: gabbett-2016-load-paradox
+  source_version: '2016'
+  evidence_document_id: load-acwr-vs-individual-response
+  evidence_section: 核心争议：ACWR 倡导与方法学批评
+  evidence_excerpt: Gabbett 提出训练-损伤预防悖论与 ACWR 概念，建议避免短期负荷剧烈突增并建立慢性负荷基础。
+  knowledge_category: LOAD_MANAGEMENT
+  knowledge_type: COACHING_PHILOSOPHY
+  training_system: load-monitoring
+  evidence_strength: LOW
+  study_quality: EXPERT_CONSENSUS_OR_REVIEW
+  source_authenticity: PEER_REVIEWED_DOI_VERIFIED
+  individual_applicability: CONTEXT_DEPENDENT
+  target_populations:
+  - recreational
+  - competitive
+  - elite
+  target_distances:
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BASE
+  - BUILD
+  - SPECIFIC
+  conflict_topic: fixed_load_rules_vs_individual_response
+  conflicting_card_ids:
+  - load-impellizzeri-acwr-critique
+  related_card_ids:
+  - load-ioc-multifactorial
+  review_status: VERIFIED
+  reviewed_at: 2026-12-23
+  tags:
+  - load-management
+  - acwr
+  - chronic-load
+  human_expert_reviewed: false
+  verification_stage: AUTO_PRIMARY_SOURCE_MATCHED
+- card_id: load-impellizzeri-acwr-critique
+  title: Impellizzeri 2020：ACWR 存在数学耦合且缺乏因果效度
+  claim: ACWR 存在分子分母数学耦合、统计假象与因果推断缺陷，缺乏充分证据支持用固定 ACWR 阈值预测或降低伤病风险。
+  source_id: impellizzeri-2020-acwr-pitfalls
+  source_version: '2020'
+  evidence_document_id: load-acwr-vs-individual-response
+  evidence_section: 核心争议：ACWR 倡导与方法学批评
+  evidence_excerpt: ACWR 存在数学耦合、统计假象、缺乏有效因果估计及定义歧义等根本缺陷。
+  knowledge_category: LOAD_MANAGEMENT
+  knowledge_type: SYSTEMATIC_REVIEW_META
+  training_system: load-monitoring
+  evidence_strength: HIGH
+  study_quality: EXPERT_CONSENSUS_OR_REVIEW
+  source_authenticity: PEER_REVIEWED_DOI_VERIFIED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - novice
+  - recreational
+  - competitive
+  - elite
+  target_distances:
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BASE
+  - BUILD
+  - SPECIFIC
+  - PEAK
+  conflict_topic: fixed_load_rules_vs_individual_response
+  conflicting_card_ids:
+  - load-gabbett-chronic-resilience
+  related_card_ids:
+  - load-nielsen-novice-30pct
+  review_status: VERIFIED
+  reviewed_at: 2026-12-23
+  tags:
+  - load-management
+  - acwr
+  - critique
+  human_expert_reviewed: false
+  verification_stage: AUTO_PRIMARY_SOURCE_MATCHED
+- card_id: load-ioc-multifactorial
+  title: IOC 2016 共识：多因素负荷监控替代单一比值
+  claim: 伤病风险是多因素交互结果，负荷管理应综合外部量、内部应激、恢复状态与既往伤病史，避免骤增。
+  source_id: soligard-2016-ioc-load-consensus
+  source_version: '2016'
+  evidence_document_id: load-acwr-vs-individual-response
+  evidence_section: 实践建议
+  evidence_excerpt: 结合绝对周跑量增量、单次长距离变化、高强度密度、主观恢复、疼痛与历史耐受度综合评估。
+  knowledge_category: LOAD_MANAGEMENT
+  knowledge_type: INSTITUTIONAL_CONSENSUS
+  training_system: ioc-consensus
+  evidence_strength: HIGH
+  study_quality: META_ANALYSIS_OR_GUIDELINE
+  source_authenticity: OFFICIAL_INSTITUTION_VERIFIED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - novice
+  - recreational
+  - competitive
+  - elite
+  target_distances:
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BASE
+  - BUILD
+  - SPECIFIC
+  - PEAK
+  - RECOVERY
+  related_card_ids:
+  - load-impellizzeri-acwr-critique
+  review_status: VERIFIED
+  reviewed_at: 2026-12-23
+  tags:
+  - ioc
+  - load-management
+  - injury-prevention
+  human_expert_reviewed: false
+  verification_stage: AUTO_PRIMARY_SOURCE_MATCHED
+- card_id: load-nielsen-novice-30pct
+  title: 新手 2 周周跑量增幅 >30% 呈过劳损伤风险升高趋势
+  claim: 874 名新手前瞻性队列中，2 周跑量增幅 >30% 在距离相关过劳损伤上呈现升高趋势（HR=1.59, p=0.07）。
+  source_id: nielsen-2014-weekly-distance-progression
+  source_version: '2014'
+  evidence_document_id: load-acwr-vs-individual-response
+  evidence_section: 固定跑量增幅规则（如 10% / 30%）的证据边界
+  evidence_excerpt: 2 周周跑量增幅 >30% 相较 <10% 在距离相关过劳损伤上呈风险升高趋势（HR=1.59, p=0.07）。
+  knowledge_category: LOAD_MANAGEMENT
+  knowledge_type: EXPERIMENTAL_FINDING
+  training_system: load-monitoring
+  evidence_strength: MODERATE
+  study_quality: COHORT_OR_OBSERVATIONAL
+  source_authenticity: PEER_REVIEWED_DOI_VERIFIED
+  individual_applicability: POPULATION_SPECIFIC
+  target_populations:
+  - novice
+  target_distances:
+  - 5k
+  - 10k
+  applicable_phases:
+  - BASE
+  known_limitations:
+  - 仅限新手样本，且总损伤合并未达统计显著
+  related_card_ids:
+  - err-90km-quality-share-myth
+  - inj-videbaek-incidence
+  review_status: VERIFIED
+  reviewed_at: 2026-12-23
+  tags:
+  - load-management
+  - novice
+  - progression
+  human_expert_reviewed: false
+  verification_stage: AUTO_PRIMARY_SOURCE_MATCHED
+- card_id: err-rhr-cannot-diagnose-ots
+  title: 误区防护：禁止仅凭晨脉升高次数诊断或分级过度训练
+  claim: ECSS/ACSM 共识明确禁止仅依据静息心率（晨脉）升高次数诊断或分级 FOR/NFOR/OTS，必须排除器质性疾病并多系统评估。
+  source_id: meeusen-2013-ecss-acsm-overtraining
+  source_version: '2013'
+  evidence_document_id: recovery-overtraining-consensus
+  evidence_section: 严禁单指标诊断
+  evidence_excerpt: 绝不能仅根据静息心率（晨脉）升高次数或单次幅度就诊断或分级过度训练。
+  knowledge_category: RECOVERY
+  knowledge_type: INSTITUTIONAL_CONSENSUS
+  training_system: ecss-acsm-consensus
+  evidence_strength: HIGH
+  study_quality: META_ANALYSIS_OR_GUIDELINE
+  source_authenticity: OFFICIAL_INSTITUTION_VERIFIED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - novice
+  - recreational
+  - competitive
+  - elite
+  target_distances:
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BASE
+  - BUILD
+  - SPECIFIC
+  - PEAK
+  - RECOVERY
+  error_pattern_guard: rhr_diagnose_overtraining
+  related_card_ids:
+  - rec-for-nfor-ots-stages
+  review_status: VERIFIED
+  reviewed_at: 2026-12-23
+  tags:
+  - overtraining
+  - rhr
+  - medical-boundary
+  - guardrail
+  human_expert_reviewed: false
+  verification_stage: AUTO_PRIMARY_SOURCE_MATCHED
+- card_id: rec-for-nfor-ots-stages
+  title: FOR / NFOR / OTS 三阶段定义与医疗边界
+  claim: 短期恢复即反弹为功能性过度伸展（FOR），持续数周以上停滞为 NFOR，长期严重多系统下降为 OTS；GaitLogic 不做医疗诊断。
+  source_id: meeusen-2013-ecss-acsm-overtraining
+  source_version: '2013'
+  evidence_document_id: recovery-overtraining-consensus
+  evidence_section: 核心原则
+  evidence_excerpt: 明确区分功能性过度伸展（FOR）、非功能性过度伸展（NFOR）与过度训练综合征（OTS）。
+  knowledge_category: RECOVERY
+  knowledge_type: INSTITUTIONAL_CONSENSUS
+  training_system: ecss-acsm-consensus
+  evidence_strength: HIGH
+  study_quality: META_ANALYSIS_OR_GUIDELINE
+  source_authenticity: OFFICIAL_INSTITUTION_VERIFIED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - recreational
+  - competitive
+  - elite
+  target_distances:
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - RECOVERY
+  - BUILD
+  - SPECIFIC
+  related_card_ids:
+  - err-rhr-cannot-diagnose-ots
+  review_status: VERIFIED
+  reviewed_at: 2026-12-23
+  tags:
+  - overtraining
+  - recovery
+  - consensus
+  human_expert_reviewed: false
+  verification_stage: AUTO_PRIMARY_SOURCE_MATCHED
+- card_id: err-hrv-ms-vs-vendor-score
+  title: 误区防护：区分原始 HRV 毫秒值与厂商恢复评分
+  claim: rMSSD（ms / ln rMSSD）是直接副交感指标，而厂商 0–100 恢复/准备度评分是黑盒估算衍生值，二者量纲与定义不可混用。
+  source_id: plews-2013-hrv-endurance-monitoring
+  source_version: '2013'
+  evidence_document_id: recovery-hrv-vs-subjective-monitoring
+  evidence_section: 关键区分：原始 HRV（ms）≠ 厂商恢复评分
+  evidence_excerpt: 原始 HRV 与厂商准备度/恢复评分是完全不同的量纲与定义，不得混用。
+  knowledge_category: RECOVERY
+  knowledge_type: RISK_WARNING
+  training_system: hrv-monitoring
+  evidence_strength: HIGH
+  study_quality: EXPERT_CONSENSUS_OR_REVIEW
+  source_authenticity: PEER_REVIEWED_DOI_VERIFIED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - novice
+  - recreational
+  - competitive
+  - elite
+  target_distances:
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BASE
+  - BUILD
+  - SPECIFIC
+  - PEAK
+  - RECOVERY
+  units_and_definitions: rMSSD (ms) vs vendor readiness score (0-100)
+  error_pattern_guard: confuse_hrv_ms_vendor_score
+  conflict_topic: hrv_rhr_vs_subjective_recovery
+  conflicting_card_ids:
+  - rec-subjective-trumps-single-objective
+  related_card_ids:
+  - rec-hrv-7day-rolling
+  review_status: VERIFIED
+  reviewed_at: 2026-12-23
+  tags:
+  - hrv
+  - rmssd
+  - vendor-score
+  - guardrail
+  human_expert_reviewed: false
+  verification_stage: AUTO_PRIMARY_SOURCE_MATCHED
+- card_id: rec-hrv-7day-rolling
+  title: HRV 应追踪 7 日滚动均值而非单日噪声
+  claim: 单日 HRV 波动噪声大，推荐采用 7 日滚动平均 ln rMSSD 并对照个体最小有效变化（SWC）判断副交感趋势。
+  source_id: plews-2013-hrv-endurance-monitoring
+  source_version: '2013'
+  evidence_document_id: recovery-hrv-vs-subjective-monitoring
+  evidence_section: HRV 与主观指标的对比证据
+  evidence_excerpt: 使用 7 日滚动平均 ln rMSSD 及其与个体基线最小有效变化（SWC）的偏离趋势更可靠。
+  knowledge_category: RECOVERY
+  knowledge_type: SYSTEMATIC_REVIEW_META
+  training_system: hrv-monitoring
+  evidence_strength: MODERATE
+  study_quality: EXPERT_CONSENSUS_OR_REVIEW
+  source_authenticity: PEER_REVIEWED_DOI_VERIFIED
+  individual_applicability: HIGHLY_INDIVIDUALIZED
+  target_populations:
+  - recreational
+  - competitive
+  - elite
+  target_distances:
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BASE
+  - BUILD
+  - SPECIFIC
+  - PEAK
+  - RECOVERY
+  measurement_method: morning-supine-ln-rmssd-7d-rolling
+  related_card_ids:
+  - err-hrv-ms-vs-vendor-score
+  review_status: VERIFIED
+  reviewed_at: 2026-12-23
+  tags:
+  - hrv
+  - ln-rmssd
+  - swc
+  - recovery
+  human_expert_reviewed: false
+  verification_stage: AUTO_PRIMARY_SOURCE_MATCHED
+- card_id: rec-subjective-trumps-single-objective
+  title: Saw 2016：主观自评对负荷变化比单一客观指标更敏感
+  claim: 情绪、压力、睡眠质量、酸痛等主观自评指标比单一晨脉或常见生化指标更敏感且一致地反映急慢性负荷变化。
+  source_id: saw-2016-subjective-monitoring
+  source_version: '2016'
+  evidence_document_id: recovery-subjective-measures-en
+  evidence_section: Key Systematic Review Finding
+  evidence_excerpt: Self-reported subjective measures tracked acute and chronic training load changes with greater sensitivity
+    and consistency than commonly used single objective markers.
+  knowledge_category: RECOVERY
+  knowledge_type: SYSTEMATIC_REVIEW_META
+  training_system: holistic-monitoring
+  evidence_strength: HIGH
+  study_quality: META_ANALYSIS_OR_GUIDELINE
+  source_authenticity: PEER_REVIEWED_DOI_VERIFIED
+  individual_applicability: BROAD_WITH_CAVEATS
+  target_populations:
+  - novice
+  - recreational
+  - competitive
+  - elite
+  target_distances:
+  - 5k
+  - 10k
+  - half_marathon
+  - marathon
+  applicable_phases:
+  - BASE
+  - BUILD
+  - SPECIFIC
+  - PEAK
+  - RECOVERY
+  conflict_topic: hrv_rhr_vs_subjective_recovery
+  conflicting_card_ids:
+  - err-hrv-ms-vs-vendor-score
+  related_card_ids:
+  - rec-hrv-7day-rolling
+  - err-rhr-cannot-diagnose-ots
+  review_status: VERIFIED
+  reviewed_at: 2026-12-23
+  tags:
+  - subjective-monitoring
+  - recovery
+  - systematic-review
+  human_expert_reviewed: false
+  verification_stage: AUTO_PRIMARY_SOURCE_MATCHED

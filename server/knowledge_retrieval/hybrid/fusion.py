@@ -15,14 +15,24 @@ class FusionRank:
 
 
 class ReciprocalRankFusion:
-    """Equal-weight RRF.  Never mixes incomparable dense and BM25 raw scores."""
+    """Weighted rank-only RRF.  Never mixes incomparable dense and BM25 raw scores."""
 
     name = "rrf"
 
-    def __init__(self, *, rank_constant: int = 60) -> None:
+    def __init__(
+        self,
+        *,
+        rank_constant: int = 60,
+        dense_weight: float = 1.0,
+        bm25_weight: float = 1.0,
+    ) -> None:
         if rank_constant < 1:
             raise ValueError("RRF rank_constant must be positive.")
+        if dense_weight < 0 or bm25_weight < 0 or (dense_weight == 0 and bm25_weight == 0):
+            raise ValueError("RRF weights must be non-negative and not both zero.")
         self.rank_constant = rank_constant
+        self.dense_weight = dense_weight
+        self.bm25_weight = bm25_weight
 
     def fuse(
         self,
@@ -33,6 +43,7 @@ class ReciprocalRankFusion:
     ) -> list[FusionRank]:
         if top_k < 1:
             raise ValueError("Fusion top_k must be positive.")
+        weights = {"dense": self.dense_weight, "bm25": self.bm25_weight}
         positions: dict[str, dict[str, int]] = {}
         for source, values in (("dense", dense_chunk_ids), ("bm25", bm25_chunk_ids)):
             for rank, chunk_id in enumerate(values, start=1):
@@ -43,7 +54,10 @@ class ReciprocalRankFusion:
                 chunk_id=chunk_id,
                 dense_rank=item.get("dense"),
                 bm25_rank=item.get("bm25"),
-                fusion_score=sum(1.0 / (self.rank_constant + rank) for rank in item.values()),
+                fusion_score=sum(
+                    weights[source] / (self.rank_constant + rank)
+                    for source, rank in item.items()
+                ),
             )
             for chunk_id, item in positions.items()
         ]

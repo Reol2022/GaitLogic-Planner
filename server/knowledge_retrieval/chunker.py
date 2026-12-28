@@ -14,6 +14,7 @@ from server.knowledge_retrieval.schemas import (
 
 
 CHUNKER_VERSION = "heading-paragraph-v1"
+CHUNKER_VERSION_V2 = "heading-paragraph-v2"
 DEFAULT_MAX_CHARS = 1800
 HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*$")
 LIST_RE = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+")
@@ -275,3 +276,73 @@ class DeterministicKnowledgeChunker:
             for chunk in self.chunk_document(document)
         ]
         return sorted(chunks, key=lambda item: item.chunk_id)
+
+
+class DeterministicKnowledgeChunkerV2(DeterministicKnowledgeChunker):
+    """RAG 2.0 chunker with per-section ordinals and preamble capture.
+
+    Editing or inserting paragraphs in one section no longer shifts chunk IDs
+    of downstream sections in the same document.
+    """
+
+    version = CHUNKER_VERSION_V2
+
+    def chunk_document(self, document: KnowledgeDocument) -> list[KnowledgeChunk]:
+        chunks: list[KnowledgeChunk] = []
+        sections = parse_markdown_sections(document.body)
+        # Capture any preamble prose appearing before the first heading.
+        preamble_lines: list[str] = []
+        for line in document.body.splitlines():
+            if HEADING_RE.match(line):
+                break
+            preamble_lines.append(line)
+        if any(line.strip() for line in preamble_lines):
+            sections = [
+                MarkdownSection(
+                    title="概述",
+                    level=2,
+                    path=("概述",),
+                    lines=tuple(preamble_lines),
+                ),
+                *sections,
+            ]
+        section_counters: dict[str, int] = {}
+        doc_ordinal = 0
+        for section in sections:
+            section_slug = "-".join(_slugify(item) for item in section.path)
+            for piece in _split_section(section, self.max_chars):
+                doc_ordinal += 1
+                section_ordinal = section_counters.get(section_slug, 0) + 1
+                section_counters[section_slug] = section_ordinal
+                heading = f"{'#' * section.level} {section.title}"
+                content = f"{heading}\n\n{piece}".strip()
+                chunks.append(
+                    KnowledgeChunk(
+                        chunk_id=(
+                            f"{document.metadata.document_id}#"
+                            f"{section_slug}#{section_ordinal:03d}"
+                        ),
+                        document_id=document.metadata.document_id,
+                        title=document.metadata.title,
+                        section=section.title,
+                        section_path=list(section.path),
+                        category=document.metadata.category,
+                        tags=document.metadata.tags,
+                        source_id=document.metadata.source_id,
+                        knowledge_version=document.metadata.knowledge_version,
+                        content=content,
+                        content_sha256=content_sha256(content),
+                        ordinal=doc_ordinal,
+                        char_count=len(content),
+                        estimated_token_count=estimate_token_count(content),
+                        metadata=ChunkMetadata(
+                            evidence_level=document.metadata.evidence_level,
+                            source_type=document.metadata.source_type,
+                            language=document.metadata.language,
+                            status=document.metadata.status,
+                            applicable_phases=document.metadata.applicable_phases,
+                            document_path=document.relative_path,
+                        ),
+                    )
+                )
+        return chunks

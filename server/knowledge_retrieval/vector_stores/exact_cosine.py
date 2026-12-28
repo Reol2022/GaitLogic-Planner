@@ -41,6 +41,8 @@ class ExactCosineVectorStore:
         self.path = directory / STORE_FILENAME
         self.expected_dimensions = expected_dimensions
         self._closed = False
+        self._cache_key: tuple[int, int] | None = None
+        self._cached_records: list[VectorRecord] | None = None
 
     def _ensure_open(self) -> None:
         if self._closed:
@@ -49,11 +51,17 @@ class ExactCosineVectorStore:
     def _load(self) -> list[VectorRecord]:
         self._ensure_open()
         try:
+            stat = self.path.stat()
+            cache_key = (stat.st_mtime_ns, stat.st_size)
+            if self._cached_records is not None and self._cache_key == cache_key:
+                return self._cached_records
             payload = json.loads(self.path.read_text(encoding="utf-8"))
             records = _RECORDS_ADAPTER.validate_python(payload)
         except (OSError, ValueError, ValidationError) as exc:
             raise KnowledgeVectorStoreError("Vector store is missing or corrupted.") from exc
         self._validate_records(records)
+        self._cache_key = cache_key
+        self._cached_records = records
         return records
 
     def _validate_records(self, records: list[VectorRecord]) -> None:
@@ -136,3 +144,5 @@ class ExactCosineVectorStore:
 
     def close(self) -> None:
         self._closed = True
+        self._cached_records = None
+        self._cache_key = None

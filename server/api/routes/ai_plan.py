@@ -36,6 +36,7 @@ def assess_plan_context(payload: AIPlanGenerateRequest, db: Session = Depends(ge
 
 def to_generate_response(draft) -> AIPlanGenerateResponse:
     rows,validation = ai_plan_service.draft_prescriptions(draft)
+    refs = ((draft.job.output_json or {}).get("knowledge_references") or []) if draft.job else []
     return AIPlanGenerateResponse(
         job_id=draft.job_id,
         draft_id=draft.id,
@@ -45,6 +46,7 @@ def to_generate_response(draft) -> AIPlanGenerateResponse:
         risk_notes=draft.risk_notes or [],
         workouts=rows,
         prescription_validation=validation,
+        knowledge_references=refs if isinstance(refs, list) else [],
     )
 
 
@@ -108,6 +110,9 @@ def get_ai_plan_draft(
     saved_context = (draft.job.input_json or {}).get('plan_context') if draft.job and draft.job.user_id == current_user.id else None
     if saved_context:
         result.plan_context = PlanContextRead.model_validate(saved_context)
+    saved_refs = ((draft.job.output_json or {}).get('knowledge_references') or []) if draft.job and draft.job.user_id == current_user.id else []
+    if isinstance(saved_refs, list):
+        result.knowledge_references = saved_refs
     return result
 
 
