@@ -54,6 +54,18 @@
   --hero-bar: #7c5c4a;
   --hero-rule: rgba(255, 255, 255, 0.15);
 
+  /* Rolling Mileage Hero Card (Light warm gradient; dark mode injected by useTheme) */
+  --mileage-hero-bg-start: #fffcf8;
+  --mileage-hero-bg-end: #ffefe0;
+  --mileage-hero-border: rgba(238, 106, 36, 0.18);
+  --mileage-hero-ink: #1f242c;
+  --mileage-hero-muted: #635b55;
+  --mileage-hero-bar: #6ec5b8;
+  --mileage-hero-bar-active: #ee6a24;
+  --mileage-hero-grid: rgba(31, 36, 44, 0.10);
+  --mileage-hero-seg-bg: rgba(31, 36, 44, 0.06);
+  --mileage-hero-badge-bg: rgba(238, 106, 36, 0.12);
+
   /* Status Semantics */
   --ok: #0d9488;
   --ok-bg: rgba(13, 148, 136, 0.11);
@@ -111,16 +123,29 @@
   --scroll-p: 0;
   --scroll-y: 0;
 
-  /* Motion Tokens */
+  /* Motion Tokens (mirrored from @gaitlogic/shared/motion) */
+  --dur-micro: 110ms;
   --dur-instant: 120ms;
   --dur-fast: 180ms;
-  --dur-base: 260ms;
-  --dur-slow: 360ms;
-  --dur-spring: 380ms;
+  --dur-base: 240ms;
+  --dur-page: 260ms;
+  --dur-sheet: 320ms;
+  --dur-chart: 320ms;
+  --dur-chart-update: 260ms;
+  --dur-theme: 240ms;
+  --dur-slow: 340ms;
+  --dur-spring: 360ms;
+  --standard: cubic-bezier(0.2, 0, 0, 1);
   --curve: cubic-bezier(0.22, 0.68, 0.2, 1);
   --spring: cubic-bezier(0.32, 1.28, 0.52, 1);
+  --spring-snappy: cubic-bezier(0.22, 0.68, 0.2, 1);
   --decel: cubic-bezier(0, 0, 0.2, 1);
   --accel: cubic-bezier(0.4, 0, 1, 1);
+  --press-scale: 0.97;
+  --press-scale-tight: 0.94;
+  --press-scale-card: 0.985;
+  --route-peer-y: 6px;
+  --route-slide-x: 16px;
 
   /* Z-index Hierarchy */
   --z-ambient: 0;
@@ -166,15 +191,31 @@ html.theme-transitioning .gl-theme-root,
 html.theme-transitioning .gl-sidebar,
 html.theme-transitioning .gl-scroll-header,
 html.theme-transitioning .gl-training-card,
+html.theme-transitioning .gl-mileage-hero,
+html.theme-transitioning .gl-chart-card,
+html.theme-transitioning .gl-kpi-card,
+html.theme-transitioning .gl-wb-kpi-card,
+html.theme-transitioning .gl-recent-act-row,
+html.theme-transitioning .gl-today-act-row,
+html.theme-transitioning .gl-review-card,
+html.theme-transitioning .gl-quick-card,
+html.theme-transitioning .gl-cal-panel,
+html.theme-transitioning .gl-cal-detail,
+html.theme-transitioning .gl-cs-card,
+html.theme-transitioning .gl-act-card,
 html.theme-transitioning .gl-coach-main,
 html.theme-transitioning .gl-coach-rail,
+html.theme-transitioning .gl-composer__bar,
 html.theme-transitioning .gl-mobile-dock,
+html.theme-transitioning .gl-notif-popover,
+html.theme-transitioning .gl-dialog-panel,
+html.theme-transitioning .gl-sheet-box,
 html.theme-transitioning .gl-btn-primary,
 html.theme-transitioning .gl-btn-secondary,
 html.theme-transitioning .gl-notice-strip,
 html.theme-transitioning .gl-session-item {
   transition-property: background-color, border-color, color, box-shadow;
-  transition-duration: 240ms;
+  transition-duration: var(--dur-theme);
   transition-timing-function: var(--curve);
 }
 
@@ -254,7 +295,7 @@ summary:focus-visible {
 .gl-btn-primary:active:not(:disabled),
 .gl-btn-secondary:active:not(:disabled),
 .gl-btn-ghost:active:not(:disabled) {
-  transform: scale(0.965);
+  opacity: 0.86;
 }
 
 .gl-btn-primary:disabled,

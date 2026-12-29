@@ -401,6 +401,11 @@ function renderDistanceChart() {
   });
 }
 
+function cssVar(name: string, fallback: string) {
+  if (typeof window === "undefined") return fallback;
+  return window.getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
+}
+
 function renderTypeChart() {
   if (!typeChartRef.value || !summary.value || hasNoWorkoutData.value) return;
   typeChart ||= echarts.init(typeChartRef.value);
@@ -427,7 +432,7 @@ function renderTypeChart() {
             type: "pie",
             radius: ["52%", "74%"],
             center: ["50%", "44%"],
-            itemStyle: { borderColor: "#ffffff", borderWidth: 2, borderRadius: 4 },
+            itemStyle: { borderColor: cssVar("--paper", "#ffffff"), borderWidth: 2, borderRadius: 4 },
             data,
             label: { color: CHART_COLORS.textSecondary, fontSize: 12, fontFamily: CHART_FONT_FAMILY, formatter: "{b} {d}%" },
           },
@@ -477,7 +482,7 @@ function renderStatusChart() {
         type: "pie",
         radius: ["50%", "72%"],
         center: ["50%", "44%"],
-        itemStyle: { borderColor: "#ffffff", borderWidth: 2, borderRadius: 4 },
+        itemStyle: { borderColor: cssVar("--paper", "#ffffff"), borderWidth: 2, borderRadius: 4 },
         data: statusRows.value,
         label: { color: CHART_COLORS.textSecondary, fontSize: 12, fontFamily: CHART_FONT_FAMILY, formatter: "{b} {c}" },
       },
@@ -507,7 +512,7 @@ function renderHealthChart() {
         { name: "RPE 强度", max: 100 },
         { name: "疼痛信号", max: 100 },
       ],
-      splitArea: { areaStyle: { color: ["#ffffff", "#f8fafc"] } },
+      splitArea: { areaStyle: { color: [cssVar("--paper", "#ffffff"), cssVar("--wash", "#f8fafc")] } },
       splitLine: { lineStyle: { color: CHART_COLORS.axisLine } },
       axisLine: { lineStyle: { color: CHART_COLORS.axisLine } },
       axisName: { color: CHART_COLORS.textSecondary, fontSize: 12, fontFamily: CHART_FONT_FAMILY },
@@ -691,7 +696,7 @@ onBeforeUnmount(() => {
   height: 40px;
   margin-bottom: 14px;
   border-radius: var(--gl-radius-sm);
-  color: #ffffff;
+  color: var(--on);
   font-size: 12px;
   font-weight: 800;
 }

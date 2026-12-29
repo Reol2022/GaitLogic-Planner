@@ -58,17 +58,24 @@
         <el-button type="primary" @click="router.push('/today')">回到今日训练</el-button>
       </el-empty>
     </section>
+
+    <div id="mcp-proposals" class="task-proposals-wrap">
+      <TrainingPlanWriteInbox :hide-when-empty="true" @refresh="handleProposalsRefresh" />
+    </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
-import { useRouter } from "vue-router";
+import { computed, nextTick, onMounted, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import { Bell, Calendar, CircleCheck, Connection, EditPen, Warning } from "@element-plus/icons-vue";
 import { ElMessage } from "element-plus";
 import { completeTodo, getTodos } from "@/api/simplifiedWorkflow";
+import { notifyStateChanged } from "@/composables/useNotifications";
+import TrainingPlanWriteInbox from "@/components/TrainingPlanWriteInbox.vue";
 import type { TaskItem } from "@/types/models";
 
+const route = useRoute();
 const router = useRouter();
 const loading = ref(false);
 const tasks = ref<TaskItem[]>([]);
@@ -105,7 +112,21 @@ function goTask(task: TaskItem) {
 async function dismissTask(taskKey: string) {
   const response = await completeTodo(taskKey);
   tasks.value = response.items;
+  notifyStateChanged();
   ElMessage.success("已从当前列表移除");
+}
+
+function handleProposalsRefresh() {
+  notifyStateChanged();
+  void load();
+}
+
+function scrollToProposalsIfRequested() {
+  if (route.query.section === "proposals") {
+    void nextTick(() => {
+      document.getElementById("mcp-proposals")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  }
 }
 
 async function load() {
@@ -113,10 +134,18 @@ async function load() {
   try {
     const response = await getTodos();
     tasks.value = response.items;
+    scrollToProposalsIfRequested();
   } finally {
     loading.value = false;
   }
 }
+
+watch(
+  () => route.query.section,
+  () => {
+    scrollToProposalsIfRequested();
+  },
+);
 
 onMounted(load);
 </script>
@@ -138,18 +167,18 @@ onMounted(load);
   padding: 14px 16px;
   border: 1px solid var(--card-border);
   border-radius: var(--card-radius);
-  background: #ffffff;
+  background: var(--paper);
   box-shadow: var(--card-shadow);
 }
 
 .summary-strip strong {
-  color: #172033;
+  color: var(--ink);
   font-size: 24px;
 }
 
 .summary-strip span,
 .task-main p {
-  color: #667085;
+  color: var(--mut);
   font-size: 13px;
 }
 
@@ -187,8 +216,8 @@ onMounted(load);
   width: 40px;
   height: 40px;
   border-radius: 8px;
-  background: #edf5ff;
-  color: #1976d2;
+  background: var(--soft);
+  color: var(--vivid);
   font-size: 20px;
 }
 
@@ -205,7 +234,7 @@ onMounted(load);
 
 .task-title strong {
   overflow: hidden;
-  color: #172033;
+  color: var(--ink);
   font-size: 15px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -223,10 +252,6 @@ onMounted(load);
 }
 
 @media (max-width: 768px) {
-  .task-center-page {
-    padding: 14px;
-  }
-
   .summary-strip {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }

@@ -14,42 +14,44 @@
     </template>
   </span>
 
-  <div
-    v-if="selected"
-    class="term-overlay"
-    role="dialog"
-    aria-modal="false"
-    :aria-label="`${selected.name_zh} 术语说明`"
-    @click.self="selected = null"
-  >
-    <div class="term-popover gl-glass gl-glass--liquid" @click.stop>
-      <header class="term-popover-head">
-        <div class="term-title-group">
-          <span v-if="selected.category" class="term-category">{{ categoryLabel(selected.category) }}</span>
-          <h4>{{ selected.name_zh }} <small v-if="selected.name_en && selected.name_en !== selected.name_zh">{{ selected.name_en }}</small></h4>
-        </div>
-        <button type="button" class="term-close" aria-label="关闭术语说明" @click="selected = null">×</button>
-      </header>
+  <Teleport to="body">
+    <div
+      v-if="selected"
+      class="term-overlay"
+      role="dialog"
+      aria-modal="false"
+      :aria-label="`${selected.name_zh} 术语说明`"
+      @click.self="selected = null"
+    >
+      <div class="term-popover gl-glass gl-glass--liquid" @click.stop>
+        <header class="term-popover-head">
+          <div class="term-title-group">
+            <span v-if="selected.category" class="term-category">{{ categoryLabel(selected.category) }}</span>
+            <h4>{{ selected.name_zh }} <small v-if="selected.name_en && selected.name_en !== selected.name_zh">{{ selected.name_en }}</small></h4>
+          </div>
+          <button type="button" class="term-close" aria-label="关闭术语说明" @click="selected = null">×</button>
+        </header>
 
-      <p class="term-definition">{{ selected.definition }}</p>
+        <p class="term-definition">{{ selected.definition }}</p>
 
-      <div class="term-sections">
-        <div v-if="selected.applicability" class="term-box">
-          <strong>适用条件</strong>
-          <p>{{ selected.applicability }}</p>
+        <div class="term-sections">
+          <div v-if="selected.applicability" class="term-box">
+            <strong>适用条件</strong>
+            <p>{{ selected.applicability }}</p>
+          </div>
+          <div v-if="selected.common_misconceptions" class="term-box is-caution">
+            <strong>常见误解</strong>
+            <p>{{ selected.common_misconceptions }}</p>
+          </div>
         </div>
-        <div v-if="selected.common_misconceptions" class="term-box is-caution">
-          <strong>常见误解</strong>
-          <p>{{ selected.common_misconceptions }}</p>
-        </div>
+
+        <footer class="term-footer">
+          <span>{{ selected.source_ids.join(" · ") }}</span>
+          <span>v{{ selected.version }} · 通用术语说明</span>
+        </footer>
       </div>
-
-      <footer class="term-footer">
-        <span>{{ selected.source_ids.join(" · ") }}</span>
-        <span>v{{ selected.version }} · 通用术语说明</span>
-      </footer>
     </div>
-  </div>
+  </Teleport>
 </template>
 
 <script setup lang="ts">
@@ -142,7 +144,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
   justify-content: space-between;
   gap: 12px;
   padding-bottom: 12px;
-  border-bottom: 1px solid var(--gl-border-subtle);
+  border-bottom: 1px solid var(--rule);
 }
 
 .term-title-group {
@@ -153,25 +155,25 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
   display: inline-block;
   margin-bottom: 6px;
   padding: 2px 8px;
-  border-radius: var(--gl-radius-pill);
-  background: var(--gl-primary-soft);
-  color: var(--gl-primary-strong);
+  border-radius: var(--radius-pill);
+  background: var(--soft);
+  color: var(--a);
   font-size: 11px;
-  font-weight: 650;
+  font-weight: 680;
 }
 
 .term-popover-head h4 {
   margin: 0;
-  color: var(--gl-text-primary);
+  color: var(--ink);
   font-size: 16px;
-  font-weight: 700;
+  font-weight: 720;
   line-height: 1.35;
 }
 
 .term-popover-head h4 small {
   display: inline-block;
   margin-left: 4px;
-  color: var(--gl-text-muted);
+  color: var(--mut);
   font-size: 12px;
   font-weight: 500;
 }
@@ -179,26 +181,26 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
 .term-close {
   display: inline-grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
   flex-shrink: 0;
-  border: 1px solid var(--gl-border);
-  border-radius: var(--gl-radius-sm);
-  background: var(--gl-bg-subtle);
-  color: var(--gl-text-secondary);
+  border: 0;
+  border-radius: 50%;
+  background: var(--wash);
+  color: var(--mut);
   font-size: 18px;
   line-height: 1;
   cursor: pointer;
 }
 
 .term-close:hover {
-  background: var(--gl-bg-muted);
-  color: var(--gl-text-primary);
+  background: var(--tint);
+  color: var(--ink);
 }
 
 .term-definition {
   margin: 12px 0;
-  color: var(--gl-text-primary);
+  color: var(--ink);
   font-size: 14px;
   line-height: 1.7;
 }
@@ -210,28 +212,28 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
 
 .term-box {
   padding: 10px 12px;
-  border: 1px solid var(--gl-border-subtle);
-  border-left: 3px solid var(--gl-brand);
-  border-radius: var(--gl-radius-sm);
-  background: var(--gl-bg-subtle);
+  border: 1px solid var(--rule);
+  border-left: 3px solid var(--vivid);
+  border-radius: var(--radius-sm);
+  background: var(--wash);
 }
 
 .term-box.is-caution {
-  border-left-color: var(--gl-warning);
-  background: var(--gl-warning-bg);
+  border-left-color: var(--warn);
+  background: var(--warn-bg);
 }
 
 .term-box strong {
   display: block;
   margin-bottom: 4px;
-  color: var(--gl-text-primary);
+  color: var(--ink);
   font-size: 12px;
   font-weight: 700;
 }
 
 .term-box p {
   margin: 0;
-  color: var(--gl-text-secondary);
+  color: var(--mut);
   font-size: 13px;
   line-height: 1.6;
 }
@@ -243,8 +245,8 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
   gap: 6px 12px;
   margin-top: 14px;
   padding-top: 10px;
-  border-top: 1px solid var(--gl-border-subtle);
-  color: var(--gl-text-muted);
+  border-top: 1px solid var(--rule);
+  color: var(--dim);
   font-size: 11px;
 }
 
@@ -256,7 +258,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
 
   .term-popover {
     width: 100%;
-    border-radius: var(--gl-radius-lg) var(--gl-radius-lg) 0 0;
+    border-radius: var(--radius-xl) var(--radius-xl) 0 0;
     padding: 18px 18px calc(22px + env(safe-area-inset-bottom, 0px));
   }
 }

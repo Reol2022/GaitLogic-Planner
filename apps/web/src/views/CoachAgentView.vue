@@ -8,23 +8,15 @@
     }"
     :style="viewportStyle"
   >
-    <!-- Center Main Chat Column (DOM-first for accessibility; visually centered via CSS order) -->
+    <!-- Primary Continuous Coach Chat Column -->
     <main class="chat-panel gl-coach-main">
-      <!-- Compact Workspace Header -->
+      <!-- Desktop Workspace Header (Hidden on mobile so mobile has ONE single topbar) -->
       <header class="coach-chat-header gl-coach-head">
         <div class="gilo-heading">
-          <button
-            v-if="!isDesktop"
-            type="button"
-            class="gl-head-icon-btn"
-            aria-label="历史与话题"
-            @click="drawerOpen = true"
-          >
-            <AppIcon name="menu" :size="18" />
-          </button>
           <GiloAvatar />
           <div class="gl-head-copy">
             <h1>和 Gilo 聊训练</h1>
+            <p class="gilo-tagline">持续陪伴你的私人智能教练</p>
           </div>
         </div>
 
@@ -32,27 +24,12 @@
           <button
             type="button"
             class="gl-ctx-toggle"
-            :class="{ 'is-active': isDesktop ? contextPanelOpen : contextSheetOpen }"
-            @click="isDesktop ? (contextPanelOpen = !contextPanelOpen) : (contextSheetOpen = true)"
+            :class="{ 'is-active': contextPanelOpen }"
+            :aria-expanded="contextPanelOpen"
+            @click="contextPanelOpen = !contextPanelOpen"
           >
             <AppIcon name="pulse" :size="14" />
-            <span>训练上下文</span>
-          </button>
-          <button
-            type="button"
-            class="gl-head-history-btn"
-            @click="drawerOpen = true"
-          >
-            历史与话题
-          </button>
-          <button
-            v-if="entryPrompt && shortViewport"
-            type="button"
-            class="gl-btn-secondary gl-btn-xs"
-            :disabled="sending || preparingEntry"
-            @click="prepareContextConversation"
-          >
-            带入问题
+            <span>{{ contextPanelOpen ? '收起上下文' : '训练上下文' }}</span>
           </button>
         </div>
       </header>
@@ -64,11 +41,11 @@
       />
 
       <!-- Contextual Entry Banner from Today/Training -->
-      <section v-if="entryPrompt && !shortViewport" class="context-entry gl-context-banner" aria-label="来自训练页面的问题">
-        <div>
-          <strong>带着当前训练问题开始</strong>
+      <section v-if="entryPrompt" class="context-entry gl-context-banner" aria-label="来自训练页面的问题">
+        <div class="gl-context-banner__copy">
+          <strong>带着当前训练问题继续聊</strong>
           <p>{{ entryPrompt }}</p>
-          <small>仅准备问题；发送后会重新查询你有权访问的事实，不自动修改计划。</small>
+          <small v-if="!shortViewport">仅填入输入框；发送后会重新读取当前训练事实，不会自动修改课表。</small>
         </div>
         <button
           type="button"
@@ -76,13 +53,18 @@
           :disabled="sending || preparingEntry"
           @click="prepareContextConversation"
         >
-          放入新对话
+          放入对话
         </button>
       </section>
 
-      <!-- Chat Message Stream -->
+      <!-- Loading state before primary conversation resolves -->
       <div v-if="!activeConversationId" class="empty-chat gl-empty-wrap">
-        <GiloWelcome :disabled="sending || startingPrompt" @select="startWithPrompt" />
+        <div v-if="initializing" class="gl-skel-stack" style="width: 100%; max-width: 760px" aria-busy="true">
+          <div class="gl-skeleton" style="height: 22px; width: 38%" />
+          <div class="gl-skeleton" style="height: 76px; width: 88%" />
+          <div class="gl-skeleton" style="height: 52px; width: 64%; align-self: flex-end" />
+        </div>
+        <GiloWelcome v-else :disabled="sending || startingPrompt" @select="startWithPrompt" />
       </div>
 
       <template v-else>
@@ -100,7 +82,7 @@
             </div>
 
             <template v-else>
-              <div class="gl-stream-top-actions">
+              <div v-if="nextBefore || browsingHistory" class="gl-stream-top-actions">
                 <button
                   v-if="nextBefore"
                   type="button"
@@ -167,77 +149,96 @@
                       {{ item.lifecycle === 'cancelled' ? '本轮已停止，未保存模型回答。' : '本轮回复未能完成，可重试。' }}
                     </p>
 
-                    <!-- Progressive disclosure: Facts, Warnings, Structured Response, Limitations, Evidence -->
+                    <!-- Keep real high-risk warnings visible -->
                     <div v-if="item.role === 'assistant' && item.warnings.length" class="notice-list warning">
                       <p v-for="notice in item.warnings" :key="notice.code">{{ notice.message }}</p>
                     </div>
 
+                    <!-- Structured response cards & proposals (knowledge_citation cards deduplicated into collapsed block below) -->
                     <CoachStructuredResponse
                       v-if="item.role === 'assistant' && item.status === 'completed'"
                       :presentation="item.presentation"
+                      :hide-knowledge-blocks="true"
                       :disabled="sending || !!restoredTurn"
                       @question="sendSuggested(item.id, $event)"
                       @proposal="router.push({ path: '/adaptive-weekly-review', query: { proposal_id: String($event) } })"
                     />
 
-                    <div v-if="item.role === 'assistant' && (item.training_fact_context || item.limitations.length || item.evidence_refs.length)" class="gl-evidence-chain">
-                      <details v-if="item.training_fact_context" class="fact-details gl-ev-item">
-                        <summary>训练事实与统计口径</summary>
-                        <div class="gl-ev-body">
-                          <p>
-                            {{ item.training_fact_context.range_label }}：
-                            {{ item.training_fact_context.range_start }} 至 {{ item.training_fact_context.range_end }}
-                            （数据截至 {{ item.training_fact_context.as_of }}）
-                          </p>
-                          <p v-if="item.training_fact_context.sources.length">
-                            来源：{{ item.training_fact_context.sources.join('、') }}
-                          </p>
-                          <p v-if="item.training_fact_context.gaps.length">
-                            数据缺口：{{ item.training_fact_context.gaps.join('、') }}
-                          </p>
-                          <p v-for="issue in item.training_fact_context.issues" :key="issue.code">
-                            {{ issue.message }}
-                          </p>
+                    <!-- Unified Collapsed Knowledge Evidence (deduplicated, default collapsed, smooth accordion) -->
+                    <div v-if="item.role === 'assistant' && dedupedEvidence(item).length" class="gl-evidence-chain evidence-details">
+                      <button
+                        type="button"
+                        class="gl-ev-trigger"
+                        :aria-expanded="isEvidenceOpen(item.id)"
+                        @click="toggleEvidence(item.id)"
+                      >
+                        <span>训练知识依据（{{ dedupedEvidence(item).length }}）</span>
+                        <span class="gl-ev-caret" :class="{ 'is-open': isEvidenceOpen(item.id) }" aria-hidden="true">▾</span>
+                      </button>
+                      <div class="gl-accordion-body" :class="{ 'is-open': isEvidenceOpen(item.id) }">
+                        <div class="gl-accordion-inner">
+                          <div class="gl-ev-body">
+                            <article
+                              v-for="reference in dedupedEvidence(item)"
+                              :key="evidenceKey(reference)"
+                              class="gl-ev-ref"
+                            >
+                              <div class="gl-ev-ref__head">
+                                <strong>{{ reference.title }}</strong>
+                                <span v-if="reference.evidence_level" class="gl-badge gl-ev-level">
+                                  {{ evidenceLevelLabel(reference.evidence_level) }}
+                                </span>
+                              </div>
+                              <p v-if="reference.source_title || reference.section" class="gl-ev-ref__src">
+                                {{ [reference.source_title, reference.section, reference.knowledge_version].filter(Boolean).join(' · ') }}
+                              </p>
+                              <p v-if="reference.excerpt" class="gl-ev-ref__excerpt">{{ reference.excerpt }}</p>
+                              <p v-if="reference.doi" class="evidence-meta">DOI: {{ reference.doi }}</p>
+                              <p v-if="reference.applicability_notes?.length" class="evidence-meta">
+                                适用说明：{{ reference.applicability_notes.join('；') }}
+                              </p>
+                              <p v-if="reference.conflict_notices?.length" class="evidence-meta">
+                                争议提示：{{ reference.conflict_notices.join('；') }}
+                              </p>
+                              <p v-if="reference.limitations?.length" class="evidence-meta">
+                                参考范围：{{ reference.limitations.join('；') }}
+                              </p>
+                            </article>
+                          </div>
                         </div>
-                      </details>
-
-                      <details v-if="item.limitations.length" class="notice-list limitation gl-ev-item">
-                        <summary>数据缺口与回答限制（{{ item.limitations.length }}）</summary>
-                        <div class="gl-ev-body">
-                          <p v-for="notice in item.limitations" :key="notice.code">{{ notice.message }}</p>
-                        </div>
-                      </details>
-
-                      <details v-if="item.evidence_refs.length" class="evidence-details gl-ev-item">
-                        <summary>训练知识依据（{{ item.evidence_refs.length }}）</summary>
-                        <div class="gl-ev-body">
-                          <p v-for="reference in item.evidence_refs" :key="reference.document_id + reference.section">
-                            <strong>{{ reference.title }}</strong>：{{ reference.excerpt }}
-                            <span v-if="reference.doi" class="evidence-meta">（DOI: {{ reference.doi }}）</span>
-                            <span v-if="reference.applicability_notes?.length" class="evidence-meta"> · {{ reference.applicability_notes.join('；') }}</span>
-                            <span v-if="reference.conflict_notices?.length" class="evidence-meta"> · 争议提示：{{ reference.conflict_notices.join('；') }}</span>
-                          </p>
-                        </div>
-                      </details>
+                      </div>
                     </div>
 
+                    <!-- Refined Action Toolbar -->
                     <div class="gl-msg-foot">
                       <button
                         v-if="item.role === 'assistant' && item.content"
                         type="button"
-                        class="turn-erase"
+                        class="gl-msg-action"
                         @click="copyText(item.content)"
                       >
-                        复制
+                        <AppIcon name="copy" :size="13" />
+                        <span>复制</span>
+                      </button>
+                      <button
+                        v-if="canRegenerate(item, index)"
+                        type="button"
+                        class="gl-msg-action"
+                        :disabled="sending || !!restoredTurn"
+                        @click="regenerateTurn(index)"
+                      >
+                        <AppIcon name="refresh" :size="13" />
+                        <span>重新生成</span>
                       </button>
                       <button
                         v-if="item.role === 'user' && !item.id.startsWith('local-')"
-                        class="turn-erase"
+                        class="gl-msg-action gl-msg-action--danger"
                         type="button"
                         :disabled="sending || !!restoredTurn"
                         @click="eraseTurn(item.id)"
                       >
-                        删除此轮
+                        <AppIcon name="trash" :size="13" />
+                        <span>删除此轮</span>
                       </button>
                     </div>
                   </div>
@@ -247,9 +248,25 @@
           </div>
         </div>
 
-        <!-- Floating Bottom Composer Dock -->
+        <!-- Floating Liquid Glass Composer Dock -->
         <div class="gl-composer-dock">
-          <div v-if="submitError" class="submit-error gl-err-strip">
+          <Transition name="gl-pill-pop">
+            <button
+              v-if="userScrolledUp"
+              type="button"
+              class="gl-scroll-bottom-pill gl-glass gl-glass--frosted"
+              @click="returnToBottom"
+            >
+              <span>{{ sending ? '↓ 有新回复 · 回到底部' : '↓ 回到底部' }}</span>
+            </button>
+          </Transition>
+          <div v-if="restoredTurn" class="submit-error gl-err-strip">
+            <span>上一轮回答尚在处理或待核对，请勿重复发送。</span>
+            <button type="button" class="gl-btn-secondary gl-btn-xs" :disabled="checkingRestored" @click="checkRestoredTurn">
+              {{ checkingRestored ? '核对中…' : '核对本轮状态与消息' }}
+            </button>
+          </div>
+          <div v-else-if="submitError" class="submit-error gl-err-strip">
             <span>{{ submitError }}</span>
             <button v-if="retryPayload" type="button" class="gl-btn-secondary gl-btn-xs" @click="retryLastMessage">重试</button>
           </div>
@@ -306,7 +323,7 @@
               type="textarea"
               :autosize="{ minRows: 1, maxRows: 5 }"
               maxlength="4000"
-              placeholder="洛教练，帮我看看最近的训练…"
+              placeholder="问 Gilo：今天的训练、负荷或配速…"
               :disabled="sending || !!restoredTurn"
               aria-label="发送给 AI 教练的消息"
               class="gl-composer-el-input"
@@ -335,133 +352,13 @@
               </button>
             </div>
           </form>
-          <p class="gl-composer-disclaimer">建议仅供训练参考，不替代医疗诊断；Enter 发送，Shift + Enter 换行。</p>
+          <p class="gl-composer-disclaimer">仅供参考，不替代医疗诊断；Enter 发送，Shift + Enter 换行。</p>
         </div>
       </template>
     </main>
 
-    <!-- Desktop Left Rail: Persistent Conversations & In-thread Search (visually placed left via CSS grid-column) -->
-    <aside v-if="isDesktop" class="gl-coach-rail gl-coach-rail--left">
-      <form v-if="activeConversationId" class="gl-rail-search" @submit.prevent="findHistory">
-        <AppIcon name="search" :size="14" color="var(--dim)" />
-        <input
-          v-model="historyKeyword"
-          aria-label="搜索当前会话"
-          placeholder="搜索当前会话…"
-          maxlength="80"
-        />
-        <button
-          v-if="historyKeyword.trim().length >= 2"
-          type="submit"
-          class="gl-rail-search__go"
-        >
-          查找
-        </button>
-      </form>
-
-      <div v-if="historyResults !== null" class="gl-history-hits">
-        <div class="gl-history-hits__bar">
-          <span>搜索结果 ({{ historyResults.length }})</span>
-          <button type="button" class="gl-link-btn" @click="historyResults = null; historyKeyword = ''">清空</button>
-        </div>
-        <p v-if="!historyResults.length" class="gl-rail-empty">本会话没有找到匹配消息。</p>
-        <button
-          v-for="row in historyResults"
-          :key="row.id"
-          type="button"
-          class="gl-hit-row"
-          @click="openHistory(row.id)"
-        >
-          <small>{{ messageDate(row) }}</small>
-          <span>{{ row.content?.slice(0, 72) }}</span>
-        </button>
-      </div>
-
-      <div class="gl-rail-scroll">
-        <button
-          v-if="defaultId"
-          type="button"
-          class="gl-primary-thread-btn"
-          :class="{ 'is-active': activeConversationId === defaultId }"
-          @click="selectConversation(defaultId)"
-        >
-          <AppIcon name="gilo" :size="15" />
-          <span>回到主对话</span>
-        </button>
-
-        <form
-          v-if="renamingConversation"
-          class="gl-inline-action-card"
-          data-testid="coach-rename-form"
-          @submit.prevent="submitRenameConversation"
-          @keydown.esc.prevent="cancelRenameConversation"
-        >
-          <label class="gl-inline-action-label" for="coach-rename-desktop">重命名对话</label>
-          <input
-            id="coach-rename-desktop"
-            v-model="renameTitle"
-            data-testid="coach-rename-input"
-            class="gl-inline-action-input"
-            maxlength="160"
-            placeholder="例如：10 月训练分析"
-            :disabled="renamingBusy"
-          />
-          <p v-if="renameError" class="gl-inline-action-error" role="alert">{{ renameError }}</p>
-          <div class="gl-btn-row">
-            <button type="submit" class="gl-btn-primary gl-btn-xs" data-testid="coach-rename-save" :disabled="renamingBusy">
-              {{ renamingBusy ? '保存中…' : '保存名称' }}
-            </button>
-            <button type="button" class="gl-btn-ghost gl-btn-xs" :disabled="renamingBusy" @click="cancelRenameConversation">取消</button>
-          </div>
-        </form>
-
-        <div
-          v-if="deletingConversation"
-          class="gl-inline-action-card gl-inline-action-card--warn"
-          data-testid="coach-delete-confirm"
-          role="alert"
-        >
-          <strong class="gl-inline-action-label">{{ deletingConversation.isPrimary ? '清除主对话' : '删除会话' }}</strong>
-          <p class="gl-inline-action-copy">
-            {{
-              deletingConversation.isPrimary
-                ? '将删除主对话中的消息和摘要，保留独立话题、长期记忆及训练记录。'
-                : `删除后无法恢复「${deletingConversation.title}」及其中消息。`
-            }}
-          </p>
-          <div class="gl-btn-row">
-            <button type="button" class="gl-btn-danger-sm" data-testid="coach-delete-submit" :disabled="deletingBusy" @click="confirmRemoveConversation">
-              {{ deletingBusy ? '删除中…' : deletingConversation.isPrimary ? '清除主对话' : '删除会话' }}
-            </button>
-            <button type="button" class="gl-btn-ghost gl-btn-xs" :disabled="deletingBusy" @click="cancelRemoveConversation">取消</button>
-          </div>
-        </div>
-
-        <CoachConversationList
-          :items="conversations"
-          :active-id="activeConversationId ?? undefined"
-          :loading="conversationsLoading"
-          @create="createConversation"
-          @select="selectConversation"
-          @rename="renameConversation"
-          @archive="archiveConversation"
-          @delete="removeConversation"
-        />
-
-        <button
-          v-if="conversationPage * 20 < conversationTotal"
-          type="button"
-          class="gl-btn-ghost gl-w-full"
-          :disabled="conversationsLoading"
-          @click="refreshConversations(true)"
-        >
-          更多历史话题
-        </button>
-      </div>
-    </aside>
-
-    <!-- Desktop Right Rail: Live Training Context (on-demand) -->
-    <aside v-if="isDesktop && contextPanelOpen" class="gl-coach-rail gl-coach-rail--right">
+    <!-- Desktop Right Rail: On-demand Live Training Context -->
+    <aside v-if="isDesktop && contextPanelOpen" class="gl-coach-rail gl-coach-rail--right" aria-label="实时训练上下文">
       <div class="gl-rail-head">
         <strong>实时训练上下文</strong>
         <button type="button" class="gl-icon-mini" aria-label="收起上下文面板" @click="contextPanelOpen = false">
@@ -487,103 +384,17 @@
             <strong class="gl-ctx-val">{{ readinessLabel(contextReadiness.assessment.status) }}</strong>
             <p class="gl-ctx-empty">{{ contextReadiness.assessment.reasons_json?.[0] || '结合体感执行。' }}</p>
           </template>
-          <p v-else class="gl-ctx-empty">暂无今日准备度评估（缺失数据不作推测）。</p>
+          <p v-else class="gl-ctx-empty">暂无今日准备度评估。</p>
         </div>
 
         <div class="gl-ctx-card">
-          <small class="gl-ctx-label">隐私与边界说明</small>
-          <p class="gl-ctx-empty">此面板仅作浏览参考，不会自动写入长期记忆；所有课表修改必须由你主动确认后生效。</p>
+          <small class="gl-ctx-label">说明</small>
+          <p class="gl-ctx-empty">仅供浏览参考，不会自动写入记忆；正式课表调整需由你确认后生效。</p>
         </div>
       </div>
     </aside>
 
-    <!-- Mobile/Compact Conversation Drawer (BottomSheet on mobile, Drawer kept accessible in tests) -->
-    <el-drawer v-model="drawerOpen" title="历史会话" direction="ltr" size="86%" class="history-drawer">
-      <div class="gl-drawer-inner">
-        <button v-if="defaultId" type="button" class="gl-btn-secondary gl-w-full" @click="selectConversation(defaultId)">回到主对话</button>
-        <form v-if="activeConversationId" class="gl-rail-search gl-mt-2" @submit.prevent="findHistory">
-          <AppIcon name="search" :size="14" color="var(--dim)" />
-          <input v-model="historyKeyword" aria-label="搜索当前会话" placeholder="搜索当前会话" maxlength="80" />
-          <button type="submit" class="gl-rail-search__go" :disabled="historyKeyword.trim().length < 2">搜索</button>
-        </form>
-        <div v-if="historyResults !== null" class="gl-history-hits">
-          <p v-if="!historyResults.length" class="gl-rail-empty">本会话没有找到匹配消息。</p>
-          <button v-for="row in historyResults" :key="row.id" type="button" class="gl-hit-row" @click="openHistory(row.id)">
-            <small>{{ messageDate(row) }}</small>
-            <span>{{ row.content?.slice(0, 90) }}</span>
-          </button>
-        </div>
-        <form
-          v-if="renamingConversation && !isDesktop"
-          class="gl-inline-action-card"
-          data-testid="coach-rename-form"
-          @submit.prevent="submitRenameConversation"
-          @keydown.esc.prevent="cancelRenameConversation"
-        >
-          <label class="gl-inline-action-label" for="coach-rename-drawer">重命名对话</label>
-          <input
-            id="coach-rename-drawer"
-            v-model="renameTitle"
-            data-testid="coach-rename-input"
-            class="gl-inline-action-input"
-            maxlength="160"
-            placeholder="例如：10 月训练分析"
-            :disabled="renamingBusy"
-          />
-          <p v-if="renameError" class="gl-inline-action-error" role="alert">{{ renameError }}</p>
-          <div class="gl-btn-row">
-            <button type="submit" class="gl-btn-primary gl-btn-xs" data-testid="coach-rename-save" :disabled="renamingBusy">
-              {{ renamingBusy ? '保存中…' : '保存名称' }}
-            </button>
-            <button type="button" class="gl-btn-ghost gl-btn-xs" :disabled="renamingBusy" @click="cancelRenameConversation">取消</button>
-          </div>
-        </form>
-
-        <div
-          v-if="deletingConversation && !isDesktop"
-          class="gl-inline-action-card gl-inline-action-card--warn"
-          data-testid="coach-delete-confirm"
-          role="alert"
-        >
-          <strong class="gl-inline-action-label">{{ deletingConversation.isPrimary ? '清除主对话' : '删除会话' }}</strong>
-          <p class="gl-inline-action-copy">
-            {{
-              deletingConversation.isPrimary
-                ? '将删除主对话中的消息和摘要，保留独立话题、长期记忆及训练记录。'
-                : `删除后无法恢复「${deletingConversation.title}」及其中消息。`
-            }}
-          </p>
-          <div class="gl-btn-row">
-            <button type="button" class="gl-btn-danger-sm" data-testid="coach-delete-submit" :disabled="deletingBusy" @click="confirmRemoveConversation">
-              {{ deletingBusy ? '删除中…' : deletingConversation.isPrimary ? '清除主对话' : '删除会话' }}
-            </button>
-            <button type="button" class="gl-btn-ghost gl-btn-xs" :disabled="deletingBusy" @click="cancelRemoveConversation">取消</button>
-          </div>
-        </div>
-
-        <CoachConversationList
-          :items="conversations"
-          :active-id="activeConversationId ?? undefined"
-          :loading="conversationsLoading"
-          @create="createConversation"
-          @select="selectConversation"
-          @rename="renameConversation"
-          @archive="archiveConversation"
-          @delete="removeConversation"
-        />
-        <button
-          v-if="conversationPage * 20 < conversationTotal"
-          type="button"
-          class="gl-btn-ghost gl-w-full"
-          :disabled="conversationsLoading"
-          @click="refreshConversations(true)"
-        >
-          更多历史话题
-        </button>
-      </div>
-    </el-drawer>
-
-    <!-- Mobile Training Context BottomSheet -->
+    <!-- Mobile Training Context BottomSheet (triggered from unified ScrollHeader) -->
     <BottomSheet v-model="contextSheetOpen" title="实时训练上下文">
       <div class="gl-ctx-cards">
         <div class="gl-ctx-card">
@@ -591,18 +402,22 @@
           <template v-if="contextWorkouts.length">
             <div v-for="w in contextWorkouts" :key="w.id" class="gl-ctx-workout">
               <strong>{{ w.planned_content }}</strong>
-              <span>{{ w.planned_distance_km != null ? `${w.planned_distance_km} km` : '未设距离' }}</span>
+              <span>{{ w.planned_distance_km != null ? `${w.planned_distance_km} km` : '未设距离' }}<template v-if="w.target_pace_text"> · {{ w.target_pace_text }}</template></span>
             </div>
           </template>
           <p v-else class="gl-ctx-empty">今日暂无排定课表</p>
         </div>
         <div class="gl-ctx-card">
           <small class="gl-ctx-label">训练准备度</small>
-          <p class="gl-ctx-empty">{{ contextReadiness ? readinessLabel(contextReadiness.assessment.status) : '暂无今日准备度评估' }}</p>
+          <template v-if="contextReadiness">
+            <strong class="gl-ctx-val">{{ readinessLabel(contextReadiness.assessment.status) }}</strong>
+            <p class="gl-ctx-empty">{{ contextReadiness.assessment.reasons_json?.[0] || '结合体感执行。' }}</p>
+          </template>
+          <p v-else class="gl-ctx-empty">暂无今日准备度评估。</p>
         </div>
         <div class="gl-ctx-card">
-          <small class="gl-ctx-label">安全边界</small>
-          <p class="gl-ctx-empty">建议仅供训练参考，不替代医生或专业教练；修改正式计划须经你确认。</p>
+          <small class="gl-ctx-label">说明</small>
+          <p class="gl-ctx-empty">建议仅供参考，正式课表调整需由你确认后生效。</p>
         </div>
       </div>
     </BottomSheet>
@@ -622,9 +437,10 @@ import {
   type SuggestedQuestion,
 } from '@gaitlogic/shared'
 import { AppIcon, BottomSheet, useBreakpoints, useTheme } from '@/design-system'
+import { useCoachContextDrawer } from '@/composables/useCoachContextDrawer'
 import { coachEntryPrompt, localDate } from '@/utils/coreExperience'
 import { shouldSubmitCoachMessage } from '@/utils/coachKeyboard'
-import CoachConversationList from '@/components/coach/CoachConversationList.vue'
+import { coachKnowledgeEvidenceDisplay } from '@/utils/coachAgentDisplay'
 import CoachStructuredResponse from '@/components/coach/CoachStructuredResponse.vue'
 import CoachMessageBody from '@/components/coach/CoachMessageBody.vue'
 import GiloAvatar from '@/components/coach/GiloAvatar.vue'
@@ -632,36 +448,37 @@ import GiloWelcome from '@/components/coach/GiloWelcome.vue'
 import GiloAutomationPanel from '@/components/coach/GiloAutomationPanel.vue'
 import {
   cancelCoachTurn,
-  createCoachConversation,
-  deleteCoachConversation,
   eraseCoachMessage,
   getCoachAgentErrorMessage,
   getCoachConversationTurnStatus,
-  getCoachMessageAround,
   getCoachTimeline,
   getDefaultCoachConversation,
-  listCoachConversations,
-  searchCoachHistory,
   sendCoachConversationMessage,
-  updateCoachConversation,
 } from '@/api/coachAgent'
 import { listTodayWorkouts } from '@/api/plannedWorkouts'
 import { getTodayReadiness } from '@/api/trainingReadiness'
 import { getStoredToken } from '@/api/auth'
-import type { CoachConversation, CoachStoredMessage, CoachTurnProgress, CoachTurnStage } from '@/types/coachAgent'
+import type {
+  CoachKnowledgeEvidenceLevel,
+  CoachKnowledgeReference,
+  CoachStoredMessage,
+  CoachTurnProgress,
+  CoachTurnStage,
+} from '@/types/coachAgent'
 import type { PlannedWorkout, TrainingReadinessToday, TrainingStatus } from '@/types/models'
 import { confirmMemory, deleteMemory, fetchMemoryRows, previewMemory } from '@/api/runnerMemory'
 
 const { isDesktop } = useBreakpoints()
 const { preference } = useTheme()
+const { contextSheetOpen } = useCoachContextDrawer()
 const route = useRoute()
 const router = useRouter()
 
 const contextPanelOpen = ref(typeof window !== 'undefined' ? window.innerWidth >= 1280 : true)
-const contextSheetOpen = ref(false)
 const contextDate = ref(localDate())
 const contextWorkouts = ref<PlannedWorkout[]>([])
 const contextReadiness = ref<TrainingReadinessToday | null>(null)
+const initializing = ref(true)
 
 const quickChips = [
   '我今天该怎么跑？',
@@ -678,6 +495,64 @@ function readinessLabel(status: TrainingStatus) {
   return { insufficient_data: '数据不足', normal: '状态稳定', watch: '关注恢复', reduce_load: '建议降负荷' }[status]
 }
 
+function evidenceKey(reference: CoachKnowledgeReference): string {
+  return `${reference.document_id || ''}::${reference.section || ''}::${reference.source_id || ''}`
+}
+
+function dedupedEvidence(message: CoachStoredMessage): CoachKnowledgeReference[] {
+  const seen = new Set<string>()
+  const result: CoachKnowledgeReference[] = []
+  for (const ref of message.evidence_refs || []) {
+    const key = evidenceKey(ref)
+    if (seen.has(key)) continue
+    seen.add(key)
+    result.push(ref)
+  }
+  return result
+}
+
+function evidenceLevelLabel(level?: CoachKnowledgeEvidenceLevel | string): string {
+  if (!level) return ''
+  const key = String(level)
+  const fallback: Record<string, string> = {
+    high: '高质量证据',
+    moderate: '中等证据',
+    low: '初步参考',
+    expert: '专家共识',
+  }
+  return (
+    coachKnowledgeEvidenceDisplay[key as CoachKnowledgeEvidenceLevel] ||
+    fallback[key.toLowerCase()] ||
+    key
+  )
+}
+
+function canRegenerate(item: CoachStoredMessage, index: number): boolean {
+  if (item.role !== 'assistant' || item.status === 'pending') return false
+  // Only show regenerate on the latest assistant message with a preceding user message
+  const lastAssistantIdx = [...messages.value]
+    .map((m) => m.role === 'assistant')
+    .lastIndexOf(true)
+  if (index !== lastAssistantIdx) return false
+  return Boolean(findPrecedingUserMessage(index))
+}
+
+function findPrecedingUserMessage(assistantIndex: number): CoachStoredMessage | null {
+  for (let i = assistantIndex - 1; i >= 0; i--) {
+    if (messages.value[i].role === 'user' && messages.value[i].content?.trim()) {
+      return messages.value[i]
+    }
+  }
+  return null
+}
+
+async function regenerateTurn(assistantIndex: number): Promise<void> {
+  if (!activeConversationId.value || sending.value || restoredTurn.value) return
+  const userMsg = findPrecedingUserMessage(assistantIndex)
+  if (!userMsg?.content?.trim()) return
+  await submit({ message: userMsg.content.trim(), turnId: turnId() })
+}
+
 async function copyText(text: string) {
   try {
     await navigator.clipboard?.writeText(text)
@@ -687,19 +562,15 @@ async function copyText(text: string) {
   }
 }
 
-const conversations = ref<CoachConversation[]>([])
-const conversationPage = ref(1)
-const conversationTotal = ref(0)
 const messages = ref<CoachStoredMessage[]>([])
 const activeConversationId = ref<string | null>(null)
 const defaultId = ref<string | null>(null)
 const nextBefore = ref<number | null>(null)
 const loadingOlder = ref(false)
 const browsingHistory = ref(false)
-const historyKeyword = ref('')
-const historyResults = ref<CoachStoredMessage[] | null>(null)
 const pendingTurn = ref<{ conversation: string; turn: string } | null>(null)
 const restoredTurn = ref<{ conversation: string; turn: string } | null>(null)
+const checkingRestored = ref(false)
 let restoreTimer: number | undefined
 let activeStream: AbortController | null = null
 let stoppedTurn: string | null = null
@@ -744,6 +615,20 @@ async function saveChatMemory() {
 }
 async function forgetChatMemory(id: number) {
   if (memoryBusy.value) return
+  try {
+    await ElMessageBox.confirm(
+      '将永久删除这条长期记忆及其历史版本，源对话消息不受影响。确认删除吗？',
+      '删除长期记忆',
+      {
+        type: 'warning',
+        confirmButtonText: '确认删除',
+        cancelButtonText: '取消',
+        confirmButtonClass: 'el-button--danger',
+      },
+    )
+  } catch {
+    return
+  }
   const conversation = activeConversationId.value
   memoryBusy.value = true
   try {
@@ -762,11 +647,9 @@ async function forgetChatMemory(id: number) {
   }
 }
 
-const conversationsLoading = ref(false)
 const messagesLoading = ref(false)
 const sending = ref(false)
 const startingPrompt = ref(false)
-const drawerOpen = ref(false)
 const draft = ref('')
 const preparingEntry = ref(false)
 const consumedEntry = ref<string | null>(null)
@@ -788,6 +671,18 @@ watch(entryKey, () => {
   consumedEntry.value = null
 })
 
+async function ensurePrimaryConversation(): Promise<string | null> {
+  if (activeConversationId.value) return activeConversationId.value
+  if (defaultId.value) {
+    activeConversationId.value = defaultId.value
+    return defaultId.value
+  }
+  const primary = await getDefaultCoachConversation()
+  defaultId.value = primary.id
+  activeConversationId.value = primary.id
+  return primary.id
+}
+
 async function prepareContextConversation() {
   if (!entryPrompt.value || sending.value || preparingEntry.value) return
   const prompt = entryPrompt.value
@@ -796,31 +691,30 @@ async function prepareContextConversation() {
   try {
     if (draft.value.trim()) {
       try {
-        await ElMessageBox.confirm('当前有未发送的问题，是否放弃并准备新问题？', '保留未发送内容', {
-          confirmButtonText: '准备新问题',
+        await ElMessageBox.confirm('当前有未发送的问题，是否放弃并填入新问题？', '保留未发送内容', {
+          confirmButtonText: '填入新问题',
           cancelButtonText: '继续编辑',
         })
       } catch {
         return
       }
     }
-    if (proposalEntry.value && defaultId.value && activeConversationId.value !== defaultId.value) {
-      await selectConversation(defaultId.value)
+    const primaryId = await ensurePrimaryConversation()
+    if (!primaryId) return
+    pendingProposalRef.value = proposalEntry.value
+    draft.value = prompt
+    consumedEntry.value = key
+    const query = { ...route.query }
+    delete query.topic
+    delete query.date
+    delete query.proposal_id
+    try {
+      await router.replace({ path: route.path || '/coach', query, hash: route.hash })
+    } catch {
+      ElMessage.warning('问题已放入对话，但地址未更新；刷新后可能再次显示入口提示。')
     }
-    if (proposalEntry.value ? !!activeConversationId.value : await createConversation()) {
-      pendingProposalRef.value = proposalEntry.value
-      draft.value = prompt
-      consumedEntry.value = key
-      const query = { ...route.query }
-      delete query.topic
-      delete query.date
-      delete query.proposal_id
-      try {
-        await router.replace({ path: route.path || '/coach', query, hash: route.hash })
-      } catch {
-        ElMessage.warning('问题已放入对话，但地址未更新；刷新后可能再次显示入口提示。')
-      }
-    }
+  } catch (error) {
+    ElMessage.error(getCoachAgentErrorMessage(error))
   } finally {
     preparingEntry.value = false
   }
@@ -880,23 +774,6 @@ function turnId(): string {
   return crypto.randomUUID ? crypto.randomUUID().replace(/-/g, '') : `${Date.now()}_${Math.random().toString(36).slice(2)}`
 }
 
-async function refreshConversations(more = false): Promise<void> {
-  conversationsLoading.value = true
-  try {
-    const page = more ? await listCoachConversations(conversationPage.value + 1) : await listCoachConversations()
-    if (more) {
-      const ids = new Set(conversations.value.map((item) => item.id))
-      conversations.value.push(...page.items.filter((item) => !ids.has(item.id)))
-    } else {
-      conversations.value = page.items
-    }
-    conversationPage.value = page.page
-    conversationTotal.value = page.total
-  } finally {
-    conversationsLoading.value = false
-  }
-}
-
 async function loadMessages(id: string): Promise<void> {
   const generation = ++historyGeneration
   messagesLoading.value = true
@@ -916,24 +793,17 @@ async function loadMessages(id: string): Promise<void> {
   } finally {
     if (generation === historyGeneration) messagesLoading.value = false
   }
-  if (loaded && activeConversationId.value === id) await scrollToBottom()
-}
-
-async function selectConversation(id: string): Promise<void> {
-  pendingProposalRef.value = null
-  stopProgressPolling()
-  window.clearTimeout(restoreTimer)
-  restoredTurn.value = null
-  activeConversationId.value = id
-  historyResults.value = null
-  historyKeyword.value = ''
-  drawerOpen.value = false
-  await loadMessages(id)
+  if (loaded && activeConversationId.value === id) await scrollToBottom(true)
 }
 
 function watchRestoredTurn(id: string, turn?: string | null) {
   window.clearTimeout(restoreTimer)
+  const hadRestored = Boolean(restoredTurn.value)
   restoredTurn.value = turn && !pendingTurn.value ? { conversation: id, turn } : null
+  if (hadRestored && !restoredTurn.value) {
+    submitError.value = ''
+    retryPayload.value = null
+  }
   if (restoredTurn.value) {
     restoreTimer = window.setTimeout(async () => {
       if (activeConversationId.value !== id || sending.value) return
@@ -949,6 +819,29 @@ function watchRestoredTurn(id: string, turn?: string | null) {
         if (activeConversationId.value === id) watchRestoredTurn(id, turn)
       }
     }, 1800)
+  }
+}
+
+async function checkRestoredTurn(): Promise<void> {
+  const target = restoredTurn.value
+  if (!target || checkingRestored.value) return
+  checkingRestored.value = true
+  try {
+    const status = await getCoachConversationTurnStatus(target.conversation, target.turn)
+    if (activeConversationId.value !== target.conversation) return
+    await loadMessages(target.conversation)
+    if (status.progress.terminal || ['completed', 'failed', 'cancelled'].includes(status.message_status)) {
+      restoredTurn.value = null
+      submitError.value = status.message_status === 'failed' && status.lifecycle !== 'cancelled'
+        ? '本轮回复未能完成，可重试。'
+        : ''
+    } else {
+      ElMessage.info('服务端仍在处理中，请稍候再核对。')
+    }
+  } catch (error) {
+    ElMessage.error(getCoachAgentErrorMessage(error))
+  } finally {
+    checkingRestored.value = false
   }
 }
 
@@ -980,38 +873,6 @@ async function loadOlder(): Promise<void> {
     ElMessage.error(getCoachAgentErrorMessage(error))
   } finally {
     loadingOlder.value = false
-  }
-}
-
-async function findHistory(): Promise<void> {
-  const id = activeConversationId.value
-  const keyword = historyKeyword.value.trim()
-  if (!id || keyword.length < 2) return
-  try {
-    const page = await searchCoachHistory(id, keyword)
-    if (activeConversationId.value === id && historyKeyword.value.trim() === keyword) {
-      historyResults.value = page.items
-    }
-  } catch (error) {
-    ElMessage.error(getCoachAgentErrorMessage(error))
-  }
-}
-
-async function openHistory(messageId: string): Promise<void> {
-  const id = activeConversationId.value
-  const generation = ++historyGeneration
-  if (!id) return
-  try {
-    const page = await getCoachMessageAround(id, messageId)
-    if (generation !== historyGeneration || activeConversationId.value !== id) return
-    messages.value = page.items
-    nextBefore.value = page.next_before ?? null
-    browsingHistory.value = true
-    drawerOpen.value = false
-    await nextTick()
-    document.getElementById('coach-message-' + messageId)?.scrollIntoView?.({ block: 'center' })
-  } catch (error) {
-    ElMessage.error(getCoachAgentErrorMessage(error))
   }
 }
 
@@ -1056,25 +917,16 @@ async function eraseTurn(messageId: string) {
   }
 }
 
-async function createConversation(): Promise<boolean> {
-  try {
-    const conversation = await createCoachConversation()
-    await refreshConversations()
-    await selectConversation(conversation.id)
-    return true
-  } catch (error) {
-    ElMessage.error(getCoachAgentErrorMessage(error))
-    return false
-  }
-}
-
 async function startWithPrompt(prompt: string): Promise<void> {
   if (startingPrompt.value || sending.value) return
   startingPrompt.value = true
   try {
-    if (!activeConversationId.value && !(await createConversation())) return
+    const id = await ensurePrimaryConversation()
+    if (!id) return
     draft.value = prompt
     await sendMessage()
+  } catch (error) {
+    ElMessage.error(getCoachAgentErrorMessage(error))
   } finally {
     startingPrompt.value = false
   }
@@ -1138,9 +990,8 @@ async function sendSuggested(messageId: string, question: SuggestedQuestion): Pr
   if (sending.value || restoredTurn.value || startingPrompt.value) return
   startingPrompt.value = true
   try {
-    const primary = defaultId.value || (await getDefaultCoachConversation()).id
-    if (activeConversationId.value !== primary) await selectConversation(primary)
-    if (activeConversationId.value === primary && !restoredTurn.value && !sending.value) {
+    const primary = await ensurePrimaryConversation()
+    if (primary && !restoredTurn.value && !sending.value) {
       await submit({ message: question.question, turnId: turnId(), followUp: { message_id: messageId, question_id: question.id } })
     }
   } finally {
@@ -1205,7 +1056,7 @@ function showOptimisticTurn(payload: { message: string; turnId: string }, retry:
       progress: queuedProgress(),
     },
   )
-  void scrollToBottom()
+  void scrollToBottom(true)
   return localAssistantId
 }
 
@@ -1272,7 +1123,6 @@ async function submit(
       },
     })
     if (activeConversationId.value === conversationId && !browsingHistory.value) await loadMessages(conversationId)
-    await refreshConversations()
     if (result.status !== 'completed' && result.lifecycle !== 'cancelled') {
       submitError.value = '本轮教练回复未完成，原问题已安全保存。'
       retryPayload.value = payload
@@ -1326,113 +1176,20 @@ async function submit(
   }
 }
 
-async function archiveConversation(id: string): Promise<void> {
-  try {
-    await updateCoachConversation(id, { status: 'archived' })
-    await refreshConversations()
-    if (activeConversationId.value === id) activeConversationId.value = null
-    drawerOpen.value = false
-  } catch (error) {
-    ElMessage.error(getCoachAgentErrorMessage(error))
-  }
-}
-
-const renamingConversation = ref<{ id: string; currentTitle: string } | null>(null)
-const renameTitle = ref('')
-const renameError = ref('')
-const renamingBusy = ref(false)
-const deletingConversation = ref<{ id: string; isPrimary: boolean; title: string } | null>(null)
-const deletingBusy = ref(false)
-
-function renameConversation(id: string, currentTitle: string): void {
-  deletingConversation.value = null
-  renameError.value = ''
-  renameTitle.value = currentTitle
-  renamingConversation.value = { id, currentTitle }
-  void nextTick(() => {
-    const input = document.querySelector<HTMLInputElement>('[data-testid="coach-rename-input"]')
-    input?.focus()
-    input?.select()
-  })
-}
-
-function cancelRenameConversation(): void {
-  renamingConversation.value = null
-  renameTitle.value = ''
-  renameError.value = ''
-}
-
-async function submitRenameConversation(): Promise<void> {
-  if (!renamingConversation.value || renamingBusy.value) return
-  const title = renameTitle.value.trim()
-  if (!title) {
-    renameError.value = '对话名称不能为空'
-    return
-  }
-  if (title.length > 160) {
-    renameError.value = '对话名称不能超过 160 个字符'
-    return
-  }
-  const { id, currentTitle } = renamingConversation.value
-  if (title === currentTitle.trim()) {
-    cancelRenameConversation()
-    return
-  }
-  renamingBusy.value = true
-  renameError.value = ''
-  try {
-    await updateCoachConversation(id, { title })
-    await refreshConversations()
-    ElMessage.success('对话名称已更新')
-    cancelRenameConversation()
-  } catch (error) {
-    renameError.value = getCoachAgentErrorMessage(error)
-  } finally {
-    renamingBusy.value = false
-  }
-}
-
-function removeConversation(id: string): void {
-  cancelRenameConversation()
-  const target = conversations.value.find((item) => item.id === id)
-  deletingConversation.value = {
-    id,
-    isPrimary: id === defaultId.value,
-    title: target?.title || '该会话',
-  }
-}
-
-function cancelRemoveConversation(): void {
-  deletingConversation.value = null
-}
-
-async function confirmRemoveConversation(): Promise<void> {
-  if (!deletingConversation.value || deletingBusy.value) return
-  const { id } = deletingConversation.value
-  deletingBusy.value = true
-  try {
-    await deleteCoachConversation(id)
-    if (activeConversationId.value === id) {
-      stopProgressPolling()
-      activeConversationId.value = null
-      messages.value = []
-    }
-    if (id === defaultId.value) {
-      const nextPrimary = await getDefaultCoachConversation()
-      defaultId.value = nextPrimary.id
-      await selectConversation(nextPrimary.id)
-    }
-    await refreshConversations()
-    deletingConversation.value = null
-    drawerOpen.value = false
-  } catch (error) {
-    ElMessage.error(getCoachAgentErrorMessage(error))
-  } finally {
-    deletingBusy.value = false
-  }
-}
-
 const userScrolledUp = ref(false)
+const expandedEvidenceIds = ref<Set<string>>(new Set())
+
+function isEvidenceOpen(id: string): boolean {
+  return expandedEvidenceIds.value.has(id)
+}
+
+function toggleEvidence(id: string): void {
+  const next = new Set(expandedEvidenceIds.value)
+  if (next.has(id)) next.delete(id)
+  else next.add(id)
+  expandedEvidenceIds.value = next
+}
+
 function handleMessageScroll(): void {
   const el = messageListRef.value
   if (!el) return
@@ -1442,7 +1199,17 @@ function handleMessageScroll(): void {
 async function scrollToBottom(force = false): Promise<void> {
   if (!force && userScrolledUp.value) return
   await nextTick()
-  if (messageListRef.value) messageListRef.value.scrollTop = messageListRef.value.scrollHeight
+  if (messageListRef.value) {
+    messageListRef.value.scrollTop = messageListRef.value.scrollHeight
+    if (force) userScrolledUp.value = false
+  }
+}
+
+function returnToBottom(): void {
+  userScrolledUp.value = false
+  if (messageListRef.value) {
+    messageListRef.value.scrollTo?.({ top: messageListRef.value.scrollHeight, behavior: 'smooth' })
+  }
 }
 
 async function loadContextSummary() {
@@ -1461,12 +1228,16 @@ async function loadContextSummary() {
 
 onMounted(async () => {
   void loadContextSummary()
+  initializing.value = true
   try {
     const primary = await getDefaultCoachConversation()
     defaultId.value = primary.id
-    await Promise.all([refreshConversations(), selectConversation(primary.id)])
+    activeConversationId.value = primary.id
+    await loadMessages(primary.id)
   } catch (error) {
     ElMessage.error(getCoachAgentErrorMessage(error))
+  } finally {
+    initializing.value = false
   }
 })
 
@@ -1490,26 +1261,22 @@ onBeforeUnmount(() => {
 
 @media (min-width: 1024px) {
   .gl-coach-workspace {
-    grid-template-columns: 268px minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
   }
   .gl-coach-workspace.has-context-rail {
-    grid-template-columns: 268px minmax(0, 1fr) 292px;
+    grid-template-columns: minmax(0, 1fr) 304px;
   }
-  .gl-coach-rail--left {
+  .gl-coach-main {
     grid-column: 1;
     grid-row: 1;
   }
-  .gl-coach-main {
-    grid-column: 2;
-    grid-row: 1;
-  }
   .gl-coach-rail--right {
-    grid-column: 3;
+    grid-column: 2;
     grid-row: 1;
   }
 }
 
-/* Left / Right Desktop Rails */
+/* Desktop Right Context Rail */
 .gl-coach-rail {
   min-height: 0;
   display: flex;
@@ -1522,7 +1289,7 @@ onBeforeUnmount(() => {
 }
 
 .gl-rail-head {
-  padding: 13px 15px;
+  padding: 14px 16px;
   border-bottom: 1px solid var(--rule);
   display: flex;
   align-items: center;
@@ -1533,104 +1300,11 @@ onBeforeUnmount(() => {
   flex-shrink: 0;
 }
 
-.gl-rail-search {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 10px 12px 6px;
-  padding: 6px 10px;
-  border-radius: 11px;
-  background: var(--wash);
-  border: 1px solid var(--rule);
-}
-
-.gl-rail-search input {
-  flex: 1;
-  min-width: 0;
-  border: 0;
-  outline: 0;
-  background: transparent;
-  font-size: 12.5px;
-  color: var(--ink);
-}
-
-.gl-rail-search__go {
-  border: 0;
-  background: transparent;
-  color: var(--a);
-  font-size: 12px;
-  font-weight: 650;
-  cursor: pointer;
-}
-
 .gl-rail-scroll {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 8px 10px 12px;
-}
-
-.gl-primary-thread-btn {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 9px 11px;
-  margin-bottom: 8px;
-  border-radius: 11px;
-  border: 1px solid var(--rule);
-  background: var(--wash);
-  color: var(--ink);
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background-color var(--dur-fast) ease, color var(--dur-fast) ease;
-}
-
-.gl-primary-thread-btn.is-active {
-  background: var(--soft);
-  color: var(--a);
-  border-color: color-mix(in srgb, var(--vivid) 28%, var(--edge));
-}
-
-.gl-history-hits {
-  margin: 4px 10px 8px;
-  padding: 8px;
-  border-radius: 11px;
-  background: var(--wash);
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-
-.gl-history-hits__bar {
-  display: flex;
-  justify-content: space-between;
-  font-size: 11.5px;
-  color: var(--mut);
-}
-
-.gl-hit-row {
-  text-align: left;
-  padding: 6px 8px;
-  border-radius: 8px;
-  border: 0;
-  background: var(--paper);
-  cursor: pointer;
-  font-size: 12px;
-  color: var(--ink);
-}
-
-.gl-hit-row small {
-  display: block;
-  font-size: 10.5px;
-  color: var(--dim);
-}
-
-.gl-rail-empty {
-  margin: 8px 0;
-  font-size: 12px;
-  color: var(--mut);
+  padding: 12px;
 }
 
 /* Main Center Chat Column */
@@ -1647,8 +1321,8 @@ onBeforeUnmount(() => {
 }
 
 .gl-coach-head {
-  padding: 14px 18px;
-  min-height: 68px;
+  padding: 12px 20px;
+  min-height: 64px;
   border-bottom: 1px solid var(--rule);
   display: flex;
   align-items: center;
@@ -1668,26 +1342,17 @@ onBeforeUnmount(() => {
   min-width: 0;
 }
 
-.eyebrow {
-  margin: 0;
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  color: var(--a);
-  text-transform: uppercase;
-}
-
 .gl-head-copy h1 {
-  margin: 1px 0 0;
+  margin: 0;
   font-size: 16.5px;
-  font-weight: 760;
+  font-weight: 740;
   color: var(--ink);
   line-height: 1.25;
 }
 
 .gilo-tagline {
-  margin: 1px 0 0;
-  font-size: 11.5px;
+  margin: 2px 0 0;
+  font-size: 12px;
   color: var(--dim);
   white-space: nowrap;
   overflow: hidden;
@@ -1697,38 +1362,42 @@ onBeforeUnmount(() => {
 .gl-head-actions {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   flex-shrink: 0;
 }
 
-.gl-head-icon-btn,
 .gl-icon-mini {
   width: 32px;
   height: 32px;
   border-radius: 10px;
   border: 0;
   background: var(--wash);
-  color: var(--ink);
+  color: var(--mut);
   display: grid;
   place-items: center;
   cursor: pointer;
 }
 
-.gl-ctx-toggle,
-.gl-head-history-btn {
+.gl-icon-mini:hover {
+  color: var(--ink);
+  background: var(--tint);
+}
+
+.gl-ctx-toggle {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  height: 32px;
-  padding: 0 11px;
+  gap: 6px;
+  height: 34px;
+  padding: 0 13px;
   border-radius: 999px;
   border: 1px solid var(--rule);
   background: var(--wash);
   color: var(--mut);
-  font-size: 12px;
-  font-weight: 600;
+  font-size: 12.5px;
+  font-weight: 620;
   cursor: pointer;
   white-space: nowrap;
+  transition: background-color var(--dur-fast) ease, color var(--dur-fast) ease, border-color var(--dur-fast) ease;
 }
 
 .gl-ctx-toggle.is-active {
@@ -1738,12 +1407,12 @@ onBeforeUnmount(() => {
 }
 
 .gl-automation-wrap {
-  padding: 0 16px;
+  /* spacing managed by GiloAutomationPanel itself */
 }
 
 .gl-context-banner {
-  margin: 10px 16px 0;
-  padding: 12px 14px;
+  margin: 10px 20px 0;
+  padding: 12px 15px;
   border-radius: 14px;
   background: var(--soft);
   border: 1px solid color-mix(in srgb, var(--vivid) 26%, var(--edge));
@@ -1752,6 +1421,11 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
+}
+
+.gl-context-banner__copy {
+  flex: 1 1 220px;
+  min-width: 0;
 }
 
 .gl-context-banner strong {
@@ -1766,7 +1440,7 @@ onBeforeUnmount(() => {
 }
 
 .gl-context-banner small {
-  font-size: 11px;
+  font-size: 11.5px;
   color: var(--mut);
 }
 
@@ -1778,19 +1452,19 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: safe center;
   justify-content: center;
-  padding: 20px 20px 168px;
+  padding: 20px 24px 170px;
 }
 
 .gl-msg-stream {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 16px 20px 200px;
+  padding: 20px 24px 236px;
   overscroll-behavior: contain;
 }
 
 .gl-msg-stream__inner {
-  max-width: 760px;
+  max-width: 820px;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
@@ -1800,7 +1474,7 @@ onBeforeUnmount(() => {
   display: flex;
   justify-content: center;
   gap: 8px;
-  margin-bottom: 10px;
+  margin-bottom: 12px;
 }
 
 .gl-skel-stack {
@@ -1813,13 +1487,13 @@ onBeforeUnmount(() => {
 .message-turns {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 18px;
 }
 
 .chat-message {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 7px;
 }
 
 .chat-message.user {
@@ -1828,9 +1502,9 @@ onBeforeUnmount(() => {
 
 .message-date {
   align-self: center;
-  font-size: 11px;
+  font-size: 11.5px;
   color: var(--dim);
-  padding: 3px 10px;
+  padding: 3px 11px;
   border-radius: 999px;
   background: var(--wash);
   margin: 4px 0 6px;
@@ -1839,30 +1513,32 @@ onBeforeUnmount(() => {
 .message-role {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  font-size: 12px;
+  gap: 8px;
+  font-size: 12.5px;
   font-weight: 680;
   color: var(--mut);
 }
 
 .gl-user-bubble {
-  max-width: 82%;
-  padding: 11px 15px;
-  border-radius: 18px 18px 5px 18px;
-  background: color-mix(in srgb, var(--vivid) 15%, var(--paper));
+  max-width: 78%;
+  padding: 12px 17px;
+  border-radius: 20px 20px 6px 20px;
+  background: color-mix(in srgb, var(--vivid) 14%, var(--paper));
   border: 1px solid color-mix(in srgb, var(--vivid) 24%, transparent);
   color: var(--ink);
-  font-size: 14px;
-  line-height: 1.68;
+  font-size: 14.5px;
+  line-height: 1.7;
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--vivid) 8%, transparent);
 }
 
 .gl-coach-bubble {
   max-width: 100%;
-  padding: 14px 16px 12px;
-  border-radius: 6px 20px 20px 20px;
+  padding: 16px 20px 14px;
+  border-radius: 8px 22px 22px 22px;
   background: var(--wash);
   border: 1px solid var(--edge);
   color: var(--ink);
+  box-shadow: 0 2px 12px rgba(15, 26, 42, 0.04);
 }
 
 .message-content {
@@ -1873,7 +1549,7 @@ onBeforeUnmount(() => {
 
 .message-state {
   margin: 0;
-  font-size: 13px;
+  font-size: 13.5px;
   color: var(--mut);
 }
 
@@ -1882,7 +1558,7 @@ onBeforeUnmount(() => {
   display: inline-flex;
   flex-direction: column;
   gap: 8px;
-  padding: 11px 14px;
+  padding: 12px 15px;
   border-radius: 14px;
 }
 
@@ -1918,60 +1594,123 @@ onBeforeUnmount(() => {
   color: var(--mut);
 }
 
-/* Evidence Chain Accordion */
+/* Unified Collapsed Knowledge Reference Accordion */
 .gl-evidence-chain {
-  margin-top: 12px;
+  margin-top: 14px;
   border-top: 1px solid var(--rule);
 }
 
-.gl-ev-item {
-  border-bottom: 1px solid var(--rule);
-}
-
-.gl-ev-item summary {
+.gl-ev-trigger {
+  width: 100%;
+  border: 0;
+  background: transparent;
   cursor: pointer;
-  padding: 9px 0;
+  padding: 10px 2px;
   font-size: 12.5px;
   font-weight: 650;
   color: var(--mut);
-  list-style: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
+  transition: color var(--dur-fast) ease;
 }
 
-.gl-ev-item summary::-webkit-details-marker {
-  display: none;
+.gl-ev-trigger:hover {
+  color: var(--ink);
 }
 
-.gl-ev-item summary::after {
-  content: "▾";
+.gl-ev-caret {
   font-size: 11px;
-  transition: transform var(--dur-fast) var(--curve);
+  transition: transform var(--dur-base) var(--curve);
 }
 
-.gl-ev-item[open] summary::after {
+.gl-ev-caret.is-open {
   transform: rotate(180deg);
 }
 
-.gl-ev-body {
-  padding: 0 0 10px;
+.gl-scroll-bottom-pill {
+  position: absolute;
+  top: -42px;
+  left: 50%;
+  transform: translateX(-50%);
+  border-radius: 999px;
+  padding: 6px 14px;
   font-size: 12px;
-  line-height: 1.65;
+  font-weight: 650;
+  color: var(--a);
+  background-color: var(--sheet);
+  cursor: pointer;
+  white-space: nowrap;
+  z-index: 6;
+  pointer-events: auto;
+  transition: transform var(--dur-micro) var(--curve), border-color var(--dur-fast) ease;
+}
+
+.gl-scroll-bottom-pill:active {
+  transform: translateX(-50%) scale(0.95);
+}
+
+.gl-ev-body {
+  display: grid;
+  gap: 8px;
+  padding: 2px 0 10px;
+}
+
+.gl-ev-ref {
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  font-size: 12.5px;
+  line-height: 1.6;
   color: var(--mut);
 }
 
-.gl-ev-body p {
-  margin: 0 0 5px;
+.gl-ev-ref__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.gl-ev-ref__head strong {
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.gl-ev-level {
+  padding: 2px 8px;
+  font-size: 11px;
+}
+
+.gl-ev-ref__src {
+  margin: 3px 0 0;
+  font-size: 11.5px;
+  color: var(--dim);
+}
+
+.gl-ev-ref__excerpt {
+  margin: 6px 0 0;
+  color: var(--ink);
+  font-size: 12.5px;
+  line-height: 1.62;
+}
+
+.evidence-meta {
+  margin: 4px 0 0;
+  font-size: 11.5px;
+  color: var(--dim);
 }
 
 .notice-list.warning {
   margin-top: 10px;
-  padding: 9px 12px;
-  border-radius: 11px;
+  padding: 10px 13px;
+  border-radius: 12px;
   background: var(--warn-bg);
   border: 1px solid var(--warn-border);
   font-size: 12.5px;
+  line-height: 1.55;
   color: var(--warn);
 }
 
@@ -1979,34 +1718,61 @@ onBeforeUnmount(() => {
   margin: 0;
 }
 
+/* Message Action Toolbar */
 .gl-msg-foot {
   display: flex;
+  align-items: center;
   justify-content: flex-end;
-  gap: 10px;
-  margin-top: 8px;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--rule) 65%, transparent);
 }
 
-.turn-erase {
+.gl-msg-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 9px;
   border: 0;
+  border-radius: 8px;
   background: transparent;
-  padding: 0;
-  font-size: 11.5px;
-  color: var(--dim);
+  font-size: 12px;
+  font-weight: 560;
+  color: var(--mut);
   cursor: pointer;
+  transition: background-color var(--dur-fast) ease, color var(--dur-fast) ease, transform var(--dur-instant) var(--curve);
 }
 
-.turn-erase:hover:not(:disabled) {
+.gl-msg-action:hover:not(:disabled) {
+  background: var(--paper);
   color: var(--a);
 }
 
-/* Floating Liquid Glass Composer Dock at Bottom of Chat */
+.gl-msg-action--danger:hover:not(:disabled) {
+  color: var(--err);
+  background: var(--err-bg);
+}
+
+.gl-msg-action:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
+.gl-msg-action:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Floating Liquid Glass Composer Dock */
 .gl-composer-dock {
   position: absolute;
   left: 0;
   right: 0;
   bottom: 0;
-  padding: 20px 18px 14px;
-  max-width: 796px;
+  padding: 20px 22px 14px;
+  max-width: 868px;
   margin: 0 auto;
   background: linear-gradient(to top, var(--paper) 64%, color-mix(in srgb, var(--paper) 82%, transparent) 84%, transparent 100%);
   pointer-events: none;
@@ -2052,8 +1818,8 @@ onBeforeUnmount(() => {
   overflow-x: auto;
   scrollbar-width: none;
   padding: 2px 8px 6px;
-  mask-image: linear-gradient(90deg, transparent 0%, #000 12px, #000 calc(100% - 12px), transparent 100%);
-  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 12px, #000 calc(100% - 12px), transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0%, #000 10px, #000 calc(100% - 28px), transparent 100%);
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 10px, #000 calc(100% - 28px), transparent 100%);
 }
 
 .gl-composer-chips::-webkit-scrollbar {
@@ -2062,7 +1828,7 @@ onBeforeUnmount(() => {
 
 .gl-composer-chip {
   flex-shrink: 0;
-  padding: 5px 11px;
+  padding: 5px 12px;
   border-radius: 999px;
   font-size: 12px;
   font-weight: 560;
@@ -2165,7 +1931,7 @@ onBeforeUnmount(() => {
 .gl-composer-disclaimer {
   margin: 5px 0 0;
   text-align: center;
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--dim);
 }
 
@@ -2197,6 +1963,12 @@ onBeforeUnmount(() => {
   gap: 2px;
   font-size: 13px;
   color: var(--ink);
+}
+
+.gl-ctx-workout + .gl-ctx-workout {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--rule);
 }
 
 .gl-ctx-workout span {
@@ -2232,87 +2004,9 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
 }
 
-.gl-w-full { width: 100%; }
 .gl-mt-2 { margin-top: 8px; }
 
-.gl-inline-action-card {
-  display: grid;
-  gap: 8px;
-  padding: 10px 12px;
-  border-radius: 12px;
-  border: 1px solid var(--rule);
-  background: var(--wash);
-}
-
-.gl-inline-action-card--warn {
-  border-color: var(--warn-border);
-  background: var(--warn-bg);
-}
-
-.gl-inline-action-label {
-  font-size: 12.5px;
-  font-weight: 700;
-  color: var(--ink);
-}
-
-.gl-inline-action-copy {
-  margin: 0;
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--mut);
-}
-
-.gl-inline-action-input {
-  width: 100%;
-  min-height: 32px;
-  padding: 4px 10px;
-  border-radius: 9px;
-  border: 1px solid var(--field-line);
-  background: var(--paper);
-  color: var(--ink);
-  font-size: 13px;
-}
-
-.gl-inline-action-input:focus {
-  border-color: var(--vivid);
-  outline: none;
-}
-
-.gl-inline-action-error {
-  margin: 0;
-  font-size: 12px;
-  color: var(--err);
-}
-
-.gl-btn-danger-sm {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 29px;
-  padding: 0 11px;
-  border: 0;
-  border-radius: 9px;
-  background: var(--err);
-  color: #fff;
-  font-size: 12px;
-  font-weight: 650;
-  cursor: pointer;
-}
-
-.gl-btn-danger-sm:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-
-.gl-link-btn {
-  border: 0;
-  background: transparent;
-  color: var(--a);
-  font-size: 12px;
-  cursor: pointer;
-}
-
-/* Mobile Layout (320-1023px): Full height, keyboard-aware, safe above floating MobileTabBar */
+/* Mobile Layout (320-1023px): SINGLE merged topbar, keyboard-aware, safe above floating MobileTabBar */
 @media (max-width: 1023px) {
   .gl-coach-workspace {
     padding: 0;
@@ -2323,67 +2017,51 @@ onBeforeUnmount(() => {
 
   .gl-coach-main {
     border-radius: 0;
-    border-left: 0;
-    border-right: 0;
-    border-bottom: 0;
+    border: 0;
     box-shadow: none;
     background: transparent;
   }
 
+  /* Merge duplicate mobile header: global ScrollHeader already displays Gilo 教练 + 训练上下文 */
   .gl-coach-head {
-    padding: 8px 12px;
-    min-height: 52px;
-    background: var(--bg-74);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
-  }
-
-  .gilo-tagline,
-  .eyebrow {
     display: none;
   }
 
-  .gl-head-copy h1 {
-    font-size: 15px;
-    white-space: nowrap;
+  .gl-automation-wrap {
+    /* spacing managed by GiloAutomationPanel itself */
   }
 
-  .gl-ctx-toggle,
-  .gl-head-history-btn {
-    padding: 0 9px;
-    font-size: 11.5px;
+  .gl-context-banner {
+    margin: 8px 12px 0;
+    padding: 10px 12px;
   }
 
   .gl-empty-wrap {
     align-items: flex-start;
-    padding: 14px 12px calc(var(--mobile-dock-h) + var(--safe-bottom) + 150px);
+    padding: 14px 12px calc(var(--mobile-dock-h) + var(--safe-bottom) + 160px);
   }
 
   .gl-msg-stream {
-    padding: 12px 12px calc(var(--mobile-dock-h) + var(--safe-bottom) + 170px);
+    padding: 12px 12px calc(var(--mobile-dock-h) + var(--safe-bottom) + 216px);
+  }
+
+  .gl-user-bubble {
+    max-width: 88%;
+    font-size: 14px;
+    padding: 11px 14px;
   }
 
   .gl-coach-bubble {
     background: var(--paper);
     box-shadow: var(--sh);
+    padding: 14px 15px 12px;
+    border-radius: 6px 18px 18px 18px;
   }
 
   .gl-composer-dock {
-    padding: 18px 12px calc(var(--mobile-dock-h) + var(--safe-bottom) + 14px);
-    background: linear-gradient(to top, var(--bg) 68%, color-mix(in srgb, var(--bg) 82%, transparent) 86%, transparent 100%);
+    padding: 16px 12px calc(var(--mobile-dock-h) + var(--safe-bottom) + 14px);
+    background: linear-gradient(to top, var(--bg) 68%, color-mix(in srgb, var(--bg) 84%, transparent) 86%, transparent 100%);
     z-index: 30;
-  }
-}
-
-@media (max-width: 430px) {
-  .gl-head-history-btn {
-    display: none;
-  }
-}
-
-@media (min-width: 1024px) {
-  .gl-head-history-btn {
-    display: none;
   }
 }
 </style>

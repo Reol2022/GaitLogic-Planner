@@ -173,16 +173,16 @@
       <el-table class="desktop-record-table" :data="activities" size="small" empty-text="暂无活动">
         <el-table-column prop="activity_date" label="日期" width="112" />
         <el-table-column prop="activity_name" label="名称" min-width="180" show-overflow-tooltip />
-        <el-table-column label="距离" width="100">
+        <el-table-column label="距离" width="100" align="right">
           <template #default="{ row }">{{ formatDistance(row.distance_m) }}</template>
         </el-table-column>
-        <el-table-column label="时长" width="100">
+        <el-table-column label="时长" width="100" align="right">
           <template #default="{ row }">{{ formatDuration(row.duration_seconds) }}</template>
         </el-table-column>
-        <el-table-column label="配速" width="100">
+        <el-table-column label="配速" width="100" align="right">
           <template #default="{ row }">{{ formatPace(row.average_pace_seconds_per_km) }}</template>
         </el-table-column>
-        <el-table-column prop="average_heart_rate_bpm" label="均心率" width="90" />
+        <el-table-column prop="average_heart_rate_bpm" label="均心率" width="90" align="right" />
         <el-table-column label="训练日志" width="96">
           <template #default="{ row }">{{ row.workout_log_id || "-" }}</template>
         </el-table-column>
@@ -223,7 +223,7 @@
 <script setup lang="ts">
 import { computed, onActivated, onDeactivated, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { useRouter } from "vue-router";
-import { ElMessage } from "element-plus";
+import { ElMessage, ElMessageBox } from "element-plus";
 import { Close, Connection, Refresh, Upload } from "@element-plus/icons-vue";
 import {
   cancelGarminSyncJob,
@@ -373,6 +373,20 @@ async function handleConnect() {
 }
 
 async function handleDisconnect() {
+  try {
+    await ElMessageBox.confirm(
+      "断开后将停止自动同步 Garmin 活动与恢复数据，但不会删除已导入的训练记录。确认断开吗？",
+      "断开 Garmin 连接",
+      {
+        type: "warning",
+        confirmButtonText: "确认断开",
+        cancelButtonText: "取消",
+        confirmButtonClass: "el-button--danger",
+      },
+    );
+  } catch {
+    return;
+  }
   disconnecting.value = true;
   try {
     status.value = await disconnectGarmin();
@@ -578,9 +592,9 @@ onBeforeUnmount(stopPolling);
   justify-content: space-between;
   gap: 16px;
   padding: 18px 20px;
-  border: 1px solid #d8dde3;
+  border: 1px solid var(--rule);
   border-radius: 8px;
-  background: #ffffff;
+  background: var(--paper);
 }
 
 .status-band > div:first-child {
@@ -589,17 +603,17 @@ onBeforeUnmount(stopPolling);
 }
 
 .eyebrow {
-  color: #667085;
+  color: var(--mut);
   font-size: 12px;
 }
 
 .status-band strong {
-  color: #172033;
+  color: var(--ink);
   font-size: 20px;
 }
 
 .status-band small {
-  color: #667085;
+  color: var(--mut);
 }
 
 .actions,
@@ -629,13 +643,13 @@ onBeforeUnmount(stopPolling);
   padding: 16px;
   border: 1px solid var(--card-border);
   border-radius: var(--card-radius);
-  background: #ffffff;
+  background: var(--paper);
   box-shadow: var(--card-shadow);
 }
 
 .section-head h2 {
   margin: 0 0 10px;
-  color: #172033;
+  color: var(--ink);
   font-size: 16px;
 }
 

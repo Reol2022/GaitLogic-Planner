@@ -102,7 +102,7 @@ def test_series_bounds(client, monkeypatch, span, offset, expected):
 
 def test_schema_does_not_accept_caller_identity_or_expose_writes():
     paths = make_app().openapi()['paths']
-    assert set(paths) == {'/api/mobile/training', '/api/mobile/training/detail', '/api/mobile/series'}
+    assert set(paths) == {'/api/mobile/training', '/api/mobile/training/detail', '/api/mobile/series', '/api/mobile/activities'}
     for path in paths.values():
         assert set(path) == {'get'}
         assert all(p['name'] != 'user_id' for p in path['get']['parameters'])

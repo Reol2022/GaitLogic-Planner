@@ -1,5 +1,6 @@
 import {flushPromises,shallowMount} from '@vue/test-utils';
 import {beforeEach,describe,it,expect,vi} from 'vitest';
+import {ElMessageBox} from 'element-plus';
 import ElementPlus from 'element-plus';
 import AIPlanGenerator from './AIPlanGenerator.vue';
 import type {AIPlanGeneratePayload} from '@/types/models';
@@ -52,5 +53,43 @@ describe('AI plan date and failure feedback',()=>{
   await vm.generate();await flushPromises();
   expect(wrapper.find('[role="alert"]').attributes('title')).toBe(message);
   expect(vm.form.plan_weeks).toBe(8);expect(mock.generate).toHaveBeenCalledTimes(1);wrapper.unmount();
+ });
+ it('formats daily available minutes in Chinese and confirms before rejecting a draft',async()=>{
+  const confirmSpy=vi.spyOn(ElMessageBox,'confirm').mockRejectedValueOnce('cancel');
+  const wrapper=render();await flushPromises();
+  const vm=wrapper.vm as unknown as {currentDraft:unknown;reject(id:number):Promise<void>};
+  vm.currentDraft={id:7,job_id:7,title:'合成草稿',status:'draft',created_at:'2026-12-19',updated_at:'2026-12-19',
+    workouts:[],plan_context:{as_of_date:'2026-12-19',feasibility:[],hard_constraints:{
+      available_training_days_per_week:4,fixed_rest_days:['周一'],can_double_run:false,
+      daily_available_minutes:{周二:60,周四:45},excluded_workout_types:[],
+    }}};
+  await flushPromises();
+  expect(wrapper.text()).toContain('周二 60 分钟、周四 45 分钟');
+  expect(wrapper.text()).not.toContain('{"周二":60');
+  await vm.reject(7);
+  expect(confirmSpy).toHaveBeenCalledOnce();
+  confirmSpy.mockRestore();
+  wrapper.unmount();
+ });
+ it('supports switching wizard steps and auto-prefills recorded 4-week mileage',async()=>{
+  const aiPlanApi=await import('@/api/aiPlan');
+  vi.mocked(aiPlanApi.getAIPlanContext).mockResolvedValueOnce({
+   as_of_date:'2026-12-28',timezone:'Asia/Shanghai',feasibility:[],
+   suggestions:{recent_4w_avg_mileage_km:42.5,current_weekly_mileage_km:40},
+   runner_facts:{performances:[],training:{complete_for_recorded_data:true,recent_4w_avg_recorded_km:42.5,limitations:[]}},
+  } as never);
+  const wrapper=render();await flushPromises();
+  const vm=wrapper.vm as unknown as {wizardStep:number;autoPrefilled:boolean;form:AIPlanGeneratePayload};
+  expect(vm.autoPrefilled).toBe(true);
+  expect(vm.form.recent_4w_avg_mileage_km).toBe(42.5);
+  expect(vm.wizardStep).toBe(1);
+  const stepBtns=wrapper.findAll('.wizard-step');
+  expect(stepBtns).toHaveLength(3);
+  await stepBtns[1].trigger('click');
+  expect(vm.wizardStep).toBe(2);
+  expect(wrapper.text()).toContain('已按近 4 周记录自动预填跑量');
+  await stepBtns[2].trigger('click');
+  expect(vm.wizardStep).toBe(3);
+  wrapper.unmount();
  });
 });

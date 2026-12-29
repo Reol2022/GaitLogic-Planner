@@ -25,13 +25,21 @@
       :show-brand="!isDesktop && route.path === '/today'"
       :show-back="showBack"
       :show-sync="showSync"
+      :sync-status="syncStatus"
       :user-initial="userInitial"
       @toggle-sidebar="toggleSidebar"
       @open-search="openSearch"
       @open-theme="themeOpen = true"
       @open-sync="$emit('openSync')"
       @back="$emit('back')"
-    />
+    >
+      <template #mobile-context>
+        <slot name="mobile-context" />
+      </template>
+      <template #notifications>
+        <slot name="notifications" />
+      </template>
+    </ScrollHeader>
 
     <!-- Single persistent scroll stage so router-view/KeepAlive NEVER unmounts across breakpoints -->
     <main
@@ -61,23 +69,59 @@
           type="text"
           class="gl-cmd-input"
           placeholder="搜索页面、训练工具或跳转到 Gilo…"
-          @keydown.enter.prevent="jumpFirstMatch"
+          @keydown.down.prevent="moveSelection(1)"
+          @keydown.up.prevent="moveSelection(-1)"
+          @keydown.enter.prevent="jumpSelected"
         />
         <kbd>Esc</kbd>
       </div>
       <div class="gl-cmd-list">
-        <button
-          v-for="item in filteredLinks"
-          :key="item.path"
-          type="button"
-          class="gl-cmd-row"
-          @click="navigateTo(item.path)"
-        >
-          <AppIcon :name="item.icon" :size="16" />
-          <span>{{ item.label }}</span>
-          <AppIcon name="right" :size="14" color="var(--dim)" class="gl-cmd-arrow" />
-        </button>
-        <p v-if="!filteredLinks.length" class="gl-cmd-empty">没有找到匹配的页面。</p>
+        <template v-if="!searchQuery.trim()">
+          <div class="gl-cmd-section">常用推荐</div>
+          <button
+            v-for="(item, idx) in recommendedLinks"
+            :key="item.path"
+            type="button"
+            class="gl-cmd-row"
+            :class="{ 'is-active': selectedIndex === idx }"
+            @mouseenter="selectedIndex = idx"
+            @click="navigateTo(item.path)"
+          >
+            <AppIcon :name="item.icon" :size="16" />
+            <span>{{ item.label }}</span>
+            <AppIcon name="right" :size="14" color="var(--dim)" class="gl-cmd-arrow" />
+          </button>
+          <div class="gl-cmd-section">全部页面</div>
+          <button
+            v-for="(item, idx) in otherLinks"
+            :key="item.path"
+            type="button"
+            class="gl-cmd-row"
+            :class="{ 'is-active': selectedIndex === recommendedLinks.length + idx }"
+            @mouseenter="selectedIndex = recommendedLinks.length + idx"
+            @click="navigateTo(item.path)"
+          >
+            <AppIcon :name="item.icon" :size="16" />
+            <span>{{ item.label }}</span>
+            <AppIcon name="right" :size="14" color="var(--dim)" class="gl-cmd-arrow" />
+          </button>
+        </template>
+        <template v-else>
+          <button
+            v-for="(item, idx) in filteredLinks"
+            :key="item.path"
+            type="button"
+            class="gl-cmd-row"
+            :class="{ 'is-active': selectedIndex === idx }"
+            @mouseenter="selectedIndex = idx"
+            @click="navigateTo(item.path)"
+          >
+            <AppIcon :name="item.icon" :size="16" />
+            <span>{{ item.label }}</span>
+            <AppIcon name="right" :size="14" color="var(--dim)" class="gl-cmd-arrow" />
+          </button>
+          <p v-if="!filteredLinks.length" class="gl-cmd-empty">没有找到匹配的页面。</p>
+        </template>
       </div>
     </Dialog>
 
@@ -96,9 +140,10 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useBreakpoints } from '../composables/useBreakpoints'
 import { useScrollProgress } from '../composables/useScrollProgress'
+import { PRIMARY_TAB_PATHS } from '@/composables/useRouteTransition'
 import DesktopSidebar, { type NavItem } from './DesktopSidebar.vue'
 import MobileTabBar from './MobileTabBar.vue'
-import ScrollHeader from './ScrollHeader.vue'
+import ScrollHeader, { type HeaderSyncStatus } from './ScrollHeader.vue'
 import Dialog from './Dialog.vue'
 import BottomSheet from './BottomSheet.vue'
 import ThemeQuickPanel from './ThemeQuickPanel.vue'
@@ -110,6 +155,7 @@ const props = withDefaults(
     userInitial?: string
     isAdmin?: boolean
     showSync?: boolean
+    syncStatus?: HeaderSyncStatus | null
     showBack?: boolean
     todoCount?: number
     immersive?: boolean
@@ -118,6 +164,7 @@ const props = withDefaults(
     userInitial: '我',
     isAdmin: false,
     showSync: false,
+    syncStatus: null,
     showBack: false,
     todoCount: 0,
     immersive: false,
@@ -135,7 +182,12 @@ const { isDesktop } = useBreakpoints()
 
 const shellRef = ref<HTMLElement | null>(null)
 const scrollRef = ref<HTMLElement | null>(null)
-const { reset: resetScroll } = useScrollProgress(scrollRef, shellRef)
+const { reset: resetScroll, sync: syncScroll } = useScrollProgress(scrollRef, shellRef)
+const scrollPositions = new Map<string, number>()
+let lastHistoryPosition: number | null =
+  typeof window !== 'undefined' && typeof window.history?.state?.position === 'number'
+    ? window.history.state.position
+    : null
 
 const SIDEBAR_KEY = 'gaitlogic.web.sidebar.collapsed'
 const sidebarCollapsed = ref(
@@ -157,10 +209,10 @@ function toggleSidebar() {
 }
 
 const navItems: NavItem[] = [
-  { label: '今日工作台', shortLabel: '今日', path: '/today', icon: 'home' },
+  { label: '今日训练', shortLabel: '今日', path: '/today', icon: 'home' },
   { label: '训练中心', shortLabel: '训练', path: '/training-calendar', icon: 'cal' },
   { label: 'Gilo 洛教练', shortLabel: 'Gilo', path: '/coach', icon: 'gilo' },
-  { label: '训练工具箱', shortLabel: '工具', path: '/pace-calculator', icon: 'grid' },
+  { label: '训练工具箱', shortLabel: '工具', path: '/tools', icon: 'grid' },
   { label: '我的与设置', shortLabel: '我的', path: '/my', icon: 'person' },
 ]
 
@@ -175,23 +227,24 @@ const activeNav = computed(() => {
   ) {
     return '/training-calendar'
   }
-  if (['/pace-calculator', '/pace-rules', '/ai-plan', '/data-management', '/plan-imports', '/workout-import', '/training-readiness', '/runner-state'].some((p) => path === p || path.startsWith(p + '/'))) {
-    return '/pace-calculator'
+  if (['/tools', '/pace-calculator', '/pace-rules', '/ai-plan', '/data-management', '/plan-imports', '/workout-import', '/training-readiness', '/runner-state'].some((p) => path === p || path.startsWith(p + '/'))) {
+    return '/tools'
   }
   return '/my'
 })
 
 const quickLinks: Array<{ label: string; path: string; icon: IconName }> = [
-  { label: '今日工作台', path: '/today', icon: 'home' },
+  { label: '今日训练', path: '/today', icon: 'home' },
   { label: 'Gilo 洛教练', path: '/coach', icon: 'gilo' },
-  { label: '训练日历', path: '/training-calendar', icon: 'cal' },
+  { label: 'AI 制定计划', path: '/ai-plan', icon: 'spark' },
+  { label: '训练中心', path: '/training-calendar', icon: 'cal' },
+  { label: '训练工具箱', path: '/tools', icon: 'grid' },
   { label: '训练统计 Dashboard', path: '/dashboard', icon: 'chart' },
   { label: '训练计划中心', path: '/training-plan', icon: 'check' },
   { label: '训练周期管理', path: '/cycles', icon: 'cycle' },
   { label: '负荷与恢复', path: '/training-readiness', icon: 'pulse' },
   { label: '训练状态', path: '/runner-state', icon: 'gauge' },
   { label: '每周复盘与自适应调整', path: '/adaptive-weekly-review', icon: 'sliders' },
-  { label: 'AI 制定计划', path: '/ai-plan', icon: 'spark' },
   { label: '配速计算器', path: '/pace-calculator', icon: 'gauge' },
   { label: '配速规则', path: '/pace-rules', icon: 'sliders' },
   { label: '数据与导入导出', path: '/data-management', icon: 'file' },
@@ -201,20 +254,36 @@ const quickLinks: Array<{ label: string; path: string; icon: IconName }> = [
   { label: '我的与设置', path: '/my', icon: 'person' },
 ]
 
+const recommendedPaths = ['/today', '/coach', '/ai-plan', '/training-calendar']
+const recommendedLinks = computed(() =>
+  recommendedPaths
+    .map((p) => quickLinks.find((item) => item.path === p))
+    .filter((item): item is { label: string; path: string; icon: IconName } => Boolean(item)),
+)
+const otherLinks = computed(() =>
+  quickLinks.filter((item) => !recommendedPaths.includes(item.path)),
+)
+
 const searchOpen = ref(false)
 const searchQuery = ref('')
+const selectedIndex = ref(0)
 const searchInputRef = ref<HTMLInputElement | null>(null)
 const themeOpen = ref(false)
 
 const filteredLinks = computed(() => {
   const q = searchQuery.value.trim().toLowerCase()
-  if (!q) return quickLinks
+  if (!q) return [...recommendedLinks.value, ...otherLinks.value]
   return quickLinks.filter((item) => item.label.toLowerCase().includes(q) || item.path.toLowerCase().includes(q))
+})
+
+watch(searchQuery, () => {
+  selectedIndex.value = 0
 })
 
 function openSearch() {
   searchOpen.value = true
   searchQuery.value = ''
+  selectedIndex.value = 0
   nextTick(() => searchInputRef.value?.focus())
 }
 
@@ -223,8 +292,15 @@ function navigateTo(path: string) {
   if (route.path !== path) void router.push(path)
 }
 
-function jumpFirstMatch() {
-  if (filteredLinks.value[0]) navigateTo(filteredLinks.value[0].path)
+function moveSelection(delta: number) {
+  const total = filteredLinks.value.length
+  if (!total) return
+  selectedIndex.value = (selectedIndex.value + delta + total) % total
+}
+
+function jumpSelected() {
+  const target = filteredLinks.value[selectedIndex.value] || filteredLinks.value[0]
+  if (target) navigateTo(target.path)
 }
 
 function onGlobalKeydown(event: KeyboardEvent) {
@@ -240,9 +316,46 @@ function onGlobalKeydown(event: KeyboardEvent) {
 
 watch(
   () => route.path,
-  () => {
-    if (scrollRef.value && !props.immersive) scrollRef.value.scrollTop = 0
-    resetScroll()
+  (nextPath, prevPath) => {
+    const el = scrollRef.value
+    if (prevPath && el) {
+      scrollPositions.set(prevPath, el.scrollTop)
+    }
+    const pos =
+      typeof window !== 'undefined' && typeof window.history?.state?.position === 'number'
+        ? window.history.state.position
+        : null
+    const wentBack = pos !== null && lastHistoryPosition !== null && pos < lastHistoryPosition
+    lastHistoryPosition = pos
+
+    const shouldRestore =
+      !props.immersive &&
+      (wentBack || PRIMARY_TAB_PATHS.has(nextPath)) &&
+      scrollPositions.has(nextPath)
+    const targetTop = shouldRestore ? scrollPositions.get(nextPath) ?? 0 : 0
+
+    if (!el || props.immersive) {
+      resetScroll()
+      return
+    }
+    if (shouldRestore) {
+      void nextTick(() => {
+        if (typeof window !== 'undefined') {
+          window.requestAnimationFrame(() => {
+            if (scrollRef.value) {
+              scrollRef.value.scrollTop = targetTop
+              syncScroll()
+            }
+          })
+        } else if (scrollRef.value) {
+          scrollRef.value.scrollTop = targetTop
+          syncScroll()
+        }
+      })
+    } else {
+      el.scrollTop = 0
+      resetScroll()
+    }
   },
 )
 
@@ -373,7 +486,16 @@ onBeforeUnmount(() => {
   transition: background-color var(--dur-fast) ease, color var(--dur-fast) ease;
 }
 
-.gl-cmd-row:hover {
+.gl-cmd-section {
+  padding: 8px 12px 4px;
+  font-size: 11px;
+  font-weight: 680;
+  letter-spacing: 0.04em;
+  color: var(--dim);
+}
+
+.gl-cmd-row:hover,
+.gl-cmd-row.is-active {
   background: var(--soft);
   color: var(--a);
 }

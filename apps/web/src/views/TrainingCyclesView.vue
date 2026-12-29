@@ -2,8 +2,7 @@
   <div class="page-stack">
     <PageHeader title="训练周期" subtitle="管理训练周期、目标比赛和周期生命周期。" />
 
-    <div class="toolbar">
-      <div></div>
+    <div class="toolbar toolbar--end">
       <el-button type="primary" :icon="Plus" @click="openDialog()">新增训练周期</el-button>
     </div>
 
@@ -34,7 +33,7 @@
         <el-table-column prop="actual_start_date" label="实际开始" width="120" />
         <el-table-column prop="actual_end_date" label="实际结束" width="120" />
         <el-table-column prop="target_race_name" label="目标比赛" min-width="150" />
-        <el-table-column prop="target_result" label="目标成绩" width="120" />
+        <el-table-column prop="target_result" label="目标成绩" width="120" align="right" />
         <el-table-column label="操作" min-width="260" fixed="right">
           <template #default="{ row }">
             <div class="table-actions">
@@ -98,7 +97,7 @@
       </el-form>
       <template #footer>
         <el-button @click="dialogVisible = false">取消</el-button>
-        <el-button type="primary" @click="submit">{{ editingId ? '保存周期更改' : '创建周期草稿' }}</el-button>
+        <el-button type="primary" :loading="submitting" @click="submit">{{ editingId ? '保存周期更改' : '创建周期草稿' }}</el-button>
       </template>
     </el-dialog>
   </div>
@@ -122,6 +121,7 @@ import type { TrainingCycle, TrainingCyclePayload } from "@/types/models";
 
 const cycles = ref<TrainingCycle[]>([]);
 const loading = ref(false);
+const submitting = ref(false);
 const dialogVisible = ref(false);
 const editingId = ref<number | null>(null);
 const activeTab = ref("active");
@@ -180,11 +180,17 @@ function openDialog(row?: TrainingCycle) {
 }
 
 async function submit() {
-  if (editingId.value) await updateTrainingCycle(editingId.value, form);
-  else await createTrainingCycle(form);
-  dialogVisible.value = false;
-  activeTab.value = "draft";
-  await load();
+  if (submitting.value) return;
+  submitting.value = true;
+  try {
+    if (editingId.value) await updateTrainingCycle(editingId.value, form);
+    else await createTrainingCycle(form);
+    dialogVisible.value = false;
+    activeTab.value = "draft";
+    await load();
+  } finally {
+    submitting.value = false;
+  }
 }
 
 async function remove(row: TrainingCycle) {
@@ -200,7 +206,7 @@ async function remove(row: TrainingCycle) {
 async function activate(row: TrainingCycle) {
   const effectiveStartDate = row.start_date || new Date().toISOString().slice(0, 10);
   await ElMessageBox.confirm(
-    `确认启用「${row.name}」？新周期生效日期：${effectiveStartDate}。当前 active 周期会结束，未来未完成计划会标记为 superseded，已完成训练和日志会保留。`,
+    `确认启用「${row.name}」？新周期生效日期：${effectiveStartDate}。当前进行中的周期会结束，未来未完成计划会标记为已替代，已完成训练和日志会保留。`,
     "启用周期确认",
     {
       type: "warning",
@@ -215,7 +221,7 @@ async function activate(row: TrainingCycle) {
 
 async function complete(row: TrainingCycle) {
   const today = new Date().toISOString().slice(0, 10);
-  await ElMessageBox.confirm(`确认提前结束「${row.name}」？未来未完成计划会标记为 superseded。`, "提前结束确认", {
+  await ElMessageBox.confirm(`确认提前结束「${row.name}」？未来未完成计划会标记为已替代。`, "提前结束确认", {
     type: "warning",
     confirmButtonText: "提前结束周期",
     cancelButtonText: "取消",

@@ -1,5 +1,5 @@
 <template>
-  <section v-if="enabled" class="plan-inbox">
+  <section v-if="shouldRender" class="plan-inbox">
     <div class="inbox-heading">
       <strong>MCP 课表提案</strong>
       <el-button size="small" :disabled="busy" @click="load(true)">刷新状态</el-button>
@@ -44,10 +44,14 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { ElMessageBox } from "element-plus";
 import request from "@/api/request";
 import PlanChangesPreview from "./PlanChangesPreview.vue";
+
+const props = withDefaults(defineProps<{ hideWhenEmpty?: boolean }>(), {
+  hideWhenEmpty: false,
+});
 
 type Entry = {
   operation: { date: string; session_index: number; operation: string };
@@ -89,6 +93,9 @@ const enabled = ref(false);
 const busy = ref(false);
 const error = ref("");
 const path = "/training-plan-write/proposals";
+const shouldRender = computed(() =>
+  enabled.value && (!props.hideWhenEmpty || proposals.value.length > 0 || Boolean(error.value)),
+);
 
 async function load(refresh = false) {
   error.value = "";
@@ -114,6 +121,7 @@ async function approve(item: Proposal, reject = false) {
         ...(!reject && item.preview.version === 4 ? { preview_contract: "TRAINING_PLAN_CHANGES_V1" } :
           !reject && item.preview.library_preview ? { preview_contract: "TRAINING_MANAGEMENT_V1" } : {}) }, { skipErrorMessage: true });
     proposals.value = proposals.value.map(p => p.proposal_ref === result.proposal_ref ? result : p);
+    emit("refresh");
   } catch (cause) {
     if (cause !== "cancel" && cause !== "close") error.value = "无法更新提案，可能已过期或发生变更，请刷新。";
   } finally {
@@ -125,11 +133,11 @@ onMounted(() => { void load(); });
 
 <style scoped>
 .plan-inbox {
-  padding: 12px 16px;
-  border: 1px solid var(--gl-border);
-  border-radius: var(--gl-radius-md);
-  background: var(--gl-bg-surface);
-  box-shadow: var(--gl-shadow-xs);
+  padding: 16px 18px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-lg);
+  background: var(--paper);
+  box-shadow: var(--sh);
 }
 
 .inbox-heading {
@@ -140,28 +148,28 @@ onMounted(() => { void load(); });
 }
 
 .inbox-heading strong {
-  color: var(--gl-text-primary);
-  font-size: 14px;
-  font-weight: 650;
+  color: var(--ink);
+  font-size: 14.5px;
+  font-weight: 680;
 }
 
 .plan-inbox > p {
-  margin: 6px 0 0;
-  color: var(--gl-text-muted);
+  margin: 8px 0 0;
+  color: var(--mut);
   font-size: 13px;
 }
 
 details {
   margin-top: 10px;
-  padding: 10px 12px;
-  border: 1px solid var(--gl-border-subtle);
-  border-radius: var(--gl-radius-sm);
-  background: var(--gl-bg-subtle);
+  padding: 10px 14px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-sm);
+  background: var(--wash);
 }
 
 summary {
   cursor: pointer;
-  color: var(--gl-text-primary);
+  color: var(--ink);
   font-size: 13px;
   font-weight: 600;
 }
@@ -169,16 +177,21 @@ summary {
 pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font-family: var(--gl-font-mono);
+  font-family: var(--font-mono);
   font-size: 12px;
   padding: 8px 10px;
-  border-radius: var(--gl-radius-xs);
-  background: var(--gl-bg-surface);
-  border: 1px solid var(--gl-border-subtle);
+  border-radius: var(--radius-xs);
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  color: var(--ink);
 }
 
 .entry {
-  border-bottom: 1px solid var(--gl-border-subtle);
-  padding: 8px 0;
+  border-bottom: 1px solid var(--rule);
+  padding: 10px 0;
+}
+
+.entry:last-of-type {
+  border-bottom: 0;
 }
 </style>

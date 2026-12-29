@@ -118,18 +118,18 @@ watch([step, mode], () => {
 
 .welcome-hero p {
   margin: 0;
-  color: #1976d2;
+  color: var(--vivid);
   font-weight: 800;
 }
 
 .welcome-hero h1 {
   margin: 0;
-  color: #172033;
+  color: var(--ink);
   font-size: 38px;
 }
 
 .welcome-hero span {
-  color: #667085;
+  color: var(--mut);
   line-height: 1.7;
 }
 
@@ -143,17 +143,17 @@ watch([step, mode], () => {
   min-height: 188px;
   padding: 24px;
   border: 1px solid #d8dde3;
-  border-radius: 8px;
-  background: #ffffff;
-  color: #172033;
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+  color: var(--ink);
   text-align: left;
   cursor: pointer;
   box-shadow: var(--shadow-sm);
 }
 
 .welcome-card.primary {
-  border-color: #1976d2;
-  background: #f3f9ff;
+  border-color: var(--vivid);
+  background: var(--soft);
 }
 
 .welcome-card strong {
@@ -163,7 +163,7 @@ watch([step, mode], () => {
 }
 
 .welcome-card span {
-  color: #667085;
+  color: var(--mut);
   line-height: 1.7;
 }
 
@@ -171,7 +171,7 @@ watch([step, mode], () => {
   justify-self: center;
   border: 0;
   background: transparent;
-  color: #667085;
+  color: var(--mut);
   cursor: pointer;
 }
 

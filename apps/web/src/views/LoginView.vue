@@ -1,7 +1,10 @@
 <template>
   <main class="auth-page login-auth-page">
     <header class="login-topbar">
-      <div class="login-brand">Gaitlogic</div>
+      <div class="login-brand">
+        <AppIcon name="logo" :size="20" color="var(--vivid)" />
+        <span>GaitLogic</span>
+      </div>
     </header>
 
     <section class="login-stage">
@@ -32,8 +35,7 @@
             />
           </el-form-item>
           <div class="login-options">
-            <el-checkbox :model-value="true">保持登录状态</el-checkbox>
-            <span>忘记密码请联系管理员</span>
+            <span class="login-hint">忘记密码请联系管理员</span>
           </div>
           <el-alert v-if="loginError" class="login-error" :title="loginError" type="error" :closable="false" show-icon role="alert" />
           <el-button class="auth-submit" type="primary" :loading="loading" size="large" native-type="submit">
@@ -60,6 +62,7 @@ import { ElMessage } from "element-plus";
 import { getLoginErrorMessage, loginUser, setStoredToken } from "@/api/auth";
 import { getSystemSettings } from "@/api/systemSettings";
 import SiteFilingFooter from "@/components/SiteFilingFooter.vue";
+import { AppIcon } from "@/design-system";
 import type { UserLoginPayload } from "@/types/models";
 import { getCachedAllowPublicRegistration } from "@/utils/systemSettingsCache";
 
@@ -142,11 +145,12 @@ onMounted(async () => {
 }
 
 .login-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   color: #ffffff;
-  font-size: 22px;
-  font-weight: 700;
-  letter-spacing: -0.03em;
-  line-height: 1;
+  font: italic 900 21px/1 Arial, var(--font-sans);
+  letter-spacing: -0.04em;
 }
 
 .login-stage {
@@ -233,14 +237,14 @@ onMounted(async () => {
 .login-panel :deep(.el-input__wrapper.is-focus) {
   background: #ffffff;
   box-shadow:
-    0 0 0 1px var(--gl-brand) inset,
-    0 0 0 3px rgba(25, 118, 210, 0.14);
+    0 0 0 1px var(--vivid) inset,
+    0 0 0 3px var(--vivid-glow);
 }
 
 .login-options {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   flex-wrap: wrap;
   gap: 8px 12px;
   margin: 2px 0 20px;

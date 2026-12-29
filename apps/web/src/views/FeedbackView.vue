@@ -59,7 +59,11 @@
         </el-table-column>
         <el-table-column prop="page_url" label="页面" width="180" show-overflow-tooltip />
         <el-table-column prop="content" label="内容" min-width="320" show-overflow-tooltip />
-        <el-table-column prop="status" label="状态" width="100" />
+        <el-table-column label="状态" width="110">
+          <template #default="{ row }">
+            <el-tag size="small" effect="plain">{{ row.status === 'resolved' ? '已处理' : row.status === 'open' ? '待处理' : row.status }}</el-tag>
+          </template>
+        </el-table-column>
         <el-table-column label="提交时间" width="170">
           <template #default="{ row }">{{ formatDateTime(row.created_at) }}</template>
         </el-table-column>
@@ -148,26 +152,26 @@ onMounted(loadFeedback);
   padding: 22px;
   border: 1px solid var(--line-soft);
   border-radius: 8px;
-  background: #ffffff;
+  background: var(--paper);
   box-shadow: var(--shadow-sm);
 }
 
 .hero-kicker {
   margin-bottom: 8px;
-  color: #1976d2;
+  color: var(--vivid);
   font-size: 13px;
   font-weight: 700;
 }
 
 .feedback-hero h2 {
   margin: 0;
-  color: #172033;
+  color: var(--ink);
   font-size: 26px;
 }
 
 .feedback-hero p {
   margin: 8px 0 0;
-  color: #667085;
+  color: var(--mut);
 }
 
 .feedback-grid {
@@ -194,7 +198,7 @@ onMounted(loadFeedback);
 
 .panel-head p {
   margin: 6px 0 0;
-  color: #667085;
+  color: var(--mut);
   font-size: 13px;
 }
 

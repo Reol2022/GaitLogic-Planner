@@ -19,6 +19,7 @@ const props = withDefaults(
     italic?: boolean
     placeholder?: string
     animate?: boolean
+    showSign?: boolean
   }>(),
   {
     unit: '',
@@ -28,6 +29,7 @@ const props = withDefaults(
     italic: false,
     placeholder: '—',
     animate: true,
+    showSign: false,
   },
 )
 
@@ -57,7 +59,7 @@ function runTween(target: number) {
   const duration = 480
   const t0 = performance.now()
   const tick = (now: number) => {
-    const progress = Math.min(1, (now - t0) / duration)
+    const progress = Math.max(0, Math.min(1, (now - t0) / duration))
     // Cubic ease-out matching V7.1 curve feel
     const eased = 1 - Math.pow(1 - progress, 3)
     animatedNum.value = start + (target - start) * eased
@@ -96,7 +98,8 @@ const displayText = computed(() => {
   }
   const num = animatedNum.value ?? Number(props.value)
   if (!Number.isFinite(num)) return props.placeholder
-  return num.toFixed(props.decimals)
+  const prefix = props.showSign && num > 0 ? '+' : ''
+  return `${prefix}${num.toFixed(props.decimals)}`
 })
 </script>
 

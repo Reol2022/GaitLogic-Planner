@@ -16,8 +16,23 @@ const STORAGE_KEY = 'gaitlogic.web.appearance.v71'
 
 const preference = ref<ThemePreference>({ ...DEFAULT_THEME_PREFERENCE })
 const systemDark = ref(false)
+export const lowPerfMode = ref(false)
 let initialized = false
 let transitionTimer: number | undefined
+
+function detectLowPerfDevice(): boolean {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') return false
+  try {
+    const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection
+    if (conn?.saveData) return true
+    if (window.matchMedia?.('(prefers-reduced-transparency: reduce)').matches) return true
+    const cores = navigator.hardwareConcurrency
+    if (typeof cores === 'number' && cores > 0 && cores <= 4) return true
+  } catch {
+    /* ignore unsupported browser APIs */
+  }
+  return false
+}
 
 function loadPreference(): ThemePreference {
   if (typeof window === 'undefined' || !window.localStorage) return { ...DEFAULT_THEME_PREFERENCE }
@@ -83,8 +98,10 @@ export function applyThemeToDocument(animate = false): void {
   root.classList.toggle('theme-light', !dark)
   root.classList.toggle('dark', dark)
   root.classList.toggle('is-reduced-motion', preference.value.reducedMotion)
+  root.classList.toggle('is-perf-reduced', lowPerfMode.value)
   root.dataset.theme = dark ? 'dark' : 'light'
   root.dataset.glassTier = preference.value.glassTier
+  root.dataset.fxTier = lowPerfMode.value ? 'low' : 'high'
   root.style.colorScheme = dark ? 'dark' : 'light'
 
   for (const [key, value] of Object.entries(tokens)) {
@@ -96,6 +113,7 @@ export function initTheme(): void {
   if (initialized) return
   initialized = true
   preference.value = loadPreference()
+  lowPerfMode.value = detectLowPerfDevice()
   if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
     const media = window.matchMedia('(prefers-color-scheme: dark)')
     systemDark.value = media.matches
@@ -135,6 +153,7 @@ export function useTheme() {
   return {
     preference,
     isDarkTheme,
+    lowPerfMode,
     activeSeedHex,
     themeTokens,
     accentPresets: ACCENT_PRESETS,

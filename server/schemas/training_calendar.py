@@ -1,9 +1,20 @@
 from datetime import date
 from decimal import Decimal
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
 from planner_core.enums import WorkoutMainTypeNormalized, WorkoutStatusNormalized
+
+TrainingCalendarDayState = Literal[
+    "planned_completed",
+    "planned_partial",
+    "planned_missed",
+    "planned_upcoming",
+    "unplanned_activity",
+    "confirmed_rest",
+    "no_plan_no_record",
+]
 
 
 class TrainingCalendarSessionRead(BaseModel):
@@ -31,6 +42,10 @@ class TrainingCalendarDayRead(BaseModel):
     source_type: str | None = None
     subjective_status: str | None = None
     has_garmin_activity: bool = False
+    day_state: TrainingCalendarDayState = "no_plan_no_record"
+    has_plan: bool = False
+    has_confirmed_rest: bool = False
+    actual_activity_count: int = 0
     sessions: list[TrainingCalendarSessionRead] = Field(default_factory=list)
 
 

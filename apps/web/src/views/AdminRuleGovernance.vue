@@ -30,9 +30,9 @@
         <el-table-column prop="id" label="ID" width="80" />
         <el-table-column prop="run_type" label="类型" width="120" />
         <el-table-column prop="status" label="状态" width="100" />
-        <el-table-column prop="total_cases" label="案例" width="90" />
-        <el-table-column prop="passed_cases" label="通过" width="90" />
-        <el-table-column prop="failed_cases" label="失败" width="90" />
+        <el-table-column prop="total_cases" label="案例" width="90" align="right" />
+        <el-table-column prop="passed_cases" label="通过" width="90" align="right" />
+        <el-table-column prop="failed_cases" label="失败" width="90" align="right" />
         <el-table-column label="完成时间" min-width="180">
           <template #default="{ row }">{{ formatDateTime(row.finished_at || row.started_at) }}</template>
         </el-table-column>
@@ -143,7 +143,7 @@ onMounted(load);
   padding: 16px;
   border: 1px solid var(--card-border);
   border-radius: var(--card-radius);
-  background: #ffffff;
+  background: var(--paper);
   box-shadow: var(--card-shadow);
 }
 

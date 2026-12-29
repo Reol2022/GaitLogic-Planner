@@ -3,22 +3,21 @@
     <PageHeader title="配速规则" subtitle="维护训练配速区间、生理目的和执行说明。" />
     <div class="excel-note">铁律：该慢必须慢，该快不要怂。除了质量课，禁止随心所欲加速。</div>
 
-    <div class="toolbar">
-      <div></div>
+    <div class="toolbar toolbar--end">
       <el-button type="primary" :icon="Plus" @click="openDialog()">新增规则</el-button>
     </div>
 
     <div class="panel">
       <el-table :data="pagedRules" v-loading="loading">
-        <el-table-column prop="sort_order" label="排序" width="80" />
+        <el-table-column prop="sort_order" label="排序" width="80" align="right" />
         <el-table-column prop="code" label="编码" width="90" />
         <el-table-column prop="name" label="名称" min-width="120" />
         <el-table-column prop="target_pace_text" label="目标配速" min-width="180" />
         <el-table-column prop="physiological_purpose" label="生理目的" min-width="260" show-overflow-tooltip />
         <el-table-column prop="note" label="备注" min-width="180" show-overflow-tooltip />
-        <el-table-column label="操作" width="170" fixed="right">
+        <el-table-column label="操作" width="190" fixed="right">
           <template #default="{ row }">
-            <div class="table-actions">
+            <div class="table-actions table-actions--nowrap">
               <el-button size="small" :icon="Edit" @click="openDialog(row)">编辑</el-button>
               <el-button size="small" type="danger" :icon="Delete" @click="remove(row)">删除</el-button>
             </div>

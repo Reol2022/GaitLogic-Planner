@@ -82,23 +82,23 @@ function displayEvidenceValue(value: number | string | null | undefined, unit?: 
 </script>
 
 <style scoped>
-.evidence-collapse { margin-top: 12px; border-top: 1px solid var(--line-soft); border-bottom: 0; }
-.evidence-trigger { display: inline-flex; align-items: center; gap: 7px; color: #1976d2; font-size: 13px; }
+.evidence-collapse { margin-top: 12px; border-top: 1px solid var(--rule); border-bottom: 0; }
+.evidence-trigger { display: inline-flex; align-items: center; gap: 7px; color: var(--a); font-size: 13px; font-weight: 600; }
 .evidence-trigger svg { width: 16px; }
 .evidence-content { min-width: 0; padding: 2px 2px 8px; }
 .evidence-list { display: grid; gap: 10px; }
-.evidence-item { min-width: 0; padding: 12px; border: 1px solid var(--line-soft); border-radius: 6px; background: #fbfcfd; }
+.evidence-item { min-width: 0; padding: 12px; border: 1px solid var(--rule); border-radius: var(--radius-sm); background: var(--wash); }
 .evidence-item__title { display: flex; justify-content: space-between; gap: 10px; align-items: center; }
-.evidence-item__title strong { overflow-wrap: anywhere; }
+.evidence-item__title strong { overflow-wrap: anywhere; color: var(--ink); }
 dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 14px; margin: 12px 0 0; }
 dl div { min-width: 0; }
-dt { color: var(--muted); font-size: 11px; }
-dd { margin: 3px 0 0; overflow-wrap: anywhere; color: #344054; font-size: 12px; }
-.skipped-signals { margin-top: 14px; padding: 12px; border-left: 3px solid #8293a4; background: #f6f8fa; }
-.skipped-signals p { margin: 8px 0 0; color: var(--muted); font-size: 12px; }
+dt { color: var(--dim); font-size: 11px; }
+dd { margin: 3px 0 0; overflow-wrap: anywhere; color: var(--ink); font-size: 12px; }
+.skipped-signals { margin-top: 14px; padding: 12px; border: 1px solid var(--rule); border-radius: var(--radius-sm); background: var(--wash); }
+.skipped-signals p { margin: 8px 0 0; color: var(--mut); font-size: 12px; }
 .tag-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-.advanced-reasons { margin-top: 12px; color: var(--muted); font-size: 12px; }
-.advanced-reasons summary { cursor: pointer; color: #475467; }
+.advanced-reasons { margin-top: 12px; color: var(--mut); font-size: 12px; }
+.advanced-reasons summary { cursor: pointer; color: var(--mut); }
 .advanced-reasons ul { display: grid; gap: 6px; padding-left: 18px; }
 .advanced-reasons li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
 .advanced-reasons code { overflow-wrap: anywhere; }

@@ -1,10 +1,11 @@
 /* ==========================================================================
    GaitLogic V7.1 Legacy Bridge
-   Harmonizes Element Plus & unmigrated secondary views with dynamic V7.1
-   light/dark surfaces and seed accent colors without breaking legacy contracts.
+   Harmonizes Element Plus & secondary views with dynamic V7.1 light/dark
+   surfaces, tables, controls, and seed accent colors globally.
    ========================================================================== */
 
 :root {
+  /* Live Element Plus Brand & Surface Bindings */
   --el-color-primary: var(--vivid);
   --el-color-primary-light-3: color-mix(in srgb, var(--vivid) 72%, var(--paper));
   --el-color-primary-light-5: color-mix(in srgb, var(--vivid) 52%, var(--paper));
@@ -28,6 +29,53 @@
   --el-border-color-lighter: var(--rule);
   --el-border-color-extra-light: var(--rule);
   --el-mask-color: var(--backdrop);
+  --el-border-radius-base: var(--radius-sm);
+
+  /* Bridge --gl-* design tokens to live V7.1 dynamic theme */
+  --gl-brand: var(--vivid);
+  --gl-brand-strong: var(--a);
+  --gl-brand-deep: var(--a);
+  --gl-brand-soft: var(--soft);
+  --gl-brand-border: color-mix(in srgb, var(--vivid) 30%, var(--edge));
+  --gl-primary: var(--vivid);
+  --gl-primary-strong: var(--a);
+  --gl-primary-soft: var(--soft);
+  --gl-primary-border: color-mix(in srgb, var(--vivid) 30%, var(--edge));
+  --gl-bg-canvas: var(--bg);
+  --gl-bg-surface: var(--paper);
+  --gl-bg-subtle: var(--wash);
+  --gl-bg-muted: var(--wash);
+  --gl-bg-hover: color-mix(in srgb, var(--soft) 55%, transparent);
+  --gl-text-primary: var(--ink);
+  --gl-text-secondary: var(--mut);
+  --gl-text-muted: var(--mut);
+  --gl-text-faint: var(--dim);
+  --gl-border: var(--edge);
+  --gl-border-subtle: var(--rule);
+  --gl-border-strong: var(--mid);
+  --gl-radius-md: var(--radius-md);
+  --gl-radius-lg: var(--radius-lg);
+  --gl-shadow-xs: var(--sh);
+  --gl-shadow-sm: var(--sh);
+  --gl-shadow-pop: var(--sh-pop);
+
+  /* Bridge legacy shorthand aliases */
+  --surface: var(--paper);
+  --surface-muted: var(--wash);
+  --line: var(--edge);
+  --line-soft: var(--rule);
+  --text: var(--ink);
+  --muted: var(--mut);
+  --primary: var(--vivid);
+  --primary-strong: var(--a);
+  --card-border: var(--edge);
+  --card-radius: var(--radius-lg);
+  --card-shadow: var(--sh);
+  --blue-soft: var(--info-bg);
+  --green-soft: var(--ok-bg);
+  --yellow-soft: var(--warn-bg);
+  --shadow-sm: var(--sh);
+  --shadow-md: var(--sh-pop);
 }
 
 /* Prevent legacy global.css body overflow/scroll from trapping glass backdrop-filter */
@@ -37,6 +85,23 @@ body {
   color: var(--ink);
 }
 
+/* Eliminate double outer padding inside the V7.1 scroll stage */
+.gl-scroll-stage .page-stack {
+  min-height: auto;
+  max-width: 100%;
+  margin: 0;
+  padding: 6px 0 28px;
+  background: transparent;
+  gap: 16px;
+}
+
+@media (max-width: 768px) {
+  .gl-scroll-stage .page-stack {
+    padding: 4px 0 20px;
+    gap: 14px;
+  }
+}
+
 /* Harmonize legacy cards/panels inside the V7.1 shell */
 .gl-scroll-stage .panel,
 .gl-scroll-stage .chart-card,
@@ -44,7 +109,7 @@ body {
 .gl-scroll-stage .metric-card,
 .gl-scroll-stage .toolbar {
   background: var(--paper);
-  border-color: var(--edge);
+  border: 1px solid var(--edge);
   box-shadow: var(--sh);
   border-radius: var(--radius-lg);
 }
@@ -54,29 +119,276 @@ body {
   border-bottom-color: var(--rule);
 }
 
-.gl-scroll-stage .page-stack {
-  min-height: auto;
-  background: transparent;
+.gl-scroll-stage .toolbar--end {
+  justify-content: flex-end;
+}
+
+.table-actions--nowrap {
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+
+.table-actions--nowrap .el-button + .el-button {
+  margin-left: 0;
+}
+
+.table-actions--nowrap .el-button {
+  padding: 5px 10px;
 }
 
 .gl-scroll-stage .app-page-header {
   border-bottom-color: var(--rule);
+  padding-bottom: 12px;
 }
 
-/* Dark-mode safe Element Plus table stripes */
-html.theme-dark .el-table__row:nth-child(even) {
-  background: rgba(255, 255, 255, 0.025);
+.gl-scroll-stage .app-page-header h1 {
+  color: var(--ink);
+  font-size: 20px;
 }
 
-html.theme-dark .el-table {
-  --el-table-bg-color: transparent;
-  --el-table-tr-bg-color: transparent;
-  --el-table-header-bg-color: var(--wash);
-  --el-table-border-color: var(--rule);
-  --el-table-row-hover-bg-color: var(--soft);
+.gl-scroll-stage .app-page-header p {
+  color: var(--mut);
+}
+
+/* Eliminate double borders on el-collapse nested inside .panel */
+.gl-scroll-stage .panel > .el-collapse {
+  border: 0;
+}
+
+.gl-scroll-stage .panel > .el-collapse .el-collapse-item__header,
+.gl-scroll-stage .panel > .el-collapse .el-collapse-item__wrap {
+  background: transparent;
+  border-bottom-color: var(--rule);
   color: var(--ink);
 }
 
+.gl-scroll-stage .panel > .el-collapse .el-collapse-item:last-child .el-collapse-item__header:not(.is-active),
+.gl-scroll-stage .panel > .el-collapse .el-collapse-item:last-child .el-collapse-item__wrap {
+  border-bottom: 0;
+}
+
+/* Unified Table Design (Light + Dark + Dynamic Accent + Crisp Fixed Column) */
+.el-table {
+  --el-table-bg-color: transparent;
+  --el-table-tr-bg-color: var(--paper);
+  --el-table-header-bg-color: var(--wash);
+  --el-table-header-text-color: var(--mut);
+  --el-table-border-color: var(--rule);
+  --el-table-row-hover-bg-color: color-mix(in srgb, var(--soft) 68%, var(--paper));
+  --el-table-text-color: var(--ink);
+  --el-table-fixed-box-shadow: -6px 0 12px -6px rgba(15, 23, 42, 0.14);
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  width: 100%;
+}
+
+.el-table th.el-table__cell {
+  background-color: var(--wash);
+  color: var(--mut);
+  font-size: 12px;
+  font-weight: 680;
+  padding: 10px 0;
+}
+
+.el-table .el-table__cell {
+  padding: 10px 0;
+  border-bottom-color: var(--rule);
+}
+
+.el-table .cell {
+  padding: 0 12px;
+  line-height: 1.5;
+}
+
+.el-table__row:nth-child(even) {
+  background-color: transparent !important;
+}
+
+.el-table__row:nth-child(even) > td.el-table__cell {
+  background-color: rgba(20, 25, 33, 0.018);
+}
+
+html.theme-dark .el-table__row:nth-child(even) > td.el-table__cell {
+  background-color: rgba(255, 255, 255, 0.028);
+}
+
+.el-table__body tr:hover > td.el-table__cell {
+  background-color: color-mix(in srgb, var(--soft) 72%, var(--paper)) !important;
+}
+
+.el-table td.el-table-fixed-column--right,
+.el-table th.el-table-fixed-column--right {
+  background-color: var(--paper) !important;
+}
+
+.el-table th.el-table-fixed-column--right {
+  background-color: var(--wash) !important;
+}
+
+.table-footer {
+  background: var(--wash);
+  border-top: 1px solid var(--rule);
+}
+
+.table-footer .el-pagination {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+@media (max-width: 768px) {
+  .el-table .cell {
+    padding: 0 10px;
+  }
+
+  .table-footer .el-pagination {
+    justify-content: center;
+  }
+}
+
+/* Unified Element Plus Control Polish */
+.el-button {
+  border-radius: var(--radius-sm);
+  font-weight: 600;
+  transition:
+    background-color var(--dur-fast) ease,
+    border-color var(--dur-fast) ease,
+    color var(--dur-fast) ease,
+    transform var(--dur-instant) var(--curve);
+}
+
+.el-button:active:not(.is-disabled) {
+  opacity: 0.86;
+}
+
+.el-button--primary {
+  --el-button-bg-color: var(--vivid);
+  --el-button-border-color: var(--vivid);
+  --el-button-text-color: var(--on);
+  --el-button-hover-bg-color: color-mix(in srgb, var(--vivid) 88%, #fff);
+  --el-button-hover-border-color: color-mix(in srgb, var(--vivid) 88%, #fff);
+  --el-button-active-bg-color: var(--a);
+  --el-button-active-border-color: var(--a);
+}
+
+.el-button--danger {
+  --el-button-bg-color: #dc2626;
+  --el-button-border-color: #dc2626;
+  --el-button-text-color: #ffffff;
+  --el-button-hover-bg-color: #ef4444;
+  --el-button-hover-border-color: #ef4444;
+  --el-button-active-bg-color: #b91c1c;
+  --el-button-active-border-color: #b91c1c;
+}
+
+.el-input__wrapper,
+.el-select__wrapper,
+.el-textarea__inner {
+  background-color: var(--paper);
+  color: var(--ink);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 0 0 1px var(--field-line) inset;
+  transition: box-shadow var(--dur-fast) var(--curve), background-color var(--dur-fast) ease;
+}
+
+.el-input__wrapper.is-focus,
+.el-select__wrapper.is-focused,
+.el-textarea__inner:focus {
+  box-shadow:
+    0 0 0 1px var(--vivid) inset,
+    0 0 0 3px var(--vivid-glow) !important;
+}
+
+.el-switch {
+  --el-switch-on-color: var(--vivid);
+  --el-switch-off-color: var(--field-line);
+}
+
+.el-switch__core {
+  transition: background-color var(--dur-fast) ease, border-color var(--dur-fast) ease;
+}
+
+.el-switch__action {
+  transition: transform var(--dur-base) var(--curve), left var(--dur-base) var(--curve);
+}
+
+.el-checkbox__inner,
+.el-radio__inner {
+  transition: background-color var(--dur-fast) ease, border-color var(--dur-fast) ease;
+}
+
+.el-checkbox:active .el-checkbox__inner,
+.el-radio:active .el-radio__inner {
+  opacity: 0.86;
+}
+
+.el-segmented {
+  --el-segmented-bg-color: var(--wash);
+  --el-segmented-item-selected-bg-color: var(--vivid);
+  --el-segmented-item-selected-color: var(--on);
+  --el-segmented-color: var(--mut);
+  border-radius: var(--radius-sm);
+}
+
+.el-tabs__item {
+  color: var(--mut);
+  font-weight: 560;
+}
+
+.el-tabs__item.is-active {
+  color: var(--a);
+  font-weight: 680;
+}
+
+.el-tabs__active-bar {
+  background-color: var(--vivid);
+}
+
+.el-tabs__nav-wrap::after {
+  background-color: var(--rule);
+}
+
+.el-tabs__header {
+  padding: 0 16px;
+  margin-bottom: 0;
+}
+
+.el-tag {
+  border-radius: var(--radius-pill);
+  font-weight: 600;
+}
+
+.el-alert {
+  border-radius: var(--radius-md);
+}
+
+.el-dialog,
+.el-drawer,
+.el-message-box,
+.el-dropdown-menu,
+.el-popper {
+  background-color: var(--paper);
+  border-color: var(--edge);
+  color: var(--ink);
+}
+
+.el-dialog__header,
+.el-dialog__body,
+.el-dialog__footer,
+.el-message-box__header,
+.el-message-box__content,
+.el-message-box__btns {
+  background-color: var(--paper);
+  color: var(--ink);
+  border-color: var(--rule);
+}
+
+.el-dialog__footer,
+.el-message-box__btns {
+  background-color: var(--wash);
+}
+
+/* Dark-mode specific inputs & scrollbars */
 html.theme-dark .el-input__wrapper,
 html.theme-dark .el-select__wrapper,
 html.theme-dark .el-textarea__inner {
@@ -89,20 +401,13 @@ html.theme-dark .el-textarea__inner {
   color: var(--ink);
 }
 
-html.theme-dark .el-dialog,
-html.theme-dark .el-drawer,
-html.theme-dark .el-message-box,
-html.theme-dark .el-dropdown-menu,
-html.theme-dark .el-popper {
+html.theme-dark .el-picker-panel,
+html.theme-dark .el-date-table td.available:hover {
   background-color: var(--paper);
-  border-color: var(--edge);
   color: var(--ink);
 }
 
-html.theme-dark .el-dialog__header,
-html.theme-dark .el-dialog__body,
-html.theme-dark .el-dialog__footer {
-  background-color: var(--paper);
-  color: var(--ink);
-  border-color: var(--rule);
+/* Clear 64px topbar search pill while preserving Element Plus toast stacking */
+.el-message {
+  margin-top: 56px;
 }

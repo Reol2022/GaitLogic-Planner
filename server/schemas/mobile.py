@@ -35,3 +35,43 @@ class MobileSeries(BaseModel):
         'No recorded training is not confirmed rest. Missing distance is not zero.',
         'Collection time is a database read cutoff, not evidence of provider sync or completeness.',
     ])
+
+
+class MobileActivityItem(BaseModel):
+    id: str
+    record_ref: str
+    activity_ref: str | None = None
+    workout_log_id: int | None = None
+    planned_workout_id: int | None = None
+    date: date
+    start_time_local: str | None = None
+    timezone: str | None = None
+    title: str | None = None
+    training_type: str | None = None
+    planned_training_type: str | None = None
+    distance_km: float | None = None
+    duration_seconds: int | None = None
+    average_pace_seconds_per_km: int | None = None
+    average_heart_rate: int | None = None
+    rpe: int | None = None
+    source: str
+    association_status: Literal['linked_to_plan', 'unplanned_log', 'unlinked_activity', 'needs_review']
+    is_unplanned: bool = False
+    linked_activity_count: int = 1
+
+
+class MobileActivitiesSummary(BaseModel):
+    total_activities: int = Field(ge=0)
+    completed_workout_logs: int = Field(ge=0)
+    total_distance_km: float | None = None
+    unresolved_activity_count: int = Field(ge=0)
+
+
+class MobileActivitiesRead(BaseModel):
+    as_of: date
+    range_start: date
+    range_end: date
+    timezone: Literal['Asia/Shanghai'] = 'Asia/Shanghai'
+    facts_collected_at: datetime
+    items: list[MobileActivityItem]
+    summary: MobileActivitiesSummary

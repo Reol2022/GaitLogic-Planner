@@ -56,23 +56,22 @@ withDefaults(defineProps<{
   flex-direction: column;
   min-width: 0;
   padding: 18px 20px;
-  border: 1px solid var(--gl-border);
-  border-top: 3px solid var(--gl-neutral-status);
-  border-radius: var(--gl-radius-md);
-  background: var(--gl-bg-surface);
-  box-shadow: var(--gl-shadow-xs);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-lg);
+  background: var(--paper);
+  box-shadow: var(--sh);
 }
 
 .state-card.tone-positive {
-  border-top-color: var(--gl-success);
+  border-color: color-mix(in srgb, var(--ok) 32%, var(--edge));
 }
 
 .state-card.tone-notice {
-  border-top-color: var(--gl-warning);
+  border-color: color-mix(in srgb, var(--warn) 34%, var(--edge));
 }
 
 .state-card.tone-attention {
-  border-top-color: var(--gl-danger);
+  border-color: color-mix(in srgb, var(--err) 32%, var(--edge));
 }
 
 .state-card__head {

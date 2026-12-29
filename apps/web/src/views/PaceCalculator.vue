@@ -30,16 +30,22 @@
               </el-select>
             </el-form-item>
             <el-form-item label="比赛成绩">
-              <el-time-picker
-                v-model="raceResultTime"
-                value-format="HH:mm:ss"
-                format="HH:mm:ss"
-                :default-value="new Date(2000, 0, 1, 0, 0, 0)"
-                :clearable="false"
-                placeholder="00:00:00"
-                style="width: 100%"
+              <el-input
+                v-model="raceResultInput"
+                placeholder="如 25:00、1:55:00、4小时00分"
+                clearable
+                @blur="normalizeRaceInput"
               />
+              <div v-if="parsedRaceResult.error" class="input-hint input-hint--err">{{ parsedRaceResult.error }}</div>
+              <div v-else-if="parsedRaceResult.label" class="input-hint">已识别为 {{ parsedRaceResult.label }}</div>
             </el-form-item>
+          </div>
+
+          <div class="quick-times" role="group" aria-label="常用参考成绩">
+            <button type="button" @click="applyPreset('5000m', '25:00')">5K 25:00</button>
+            <button type="button" @click="applyPreset('10000m', '50:00')">10K 50:00</button>
+            <button type="button" @click="applyPreset('half_marathon', '1:55:00')">半马 1:55:00</button>
+            <button type="button" @click="applyPreset('marathon', '4:00:00')">全马 4:00:00</button>
           </div>
 
           <el-collapse class="advanced-collapse">
@@ -69,8 +75,8 @@
           </div> -->
 
           <div class="form-actions">
-            <el-button type="primary" :loading="calculating" @click="handleCalculate">计算配速区间</el-button>
-            <el-button :loading="saving" @click="handleSave">保存档案</el-button>
+            <el-button type="primary" :loading="calculating" :disabled="!canCalculate" @click="handleCalculate">计算配速区间</el-button>
+            <el-button :loading="saving" :disabled="!canCalculate" @click="handleSave">保存档案</el-button>
           </div>
         </el-form>
       </article>
@@ -158,10 +164,10 @@
         <el-table-column label="距离" width="120">
           <template #default="{ row }">{{ raceLabel(row.race_distance) }}</template>
         </el-table-column>
-        <el-table-column label="成绩" width="120">
+        <el-table-column label="成绩" width="120" align="right">
           <template #default="{ row }">{{ formatDuration(row.race_result_seconds) }}</template>
         </el-table-column>
-        <el-table-column label="VDOT" width="100">
+        <el-table-column label="VDOT" width="100" align="right">
           <template #default="{ row }">{{ Number(row.vdot).toFixed(1) }}</template>
         </el-table-column>
         <el-table-column label="创建时间" width="170">
@@ -203,10 +209,11 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { Delete, Refresh } from "@element-plus/icons-vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { useRouter } from "vue-router";
+import { formatSecondsToInput, parseFlexibleDuration } from "@/utils/durationFormat";
 
 import {
   applyPaceProfileToRules,
@@ -243,7 +250,11 @@ const form = reactive<PaceCalculatorForm>({
   sex: "unknown",
 });
 
-const raceResultTime = ref("00:00:00");
+const raceResultInput = ref("");
+const parsedRaceResult = computed(() => parseFlexibleDuration(raceResultInput.value));
+const canCalculate = computed(
+  () => Boolean(parsedRaceResult.value.seconds && parsedRaceResult.value.seconds > 0 && !parsedRaceResult.value.error),
+);
 const calculation = ref<PaceCalculationResult | null>(null);
 const profiles = ref<PaceProfile[]>([]);
 const selectedProfile = ref<PaceProfile | null>(null);
@@ -251,18 +262,41 @@ const calculating = ref(false);
 const saving = ref(false);
 const loadingProfiles = ref(false);
 const detailVisible = ref(false);
+let liveCalcTimer: number | null = null;
 
 function raceLabel(value: RaceDistance) {
   return raceDistanceOptions.find((item) => item.value === value)?.label || value;
 }
 
 function normalizeRaceResult() {
-  return raceResultTime.value || "00:00:00";
+  return parsedRaceResult.value.normalized || "00:00:00";
 }
 
-function setRaceResult(value: string) {
-  raceResultTime.value = value;
+function normalizeRaceInput() {
+  if (parsedRaceResult.value.seconds && parsedRaceResult.value.seconds > 0 && !parsedRaceResult.value.error) {
+    raceResultInput.value = formatSecondsToInput(parsedRaceResult.value.seconds);
+  }
 }
+
+function applyPreset(distance: RaceDistance, resultText: string) {
+  form.race_distance = distance;
+  raceResultInput.value = resultText;
+  void handleCalculate();
+}
+
+function scheduleLiveCalculate() {
+  if (liveCalcTimer != null) window.clearTimeout(liveCalcTimer);
+  if (!canCalculate.value) return;
+  liveCalcTimer = window.setTimeout(() => {
+    void handleCalculate();
+  }, 350);
+}
+
+watch([() => form.race_distance, raceResultInput, () => form.age, () => form.sex], scheduleLiveCalculate);
+
+onBeforeUnmount(() => {
+  if (liveCalcTimer != null) window.clearTimeout(liveCalcTimer);
+});
 
 function formatDuration(seconds: number) {
   const hour = Math.floor(seconds / 3600);
@@ -277,6 +311,7 @@ function formatDateTime(value: string) {
 }
 
 async function handleCalculate() {
+  if (!canCalculate.value) return;
   calculating.value = true;
   try {
     calculation.value = await calculatePaces({
@@ -291,6 +326,7 @@ async function handleCalculate() {
 }
 
 async function handleSave() {
+  if (!canCalculate.value) return;
   saving.value = true;
   try {
     await createPaceProfile({
@@ -365,29 +401,29 @@ onMounted(() => {
   justify-content: space-between;
   gap: 18px;
   padding: 22px;
-  border: 1px solid var(--line-soft);
-  border-radius: 8px;
-  background: #ffffff;
-  box-shadow: var(--shadow-sm);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-md);
+  background: var(--paper);
+  box-shadow: var(--sh);
 }
 
 .hero-kicker {
   margin-bottom: 8px;
-  color: #1976d2;
+  color: var(--vivid);
   font-size: 13px;
   font-weight: 700;
 }
 
 .calculator-hero h2 {
   margin: 0;
-  color: #172033;
+  color: var(--ink);
   font-size: 26px;
   line-height: 1.2;
 }
 
 .calculator-hero p {
   margin: 8px 0 0;
-  color: #667085;
+  color: var(--mut);
 }
 
 .calculator-grid {
@@ -407,15 +443,26 @@ onMounted(() => {
 
 .panel-head h3 {
   margin: 0;
-  color: #1f2937;
+  color: var(--ink);
   font-size: 17px;
   font-weight: 650;
 }
 
 .panel-head p {
   margin: 6px 0 0;
-  color: #667085;
+  color: var(--mut);
   font-size: 13px;
+}
+
+.input-hint {
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--a);
+}
+
+.input-hint--err {
+  color: var(--err);
 }
 
 .calculator-form {
@@ -435,7 +482,7 @@ onMounted(() => {
 
 .reference-note {
   margin: 0 0 4px;
-  color: #667085;
+  color: var(--mut);
   font-size: 13px;
   line-height: 1.7;
 }
@@ -449,17 +496,19 @@ onMounted(() => {
 
 .quick-times button {
   height: 30px;
-  padding: 0 10px;
-  border: 1px solid #d7e7f4;
+  padding: 0 11px;
+  border: 1px solid color-mix(in srgb, var(--vivid) 26%, var(--edge));
   border-radius: 999px;
-  color: #1976d2;
-  background: #f6fbff;
+  color: var(--a);
+  background: var(--soft);
+  font-size: 12.5px;
+  font-weight: 600;
   cursor: pointer;
 }
 
 .quick-times button:hover {
-  border-color: #1976d2;
-  background: #e7f1f8;
+  border-color: var(--vivid);
+  background: var(--tint);
 }
 
 .form-actions {
@@ -478,8 +527,8 @@ onMounted(() => {
   flex-shrink: 0;
   padding: 4px 9px;
   border-radius: 999px;
-  color: #1976d2;
-  background: #e7f1f8;
+  color: var(--a);
+  background: var(--soft);
   font-size: 12px;
   font-weight: 700;
 }
@@ -491,21 +540,21 @@ onMounted(() => {
 
 .vdot-card {
   padding: 24px;
-  border: 1px solid #d7e7f4;
-  border-radius: 8px;
-  background: linear-gradient(135deg, #f6fbff, #ffffff);
+  border: 1px solid color-mix(in srgb, var(--vivid) 24%, var(--edge));
+  border-radius: var(--radius-sm);
+  background: linear-gradient(135deg, var(--soft), var(--paper));
 }
 
 .vdot-card span,
 .result-line span {
-  color: #667085;
+  color: var(--mut);
   font-size: 13px;
 }
 
 .vdot-card strong {
   display: block;
   margin-top: 8px;
-  color: #1976d2;
+  color: var(--vivid);
   font-size: 44px;
   line-height: 1;
 }
@@ -515,24 +564,24 @@ onMounted(() => {
   align-items: center;
   justify-content: space-between;
   padding: 12px 14px;
-  border: 1px solid var(--line-soft);
-  border-radius: 6px;
-  background: #f8fafc;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-xs);
+  background: var(--wash);
 }
 
 .result-line b {
-  color: #172033;
+  color: var(--ink);
 }
 
 .age-reference-box {
   padding: 12px 14px;
-  border: 1px solid #d7e7f4;
-  border-radius: 6px;
-  background: #f6fbff;
+  border: 1px solid color-mix(in srgb, var(--vivid) 24%, var(--edge));
+  border-radius: var(--radius-xs);
+  background: var(--soft);
 }
 
 .age-reference-box span {
-  color: #1976d2;
+  color: var(--a);
   font-size: 13px;
   font-weight: 700;
 }
@@ -547,20 +596,20 @@ onMounted(() => {
 .age-reference-grid div {
   min-width: 0;
   padding: 10px;
-  border-radius: 6px;
-  background: #ffffff;
+  border-radius: var(--radius-xs);
+  background: var(--paper);
 }
 
 .age-reference-grid small {
   display: block;
-  color: #667085;
+  color: var(--mut);
   font-size: 12px;
 }
 
 .age-reference-grid strong {
   display: block;
   margin-top: 4px;
-  color: #172033;
+  color: var(--ink);
   font-size: 15px;
   line-height: 1.35;
   word-break: break-word;
@@ -568,7 +617,7 @@ onMounted(() => {
 
 .age-reference-box p {
   margin: 6px 0 0;
-  color: #475467;
+  color: var(--mut);
   font-size: 13px;
   line-height: 1.7;
 }
@@ -579,12 +628,12 @@ onMounted(() => {
   place-items: center;
   align-content: center;
   min-height: 214px;
-  color: #98a2b3;
+  color: var(--dim);
   text-align: center;
 }
 
 .empty-result span {
-  color: #d0d5dd;
+  color: var(--field-line);
   font-size: 42px;
   font-weight: 700;
   line-height: 1;
@@ -608,12 +657,12 @@ onMounted(() => {
   align-items: center;
   justify-content: space-between;
   padding: 12px 14px;
-  border-radius: 8px;
-  background: #f8fafc;
+  border-radius: var(--radius-sm);
+  background: var(--wash);
 }
 
 .detail-title span {
-  color: #1976d2;
+  color: var(--vivid);
   font-weight: 700;
 }
 

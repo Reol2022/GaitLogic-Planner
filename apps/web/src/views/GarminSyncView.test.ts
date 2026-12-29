@@ -2,8 +2,10 @@ import { flushPromises, shallowMount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
 import GarminSyncView from "./GarminSyncView.vue";
+import { ElMessageBox } from "element-plus";
 import {
   cancelGarminSyncJob,
+  disconnectGarmin,
   getGarminStatus,
   listGarminActivities,
   listGarminSyncJobs,
@@ -209,6 +211,55 @@ describe("GarminSyncView receipt polling", () => {
 
     expect(callsAfterCap).toBe(31);
     expect(listGarminSyncJobs).toHaveBeenCalledTimes(callsAfterCap);
+    wrapper.unmount();
+  });
+
+  it("asks for confirmation before disconnecting Garmin", async () => {
+    vi.mocked(listGarminSyncJobs).mockResolvedValue([]);
+    const confirmSpy = vi.spyOn(ElMessageBox, "confirm").mockRejectedValueOnce("cancel");
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: "/", component: { template: "<div />" } }],
+    });
+    const wrapper = shallowMount(GarminSyncView, {
+      global: {
+        plugins: [router],
+        stubs: {
+          PageHeader: true,
+          RunnerStateSnapshotSyncStatus: true,
+          ElAlert: true,
+          ElButton: true,
+          ElCol: true,
+          ElDatePicker: true,
+          ElForm: true,
+          ElFormItem: true,
+          ElInput: true,
+          ElOption: true,
+          ElRow: true,
+          ElSegmented: true,
+          ElSelect: true,
+          ElSwitch: true,
+          ElTable: true,
+          ElTableColumn: true,
+          ElTag: true,
+        },
+      },
+    });
+    await flushPromises();
+    await (wrapper.vm as unknown as { handleDisconnect: () => Promise<void> }).handleDisconnect();
+    expect(confirmSpy).toHaveBeenCalledOnce();
+    expect(disconnectGarmin).not.toHaveBeenCalled();
+
+    confirmSpy.mockResolvedValueOnce("confirm" as never);
+    vi.mocked(disconnectGarmin).mockResolvedValueOnce({
+      connected: false,
+      status: "disconnected",
+      provider: "garmin",
+      auto_import_enabled: false,
+    });
+    await (wrapper.vm as unknown as { handleDisconnect: () => Promise<void> }).handleDisconnect();
+    expect(disconnectGarmin).toHaveBeenCalledOnce();
+    confirmSpy.mockRestore();
     wrapper.unmount();
   });
 });

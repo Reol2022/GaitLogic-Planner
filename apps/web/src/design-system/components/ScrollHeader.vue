@@ -13,7 +13,9 @@
         <button v-if="showBack" type="button" class="gl-icon-btn" aria-label="返回" @click="$emit('back')">
           <AppIcon name="back" :size="18" />
         </button>
-        <h1 class="gl-sh-title">{{ title }}</h1>
+        <Transition name="gl-title-swap" mode="out-in">
+          <h1 :key="title" class="gl-sh-title">{{ title }}</h1>
+        </Transition>
       </template>
 
       <template v-else>
@@ -25,7 +27,9 @@
           <button v-if="showBack" type="button" class="gl-icon-btn" aria-label="返回" @click="$emit('back')">
             <AppIcon name="back" :size="18" />
           </button>
-          <h1 class="gl-sh-title gl-sh-title--mobile">{{ title }}</h1>
+          <Transition name="gl-title-swap" mode="out-in">
+            <h1 :key="title" class="gl-sh-title gl-sh-title--mobile">{{ title }}</h1>
+          </Transition>
         </template>
       </template>
     </div>
@@ -43,23 +47,41 @@
 
     <div class="gl-sh-right">
       <slot name="actions">
+        <slot name="mobile-context" />
+
         <button
           v-if="isDesktop && showSync"
           type="button"
-          class="gl-ctx-pill"
+          class="gl-ctx-pill gl-sync-pill-header"
+          :class="syncToneClass"
+          :title="`设备同步状态：${syncLabel}（点击管理）`"
           @click="$emit('openSync')"
         >
-          <AppIcon name="cycle" :size="13" />
-          <span>设备同步</span>
+          <span class="gl-sync-dot" :class="syncToneClass" aria-hidden="true" />
+          <span>{{ syncLabel }}</span>
         </button>
 
         <button
+          v-else-if="!isDesktop && showSync && currentPath !== '/coach'"
           type="button"
-          class="gl-icon-btn"
+          class="gl-icon-btn gl-mobile-sync-btn"
+          :aria-label="`设备同步（${syncMobileLabel}）`"
+          :title="`设备同步：${syncMobileLabel}`"
+          @click="$emit('openSync')"
+        >
+          <AppIcon name="cycle" :size="17" />
+          <span class="gl-sync-dot gl-sync-dot--badge" :class="syncToneClass" aria-hidden="true" />
+        </button>
+
+        <slot name="notifications" />
+
+        <button
+          type="button"
+          class="gl-icon-btn gl-theme-toggle-btn"
           :aria-label="isDarkTheme ? '切换为浅色主题' : '切换为深色主题'"
           @click="toggleMode"
         >
-          <AppIcon :name="isDarkTheme ? 'sun' : 'moon'" :size="17" />
+          <AppIcon :name="isDarkTheme ? 'sun' : 'moon'" :size="17" class="gl-theme-toggle-icon" />
         </button>
 
         <button
@@ -94,10 +116,17 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue'
 import { useTheme } from '../composables/useTheme'
 import AppIcon from './AppIcon.vue'
 
-defineProps<{
+export interface HeaderSyncStatus {
+  label: string
+  mobileLabel?: string
+  tone: 'ok' | 'warn' | 'idle'
+}
+
+const props = defineProps<{
   title: string
   currentPath: string
   isDesktop: boolean
@@ -105,8 +134,13 @@ defineProps<{
   showBrand?: boolean
   showBack?: boolean
   showSync?: boolean
+  syncStatus?: HeaderSyncStatus | null
   userInitial?: string
 }>()
+
+const syncLabel = computed(() => props.syncStatus?.label || '设备同步')
+const syncMobileLabel = computed(() => props.syncStatus?.mobileLabel || props.syncStatus?.label || '设备同步')
+const syncToneClass = computed(() => `is-${props.syncStatus?.tone || 'idle'}`)
 
 defineEmits<{
   toggleSidebar: []
@@ -213,7 +247,15 @@ const { isDarkTheme, toggleMode } = useTheme()
 }
 
 .gl-icon-btn:active {
-  transform: scale(0.93);
+  opacity: 0.86;
+}
+
+.gl-theme-toggle-icon {
+  transition: color var(--dur-fast) ease;
+}
+
+.gl-theme-toggle-btn:active .gl-theme-toggle-icon {
+  opacity: 0.86;
 }
 
 .gl-search-pill {
@@ -282,13 +324,52 @@ const { isDarkTheme, toggleMode } = useTheme()
 }
 
 .gl-ctx-pill:active {
-  transform: scale(0.96);
+  opacity: 0.86;
 }
 
 .gl-ctx-pill--accent {
   background: var(--soft);
   color: var(--a);
   border-color: color-mix(in srgb, var(--vivid) 28%, var(--edge));
+}
+
+.gl-sync-pill-header.is-warn {
+  color: var(--warn);
+  border-color: var(--warn-border);
+  background: var(--warn-bg);
+}
+
+.gl-sync-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--dim);
+  flex-shrink: 0;
+}
+
+.gl-sync-dot.is-ok {
+  background: var(--ok);
+}
+
+.gl-sync-dot.is-warn {
+  background: var(--warn);
+}
+
+.gl-sync-dot.is-idle {
+  background: var(--dim);
+}
+
+.gl-mobile-sync-btn {
+  position: relative;
+}
+
+.gl-sync-dot--badge {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 7px;
+  height: 7px;
+  box-shadow: 0 0 0 2px var(--paper);
 }
 
 .gl-avatar-btn {
@@ -315,6 +396,22 @@ const { isDarkTheme, toggleMode } = useTheme()
   .gl-search-pill {
     max-width: 240px;
     min-width: 140px;
+  }
+}
+
+@media (max-width: 768px) {
+  .gl-scroll-header {
+    padding: var(--safe-top) 10px 0 12px;
+    gap: 6px;
+  }
+
+  .gl-sh-right {
+    gap: 2px;
+  }
+
+  .gl-icon-btn {
+    width: 38px;
+    height: 38px;
   }
 }
 </style>

@@ -5,8 +5,10 @@
 
     <section class="shortcut-grid">
       <router-link v-for="item in primaryItems" :key="item.path" :to="myEntryLink(item.path)" class="shortcut-card">
-        <el-icon><component :is="item.icon" /></el-icon>
-        <div>
+        <span class="shortcut-icon" aria-hidden="true">
+          <el-icon><component :is="item.icon" /></el-icon>
+        </span>
+        <div class="shortcut-copy">
           <strong>{{ item.title }}</strong>
           <span>{{ item.desc }}</span>
         </div>
@@ -14,14 +16,21 @@
     </section>
 
     <TrainingPlanWriteSettings />
-    <section class="panel advanced-panel"><el-collapse><el-collapse-item title="高级设置入口" name="advanced">
+
+    <section class="panel advanced-panel">
+      <el-collapse>
+        <el-collapse-item title="高级设置入口" name="advanced">
           <div class="advanced-grid">
             <router-link v-for="item in advancedItems" :key="item.path" :to="myEntryLink(item.path)" class="advanced-link">
-              <el-icon><component :is="item.icon" /></el-icon>
+              <span class="advanced-icon" aria-hidden="true">
+                <el-icon><component :is="item.icon" /></el-icon>
+              </span>
               <span>{{ item.title }}</span>
             </router-link>
           </div>
-    </el-collapse-item></el-collapse></section>
+        </el-collapse-item>
+      </el-collapse>
+    </section>
   </div>
 </template>
 
@@ -107,75 +116,148 @@ onMounted(async () => {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
+  align-items: stretch;
 }
 
 .shortcut-card,
 .advanced-link {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 14px;
   min-width: 0;
-  color: #172033;
+  color: var(--ink);
   text-decoration: none;
 }
 
 .shortcut-card {
+  min-height: 76px;
+  height: 100%;
   padding: 16px 18px;
-  border: 1px solid var(--gl-border);
-  border-radius: var(--gl-radius-md);
-  background: var(--gl-bg-surface);
-  box-shadow: var(--gl-shadow-xs);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-lg);
+  background: var(--paper);
+  box-shadow: var(--sh);
   transition:
-    border-color var(--gl-duration-fast) var(--gl-ease),
-    box-shadow var(--gl-duration-fast) var(--gl-ease),
-    transform var(--gl-duration-fast) var(--gl-ease);
+    border-color var(--dur-fast) var(--curve),
+    box-shadow var(--dur-fast) var(--curve),
+    transform var(--dur-fast) var(--curve);
 }
 
 .shortcut-card:hover {
-  border-color: var(--gl-brand-border);
-  box-shadow: var(--gl-shadow-sm);
+  border-color: color-mix(in srgb, var(--vivid) 36%, var(--edge));
+  box-shadow: var(--sh-pop);
   transform: translateY(-1px);
 }
 
-.shortcut-card .el-icon,
-.advanced-link .el-icon {
-  flex: 0 0 auto;
-  color: #1976d2;
-  font-size: 22px;
+.shortcut-card:active {
+  transform: scale(0.99);
 }
 
-.shortcut-card div {
+.shortcut-icon {
   display: grid;
-  gap: 4px;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  border-radius: 12px;
+  background: var(--soft);
+  color: var(--icon-accent);
+  font-size: 20px;
+}
+
+.shortcut-copy {
+  display: grid;
+  gap: 3px;
   min-width: 0;
+  flex: 1;
 }
 
-.shortcut-card strong {
-  font-size: 15px;
+.shortcut-copy strong {
+  font-size: 14.5px;
+  font-weight: 680;
+  line-height: 1.35;
+  color: var(--ink);
 }
 
-.shortcut-card span {
-  color: #667085;
-  font-size: 13px;
+.shortcut-copy span {
+  color: var(--mut);
+  font-size: 12.5px;
   line-height: 1.5;
+  overflow-wrap: break-word;
 }
 
 .advanced-panel {
-  padding: 0 16px;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-lg);
+  background: var(--paper);
+  box-shadow: var(--sh);
+}
+
+.advanced-panel :deep(.el-collapse) {
+  border: 0;
+}
+
+.advanced-panel :deep(.el-collapse-item__header) {
+  padding: 14px 20px;
+  height: auto;
+  min-height: 54px;
+  font-size: 14.5px;
+  font-weight: 680;
+  color: var(--ink);
+  background: transparent;
+  border-bottom: 0;
+}
+
+.advanced-panel :deep(.el-collapse-item__wrap) {
+  background: transparent;
+  border-bottom: 0;
+}
+
+.advanced-panel :deep(.el-collapse-item__content) {
+  padding: 0 20px 18px;
 }
 
 .advanced-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
-  padding-bottom: 14px;
 }
 
 .advanced-link {
-  padding: 12px;
-  border: 1px solid #e4e7ec;
-  border-radius: 6px;
-  background: #fbfcfd;
+  min-height: 48px;
+  padding: 10px 14px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-sm);
+  background: var(--wash);
+  font-size: 13.5px;
+  font-weight: 560;
+  transition: border-color var(--dur-fast) ease, background-color var(--dur-fast) ease, color var(--dur-fast) ease;
+}
+
+.advanced-link:hover {
+  border-color: color-mix(in srgb, var(--vivid) 30%, var(--edge));
+  background: var(--soft);
+  color: var(--a);
+}
+
+.advanced-icon {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  border-radius: 8px;
+  background: var(--paper);
+  color: var(--icon-accent);
+  font-size: 15px;
+}
+
+@media (max-width: 1024px) {
+  .advanced-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 768px) {
@@ -185,7 +267,16 @@ onMounted(async () => {
   }
 
   .shortcut-card {
-    padding: 14px;
+    min-height: 68px;
+    padding: 14px 16px;
+  }
+
+  .advanced-panel :deep(.el-collapse-item__header) {
+    padding: 12px 16px;
+  }
+
+  .advanced-panel :deep(.el-collapse-item__content) {
+    padding: 0 16px 14px;
   }
 }
 </style>

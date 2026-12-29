@@ -44,20 +44,20 @@ const items = [
   padding: 16px;
   border: 1px solid var(--card-border);
   border-radius: var(--card-radius);
-  background: #ffffff;
-  color: #172033;
+  background: var(--paper);
+  color: var(--ink);
   text-align: left;
   box-shadow: var(--card-shadow);
   cursor: pointer;
 }
 
 .management-card .el-icon {
-  color: #1976d2;
+  color: var(--vivid);
   font-size: 24px;
 }
 
 .management-card span {
-  color: #667085;
+  color: var(--mut);
   font-size: 13px;
   line-height: 1.5;
 }

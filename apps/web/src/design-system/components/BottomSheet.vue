@@ -6,7 +6,7 @@
         class="gl-sheet-overlay"
         :class="{ 'is-dragging': isDragging }"
         role="presentation"
-        @click.self="close"
+        @click.self="onBackdropClick"
       >
         <div
           ref="boxRef"
@@ -59,10 +59,12 @@ const props = withDefaults(
     modelValue: boolean
     title?: string
     closeOnEsc?: boolean
+    closeOnBackdrop?: boolean
   }>(),
   {
     title: '',
     closeOnEsc: true,
+    closeOnBackdrop: true,
   },
 )
 
@@ -78,6 +80,7 @@ const isDragging = ref(false)
 let startY = 0
 let startTime = 0
 let activePointerId: number | null = null
+let previouslyFocused: HTMLElement | null = null
 
 const dragStyle = computed(() => {
   if (dragOffsetY.value === 0) return undefined
@@ -100,6 +103,10 @@ function resetSheetRootState() {
   const root = document.documentElement
   root.classList.remove('gl-sheet-is-open', 'gl-sheet-dragging')
   root.style.removeProperty('--sheet-drag-p')
+}
+
+function onBackdropClick() {
+  if (props.closeOnBackdrop) close()
 }
 
 function close() {
@@ -155,6 +162,7 @@ watch(
   (open) => {
     if (typeof document === 'undefined') return
     if (open) {
+      previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null
       document.documentElement.classList.add('gl-sheet-is-open')
       document.documentElement.style.setProperty('--sheet-drag-p', '1')
       dragOffsetY.value = 0
@@ -162,6 +170,11 @@ watch(
     } else {
       resetSheetRootState()
       window.removeEventListener('keydown', onKeydown)
+      const prev = previouslyFocused
+      previouslyFocused = null
+      if (prev && typeof prev.focus === 'function') {
+        window.requestAnimationFrame(() => prev.focus({ preventScroll: true }))
+      }
     }
   },
   { immediate: true },
@@ -178,9 +191,9 @@ onBeforeUnmount(() => {
   position: fixed;
   inset: 0;
   z-index: var(--z-sheet);
-  background: var(--backdrop);
-  backdrop-filter: blur(5px);
-  -webkit-backdrop-filter: blur(5px);
+  background: color-mix(in srgb, var(--backdrop) calc(35% + var(--sheet-drag-p, 1) * 65%), transparent);
+  backdrop-filter: blur(calc(var(--sheet-drag-p, 1) * 5px));
+  -webkit-backdrop-filter: blur(calc(var(--sheet-drag-p, 1) * 5px));
   display: flex;
   align-items: flex-end;
   justify-content: center;

@@ -48,24 +48,24 @@
         <el-table-column prop="weekday" label="星期" width="90" />
         <el-table-column prop="phase_name" label="阶段" min-width="120" />
         <el-table-column prop="planned_content" label="计划内容" min-width="260" show-overflow-tooltip />
-        <el-table-column prop="planned_distance_km" label="计划 km" width="110" />
+        <el-table-column prop="planned_distance_km" label="计划 km" width="110" align="right" />
         <el-table-column label="主类型" width="130">
           <template #default="{ row }">
             <el-tag effect="plain">{{ labelFor(mainTypeOptions, row.main_type_normalized) }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="完成状态" width="130">
+        <el-table-column label="完成状态" width="120">
           <template #default="{ row }">
             <el-tag :class="statusClass(row.workout_log?.status_normalized)" effect="plain">
               {{ labelFor(statusOptions, row.workout_log?.status_normalized) }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="280" fixed="right">
+        <el-table-column label="操作" width="268">
           <template #default="{ row }">
-            <div class="table-actions">
-              <el-button size="small" :icon="Edit" @click="openDialog(row)">编辑计划</el-button>
-              <el-button size="small" type="primary" :icon="Document" @click="goLog(row.id)">填写日志</el-button>
+            <div class="table-actions table-actions--nowrap">
+              <el-button size="small" :icon="Edit" @click="openDialog(row)">编辑</el-button>
+              <el-button size="small" type="primary" :icon="Document" @click="goLog(row.id)">日志</el-button>
               <el-button size="small" type="danger" :icon="Delete" @click="remove(row)">删除</el-button>
             </div>
           </template>
@@ -171,7 +171,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from "vue";
+import { computed, onMounted, reactive, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { Delete, Document, Edit, Plus, Search } from "@element-plus/icons-vue";
 import { ElMessageBox } from "element-plus";
@@ -248,6 +248,19 @@ const emptyForm: PlannedWorkoutForm = {
   sort_order: 1,
 };
 const form = reactive<PlannedWorkoutForm>({ ...emptyForm });
+
+const weekdayNames = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+watch(
+  () => form.workout_date,
+  (val) => {
+    if (!val || !/^\d{4}-\d{2}-\d{2}$/.test(val)) return;
+    const [y, m, d] = val.split("-").map(Number);
+    const dt = new Date(y, m - 1, d);
+    if (Number.isNaN(dt.getTime())) return;
+    form.weekday = weekdayNames[dt.getDay()];
+    form.month_text = val.slice(0, 7);
+  },
+);
 
 const pagedWorkouts = computed(() => {
   const start = (currentPage.value - 1) * pageSize.value;
@@ -382,9 +395,9 @@ onMounted(async () => {
     display: grid;
     gap: 10px;
     padding: 14px;
-    border: 1px solid #d8dde3;
+    border: 1px solid var(--rule);
     border-radius: 6px;
-    background: #ffffff;
+    background: var(--paper);
     box-shadow: var(--card-shadow);
   }
 
@@ -403,13 +416,13 @@ onMounted(async () => {
 
   .workout-card-head span,
   .workout-card-meta {
-    color: #667085;
+    color: var(--mut);
     font-size: 12px;
   }
 
   .workout-card p {
     margin: 0;
-    color: #172033;
+    color: var(--ink);
     line-height: 1.6;
   }
 

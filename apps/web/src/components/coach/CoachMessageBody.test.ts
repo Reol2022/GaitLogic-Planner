@@ -37,6 +37,7 @@ describe("CoachMessageBody", () => {
     ].join("\n");
     const wrapper = mount(CoachMessageBody, {
       props: { content: md, annotations: [term] },
+      global: { stubs: { teleport: true } },
     });
     expect(wrapper.find(".heading-l3").text()).toBe("执行要点");
     expect(wrapper.find("ul.body-list strong").text()).toBe("控制强度");

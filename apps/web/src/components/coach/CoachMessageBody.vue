@@ -204,13 +204,13 @@ const blocks = computed<Block[]>(() => {
   min-width: 0;
   max-width: 100%;
   overflow-wrap: anywhere;
-  color: var(--gl-text-primary);
-  font-size: 14px;
-  line-height: 1.75;
+  color: var(--ink);
+  font-size: 14.5px;
+  line-height: 1.78;
 }
 
 .body-paragraph {
-  margin: 0 0 0.75em;
+  margin: 0 0 0.8em;
   white-space: pre-wrap;
 }
 
@@ -219,10 +219,10 @@ const blocks = computed<Block[]>(() => {
 }
 
 .body-heading {
-  margin: 1em 0 0.5em;
-  color: var(--gl-text-primary);
-  font-weight: 700;
-  line-height: 1.35;
+  margin: 1.1em 0 0.52em;
+  color: var(--ink);
+  font-weight: 720;
+  line-height: 1.38;
   letter-spacing: -0.015em;
 }
 
@@ -232,99 +232,107 @@ const blocks = computed<Block[]>(() => {
 
 .heading-l1,
 .heading-l2 {
-  font-size: 16px;
+  font-size: 16.5px;
   padding-bottom: 6px;
-  border-bottom: 1px solid var(--gl-border-subtle);
+  border-bottom: 1px solid var(--rule);
 }
 
 .heading-l3 {
-  font-size: 14.5px;
-  color: var(--gl-brand-strong);
+  font-size: 15px;
+  color: var(--a);
 }
 
 .heading-l4 {
-  font-size: 13.5px;
-  color: var(--gl-text-secondary);
+  font-size: 14px;
+  color: var(--mut);
 }
 
 .body-list {
-  margin: 0.45em 0 0.8em;
+  margin: 0.5em 0 0.85em;
   padding-left: 1.35em;
   display: grid;
-  gap: 0.42em;
+  gap: 0.45em;
 }
 
 .body-list li {
-  color: var(--gl-text-primary);
+  color: var(--ink);
 }
 
 .body-list li::marker {
-  color: var(--gl-primary);
+  color: var(--vivid);
   font-weight: 700;
 }
 
 .body-quote {
-  margin: 0.7em 0;
+  margin: 0.75em 0;
   padding: 10px 14px;
-  border-left: 3px solid var(--gl-primary);
-  border-radius: 0 var(--gl-radius-sm) var(--gl-radius-sm) 0;
-  background: var(--gl-bg-subtle);
-  color: var(--gl-text-secondary);
+  border-left: 3px solid var(--vivid);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: var(--soft);
+  color: var(--mut);
   font-size: 13.5px;
   line-height: 1.7;
   white-space: pre-wrap;
 }
 
 .body-code {
-  margin: 0.7em 0;
+  margin: 0.75em 0;
   padding: 12px 14px;
   overflow-x: auto;
-  border: 1px solid var(--gl-border-subtle);
-  border-radius: var(--gl-radius-sm);
-  background: var(--gl-bg-subtle);
-  color: var(--gl-text-primary);
-  font-family: var(--gl-font-mono);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-mono);
   font-size: 12.5px;
   line-height: 1.6;
 }
 
 .inline-code {
-  padding: 1px 5px;
-  border: 1px solid var(--gl-border-subtle);
-  border-radius: 4px;
-  background: var(--gl-bg-muted);
-  color: var(--gl-brand-strong);
-  font-family: var(--gl-font-mono);
-  font-size: 0.9em;
+  padding: 1px 6px;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--a);
+  font-family: var(--font-mono);
+  font-size: 0.88em;
 }
 
 .table-scroll {
   max-width: 100%;
   overflow-x: auto;
-  margin: 0.75em 0;
-  border: 1px solid var(--gl-border);
-  border-radius: var(--gl-radius-sm);
+  -webkit-overflow-scrolling: touch;
+  margin: 0.85em 0;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-sm);
+  background: var(--paper);
 }
 
 table {
   width: 100%;
   border-collapse: collapse;
   text-align: left;
-  white-space: nowrap;
   font-size: 13px;
+  font-variant-numeric: tabular-nums;
 }
 
 th,
 td {
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--gl-border-subtle);
+  padding: 9px 13px;
+  border-bottom: 1px solid var(--rule);
+  white-space: nowrap;
+  vertical-align: middle;
 }
 
 th {
-  background: var(--gl-bg-subtle);
-  color: var(--gl-text-secondary);
+  background: var(--wash);
+  color: var(--mut);
   font-size: 12px;
-  font-weight: 650;
+  font-weight: 680;
+}
+
+td {
+  color: var(--ink);
 }
 
 tbody tr:last-child td {
@@ -332,6 +340,19 @@ tbody tr:last-child td {
 }
 
 tbody tr:hover td {
-  background: var(--gl-bg-hover);
+  background: color-mix(in srgb, var(--soft) 55%, transparent);
+}
+
+@media (max-width: 768px) {
+  .message-content {
+    font-size: 14px;
+    line-height: 1.72;
+  }
+
+  th,
+  td {
+    padding: 8px 10px;
+    font-size: 12.5px;
+  }
 }
 </style>

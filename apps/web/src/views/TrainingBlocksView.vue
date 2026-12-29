@@ -13,16 +13,16 @@
 
     <div class="panel">
       <el-table :data="pagedBlocks" v-loading="loading">
-        <el-table-column prop="sort_order" label="序号" width="80" />
+        <el-table-column prop="sort_order" label="序号" width="80" align="right" />
         <el-table-column prop="block_name" label="训练块" min-width="170" />
         <el-table-column prop="block_type" label="类型" width="110" />
         <el-table-column prop="date_range_text" label="日期范围" min-width="140" />
-        <el-table-column prop="planned_distance_km" label="计划 km" width="110" />
+        <el-table-column prop="planned_distance_km" label="计划 km" width="110" align="right" />
         <el-table-column prop="phase_name" label="阶段" min-width="130" />
         <el-table-column prop="focus" label="重点" min-width="220" show-overflow-tooltip />
-        <el-table-column label="操作" width="170" fixed="right">
+        <el-table-column label="操作" width="190" fixed="right">
           <template #default="{ row }">
-            <div class="table-actions">
+            <div class="table-actions table-actions--nowrap">
               <el-button size="small" :icon="Edit" @click="openDialog(row)">编辑</el-button>
               <el-button size="small" type="danger" :icon="Delete" @click="remove(row)">删除</el-button>
             </div>

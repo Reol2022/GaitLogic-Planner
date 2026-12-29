@@ -4,7 +4,7 @@
 
     <div class="toolbar">
       <el-button :icon="ArrowLeft" @click="router.back()">返回</el-button>
-      <el-button type="primary" :icon="Check" @click="submit">{{ submitLabel }}</el-button>
+      <el-button type="primary" :icon="Check" :loading="saving" :disabled="saving" @click="submit">{{ submitLabel }}</el-button>
     </div>
 
     <el-alert
@@ -128,6 +128,10 @@
           </el-collapse>
         </el-form>
       </div>
+      <div class="panel-footer sticky-submit-bar">
+        <el-button :icon="ArrowLeft" @click="router.back()">返回</el-button>
+        <el-button type="primary" :icon="Check" :loading="saving" :disabled="saving" @click="submit">{{ submitLabel }}</el-button>
+      </div>
     </div>
   </div>
 </template>
@@ -147,6 +151,7 @@ const route = useRoute();
 const router = useRouter();
 const plannedWorkoutId = Number(route.params.id);
 const loading = ref(false);
+const saving = ref(false);
 const pauseAutoPace = ref(false);
 const completionMode = ref("manual_full");
 const completionContext = ref<WorkoutCompletionContext | null>(null);
@@ -245,8 +250,14 @@ async function load() {
 }
 
 async function submit() {
-  await updateWorkoutLog(plannedWorkoutId, form);
-  ElMessage.success("训练日志已保存");
+  if (saving.value) return;
+  saving.value = true;
+  try {
+    await updateWorkoutLog(plannedWorkoutId, form);
+    ElMessage.success("训练日志已保存");
+  } finally {
+    saving.value = false;
+  }
 }
 
 onMounted(load);
@@ -269,7 +280,7 @@ onMounted(load);
   padding: 12px;
   border: 1px solid var(--card-border);
   border-radius: var(--card-radius);
-  background: #ffffff;
+  background: var(--paper);
   box-shadow: var(--card-shadow);
 }
 
@@ -288,6 +299,20 @@ onMounted(load);
   color: var(--muted);
   font-size: 12px;
   line-height: 1.5;
+}
+
+.sticky-submit-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 12px 18px;
+  border-top: 1px solid var(--rule);
+  background: color-mix(in srgb, var(--paper) 92%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
 }
 
 @media (max-width: 768px) {

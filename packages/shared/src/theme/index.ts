@@ -168,6 +168,15 @@ export function computeThemeTokens(seedHex: string, dark: boolean): Record<strin
   const heroBg = mixRgb(seed, dark ? [32, 36, 43] : [35, 38, 40], 0.085)
   const heroAccent = mixRgb(seed, [255, 255, 255], dark ? 0.64 : 0.6)
   const heroBar = mixRgb(heroAccent, heroBg, 0.38)
+  const mileageBgStart = dark ? toHex(mixRgb(seed, [32, 36, 44], 0.03)) : '#fffcf8'
+  const mileageBgEnd = dark ? toHex(mixRgb(seed, [38, 34, 30], 0.07)) : toHex(mixRgb(seed, [255, 244, 232], 0.14))
+  const mileageBorder = dark ? 'rgba(255, 255, 255, 0.10)' : rgba(vividRgb, 0.18)
+  const mileageInk = dark ? '#f4f6f9' : '#1f242c'
+  const mileageMuted = dark ? '#b2b9c4' : '#635b55'
+  const mileageBar = dark ? '#3b9e93' : '#6ec5b8'
+  const mileageGrid = dark ? 'rgba(255, 255, 255, 0.12)' : 'rgba(31, 36, 44, 0.10)'
+  const mileageSegBg = dark ? 'rgba(255, 255, 255, 0.09)' : 'rgba(31, 36, 44, 0.06)'
+  const mileageBadgeBg = dark ? rgba(vividRgb, 0.18) : rgba(vividRgb, 0.12)
 
   const rule = rgba(ink, dark ? 0.105 : 0.09)
   const edge = dark ? 'rgba(255, 255, 255, 0.095)' : 'rgba(20, 30, 45, 0.08)'
@@ -259,6 +268,16 @@ export function computeThemeTokens(seedHex: string, dark: boolean): Record<strin
     '--hero-accent': heroAccentHex,
     '--hero-bar': heroBarHex,
     '--hero-rule': 'rgba(255, 255, 255, 0.15)',
+    '--mileage-hero-bg-start': mileageBgStart,
+    '--mileage-hero-bg-end': mileageBgEnd,
+    '--mileage-hero-border': mileageBorder,
+    '--mileage-hero-ink': mileageInk,
+    '--mileage-hero-muted': mileageMuted,
+    '--mileage-hero-bar': mileageBar,
+    '--mileage-hero-bar-active': vividHex,
+    '--mileage-hero-grid': mileageGrid,
+    '--mileage-hero-seg-bg': mileageSegBg,
+    '--mileage-hero-badge-bg': mileageBadgeBg,
 
     // Training Status Semantics
     '--ok': ok,

@@ -162,7 +162,8 @@ function formatConversationTime(value?: string | null): string {
 .conversation-action.danger:hover { color: var(--el-color-danger); background: var(--el-color-danger-light-9); }
 .conversation-action svg { width: 14px; height: 14px; }
 @media (hover: none) { .conversation-actions { opacity: 1; transform: none; } }
-.new-conversation { background: var(--vivid); color: var(--on); box-shadow: 0 5px 14px var(--vivid-glow); }
+.new-conversation { background: var(--soft); color: var(--a); border: 1px solid color-mix(in srgb, var(--vivid) 28%, var(--edge)); box-shadow: none; }
+.new-conversation:hover { background: var(--tint); color: var(--a); border-color: color-mix(in srgb, var(--vivid) 42%, var(--edge)); }
 .conversation-item.active { background: var(--soft); border-color: color-mix(in srgb, var(--vivid) 28%, var(--edge)); }
 .active .conversation-avatar { color: var(--a); background: var(--tint); }
 @media(prefers-reduced-motion:reduce){.conversation-item,.conversation-actions{transition:none!important;transform:none!important}}

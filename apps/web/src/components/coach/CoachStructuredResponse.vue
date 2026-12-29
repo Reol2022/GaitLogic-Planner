@@ -83,10 +83,14 @@ import {
   type SuggestedQuestion,
 } from "@gaitlogic/shared";
 
-const props = defineProps<{ presentation?: CoachPresentation | null; disabled?: boolean }>();
+const props = defineProps<{ presentation?: CoachPresentation | null; disabled?: boolean; hideKnowledgeBlocks?: boolean }>();
 const emit = defineEmits<{ (e: "question", question: SuggestedQuestion): void; (e: "proposal", id: number): void }>();
 
-const blocks = computed(() => visibleBlocks(props.presentation).filter((block) => block.type !== "warning_card"));
+const blocks = computed(() =>
+  visibleBlocks(props.presentation).filter(
+    (block) => block.type !== "warning_card" && !(props.hideKnowledgeBlocks && block.type === "knowledge_citation"),
+  ),
+);
 const actions = computed(() => visibleActions(props.presentation));
 const questions = computed(() => visibleQuestions(props.presentation));
 
@@ -118,9 +122,9 @@ function barWidth(values: number[], value: number) {
 
 .response-card {
   padding: 14px 16px;
-  border: 1px solid var(--gl-border);
-  border-radius: var(--gl-radius-md);
-  background: var(--gl-bg-subtle);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-md);
+  background: var(--paper);
   overflow-wrap: anywhere;
 }
 
@@ -140,21 +144,21 @@ function barWidth(values: number[], value: number) {
 
 .card-kind-pill {
   padding: 2px 8px;
-  border-radius: var(--gl-radius-pill);
-  background: var(--gl-primary-soft);
-  color: var(--gl-primary-strong);
+  border-radius: var(--radius-pill);
+  background: var(--soft);
+  color: var(--a);
   font-size: 11px;
-  font-weight: 650;
+  font-weight: 680;
 }
 
 .card-title-row strong {
-  color: var(--gl-text-primary);
+  color: var(--ink);
   font-size: 14px;
-  font-weight: 650;
+  font-weight: 680;
 }
 
 .card-source {
-  color: var(--gl-text-muted);
+  color: var(--dim);
   font-size: 11.5px;
 }
 
@@ -170,13 +174,13 @@ function barWidth(values: number[], value: number) {
   justify-content: space-between;
   gap: 6px 12px;
   padding: 8px 0;
-  border-top: 1px solid var(--gl-border-subtle);
+  border-top: 1px solid var(--rule);
   font-size: 13px;
 }
 
 .row-label {
-  color: var(--gl-text-secondary);
-  font-weight: 550;
+  color: var(--mut);
+  font-weight: 560;
 }
 
 .row-metrics {
@@ -189,41 +193,41 @@ function barWidth(values: number[], value: number) {
   display: inline-flex;
   align-items: baseline;
   gap: 5px;
-  padding: 3px 8px;
-  border: 1px solid var(--gl-border-subtle);
-  border-radius: var(--gl-radius-xs);
-  background: var(--gl-bg-surface);
+  padding: 3px 9px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-xs);
+  background: var(--wash);
 }
 
 .metric-chip small {
-  color: var(--gl-text-muted);
+  color: var(--mut);
   font-size: 11px;
 }
 
 .metric-chip b {
-  color: var(--gl-text-primary);
+  color: var(--ink);
   font-weight: 700;
 }
 
 .bar-track {
   height: 7px;
-  border-radius: var(--gl-radius-pill);
-  background: var(--gl-border-subtle);
+  border-radius: var(--radius-pill);
+  background: var(--wash);
   flex-basis: 100%;
   overflow: hidden;
 }
 
 .bar {
   height: 100%;
-  border-radius: var(--gl-radius-pill);
-  background: linear-gradient(90deg, var(--gl-brand), var(--gl-primary));
+  border-radius: var(--radius-pill);
+  background: linear-gradient(90deg, var(--vivid), var(--a));
 }
 
 .card-detail {
   margin: 8px 0 0;
   padding-top: 8px;
-  border-top: 1px solid var(--gl-border-subtle);
-  color: var(--gl-text-secondary);
+  border-top: 1px solid var(--rule);
+  color: var(--mut);
   font-size: 12.5px;
   line-height: 1.6;
 }
@@ -234,10 +238,10 @@ function barWidth(values: number[], value: number) {
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 12px;
-  padding: 12px 16px;
-  border: 1px solid var(--gl-brand-border);
-  border-radius: var(--gl-radius-md);
-  background: var(--gl-brand-soft);
+  padding: 13px 16px;
+  border: 1px solid color-mix(in srgb, var(--vivid) 32%, var(--edge));
+  border-radius: var(--radius-md);
+  background: var(--soft);
 }
 
 .proposal-action-copy {
@@ -248,37 +252,42 @@ function barWidth(values: number[], value: number) {
 .proposal-badge {
   display: inline-block;
   margin-bottom: 4px;
-  padding: 2px 8px;
-  border-radius: var(--gl-radius-pill);
-  background: var(--gl-bg-surface);
-  color: var(--gl-brand-strong);
+  padding: 2px 9px;
+  border-radius: var(--radius-pill);
+  background: var(--paper);
+  color: var(--a);
   font-size: 11px;
   font-weight: 700;
 }
 
 .proposal-action-copy p {
   margin: 0;
-  color: var(--gl-text-secondary);
-  font-size: 12px;
+  color: var(--mut);
+  font-size: 12.5px;
   line-height: 1.5;
 }
 
 .proposal-link {
   padding: 8px 16px;
-  border: 1px solid var(--gl-brand);
-  border-radius: var(--gl-radius-sm);
-  background: var(--gl-brand);
-  color: #ffffff;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--vivid);
+  color: var(--on);
   font: inherit;
   font-size: 13px;
-  font-weight: 650;
+  font-weight: 660;
   cursor: pointer;
   white-space: nowrap;
-  transition: background var(--gl-duration-fast) var(--gl-ease);
+  box-shadow: 0 3px 10px var(--vivid-glow);
+  transition: transform var(--dur-instant) var(--curve), filter var(--dur-fast) ease;
 }
 
 .proposal-link:hover {
-  background: var(--gl-brand-strong);
+  filter: brightness(1.05);
+}
+
+.proposal-link:active {
+  transform: scale(0.96);
 }
 
 .suggested {
@@ -292,26 +301,31 @@ function barWidth(values: number[], value: number) {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  background: var(--gl-bg-surface);
-  border: 1px solid var(--gl-border);
-  border-radius: var(--gl-radius-pill);
+  background: var(--paper);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-pill);
   padding: 7px 13px;
   text-align: left;
-  color: var(--gl-text-secondary);
+  color: var(--ink);
   cursor: pointer;
   font: inherit;
   font-size: 12.5px;
-  font-weight: 500;
+  font-weight: 520;
   transition:
-    border-color var(--gl-duration-fast) var(--gl-ease),
-    background var(--gl-duration-fast) var(--gl-ease),
-    color var(--gl-duration-fast) var(--gl-ease);
+    border-color var(--dur-fast) ease,
+    background-color var(--dur-fast) ease,
+    color var(--dur-fast) ease,
+    transform var(--dur-instant) var(--curve);
 }
 
 .suggested button:hover:not(:disabled) {
-  border-color: var(--gl-brand);
-  background: var(--gl-brand-soft);
-  color: var(--gl-brand-strong);
+  border-color: color-mix(in srgb, var(--vivid) 40%, var(--edge));
+  background: var(--soft);
+  color: var(--a);
+}
+
+.suggested button:active:not(:disabled) {
+  transform: scale(0.97);
 }
 
 .suggested button:disabled {
@@ -320,7 +334,7 @@ function barWidth(values: number[], value: number) {
 }
 
 .suggest-arrow {
-  color: var(--gl-brand);
+  color: var(--icon-accent);
   font-size: 12px;
 }
 </style>

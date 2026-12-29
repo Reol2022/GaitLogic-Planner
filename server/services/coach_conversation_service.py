@@ -227,6 +227,9 @@ class CoachConversationService:
         self, *, user_id: int, conversation_id: str, page: int, page_size: int
     ) -> CoachMessagePage:
         conversation = self._get_conversation(user_id=user_id, public_id=conversation_id)
+        if self._is_stale_processing(conversation, self.now()):
+            self._reconcile_stale_turn(conversation_id=conversation.id)
+            conversation = self._get_conversation(user_id=user_id, public_id=conversation_id)
         total = int(self.db.scalar(select(func.count()).select_from(CoachMessage).where(
             CoachMessage.conversation_id == conversation.id, self._visible()
         )) or 0)
@@ -254,9 +257,12 @@ class CoachConversationService:
 
     def cursor_messages(self, *, user_id: int, conversation_id: str, limit: int, before: int | None) -> CoachMessageCursorPage:
         conversation = self._get_conversation(user_id=user_id, public_id=conversation_id)
+        if self._is_stale_processing(conversation, self.now()):
+            self._reconcile_stale_turn(conversation_id=conversation.id)
+            conversation = self._get_conversation(user_id=user_id, public_id=conversation_id)
         query = select(CoachMessage).where(CoachMessage.conversation_id == conversation.id, self._visible())
         page = self._cursor_page(query, before=before, limit=limit, chronological=True)
-        if before is None and not self._is_stale_processing(conversation, self.now()):
+        if before is None and conversation.processing_turn_id and not self._is_stale_processing(conversation, self.now()):
             return page.model_copy(update={"active_turn_id": conversation.processing_turn_id})
         return page
 
@@ -308,7 +314,7 @@ class CoachConversationService:
     def get_turn_status(
         self, *, user_id: int, conversation_id: str, client_turn_id: str
     ) -> CoachConversationTurnStatusRead:
-        """Read a stored turn snapshot without lifecycle maintenance or writes."""
+        """Read a stored turn snapshot, reconciling genuinely expired or orphaned placeholders."""
         conversation = self._get_conversation(user_id=user_id, public_id=conversation_id)
         user_message = self.db.scalar(
             select(CoachMessage).where(
@@ -326,6 +332,46 @@ class CoachConversationService:
         )
         if assistant_message is None:
             raise NotFoundError("Coach conversation turn not found.")
+        if assistant_message.status == "pending":
+            now = self.now()
+            if conversation.processing_turn_id == client_turn_id and self._is_stale_processing(conversation, now):
+                self._reconcile_stale_turn(conversation_id=conversation.id)
+                self.db.expire_all()
+                assistant_message = self.db.get(CoachMessage, assistant_message.id)
+            elif conversation.processing_turn_id != client_turn_id:
+                locked_conv = self.db.scalar(
+                    select(CoachConversation)
+                    .where(CoachConversation.id == conversation.id)
+                    .with_for_update()
+                )
+                locked_msg = self.db.scalar(
+                    select(CoachMessage)
+                    .where(CoachMessage.id == assistant_message.id)
+                    .with_for_update()
+                )
+                if (
+                    locked_conv is not None
+                    and locked_msg is not None
+                    and locked_msg.status == "pending"
+                    and locked_conv.processing_turn_id != client_turn_id
+                ):
+                    now = self.now()
+                    locked_msg.status = "failed"
+                    locked_msg.response_kind = "INTERRUPTED"
+                    locked_msg.response_metadata_json = {"error_code": "COACH_TURN_LEASE_EXPIRED"}
+                    locked_msg.completed_at = now
+                    locked_msg.progress_stage = CoachTurnStage.FAILED.value
+                    locked_msg.progress_sequence = int(locked_msg.progress_sequence or 0) + 1
+                    locked_msg.progress_updated_at = now
+                    self.db.commit()
+                    self.db.refresh(locked_msg)
+                    assistant_message = locked_msg
+                else:
+                    self.db.rollback()
+                    self.db.expire_all()
+                    assistant_message = self.db.get(CoachMessage, assistant_message.id)
+            if assistant_message is None:
+                raise NotFoundError("Coach conversation turn not found.")
         return CoachConversationTurnStatusRead(
             conversation_id=conversation_id,
             message_id=assistant_message.public_id,
@@ -1062,6 +1108,21 @@ class CoachConversationService:
         conversation.processing_turn_id = None
         conversation.processing_lease_id = None
         conversation.processing_started_at = None
+        self.db.commit()
+        return True
+
+    def _reconcile_stale_turn(self, *, conversation_id: int) -> bool:
+        """Expire a conversation turn only after acquiring row lock and verifying timeout."""
+        conversation = self.db.scalar(
+            select(CoachConversation)
+            .where(CoachConversation.id == conversation_id)
+            .with_for_update()
+        )
+        now = self.now()
+        if conversation is None or not self._is_stale_processing(conversation, now):
+            self.db.rollback()
+            return False
+        self._expire_stale_turn(conversation=conversation, now=now, error_code="COACH_TURN_LEASE_EXPIRED")
         self.db.commit()
         return True
 

@@ -24,7 +24,9 @@ async def stream_coach_turn(worker):
 
     def run():
         try:
-            result = worker(emit, stop.is_set)
+            # Do not cancel the bounded server turn on transient client disconnect / gateway timeout.
+            # Explicit user cancellation clears processing_lease_id in DB and cancels via lease probe.
+            result = worker(emit, lambda: False)
             return "cancelled" if result.lifecycle == "cancelled" else "final", result.model_dump(mode="json")
         except ConflictError:
             return "error", {"code": "COACH_TURN_CONFLICT"}

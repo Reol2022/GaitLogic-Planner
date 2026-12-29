@@ -112,9 +112,13 @@ GRANT ALL ON gaitlogic_v71_verify.* TO 'runner'@'127.0.0.1';
             CoachConversation,
             CoachMessage,
             DailyRecoveryCheckin,
+            ExternalAccountConnection,
+            ExternalActivity,
             PlannedWorkout,
             TrainingBlock,
             TrainingCycle,
+            TrainingPlanWritePolicy,
+            TrainingPlanWriteProposal,
             UserAccount,
             WorkoutLog,
         )
@@ -213,8 +217,92 @@ GRANT ALL ON gaitlogic_v71_verify.* TO 'runner'@'127.0.0.1';
                             rpe=rpe,
                             activity_date=wdate,
                             review_note="隔离验收合成记录：整体体感良好，配速稳定。",
+                            subjective_status="completed" if idx > 0 else "pending",
                         )
                     )
+
+            conn = ExternalAccountConnection(
+                user_id=user.id,
+                provider="garmin",
+                region="cn",
+                status="connected",
+                masked_account_identifier="lin***@example.local",
+                account_identifier_hash=secrets.token_hex(16),
+                active_user_provider_key=f"{user.id}:garmin",
+                active_account_key=f"garmin:demo:{user.id}",
+                connector_version="demo-v1",
+                auto_import_enabled=True,
+                auto_sync_enabled=False,
+                last_successful_sync_at=dt.datetime.now(dt.timezone.utc).replace(tzinfo=None) - dt.timedelta(hours=3),
+            )
+            session.add(conn)
+            session.flush()
+            now_naive = dt.datetime.now(dt.timezone.utc).replace(tzinfo=None)
+            for act_idx, (days_ago, act_name, dist_m, dur_s, pace_s, hr_bpm) in enumerate(
+                [
+                    (1, "晨间有氧轻松跑", 8120, 2720, 335, 141),
+                    (3, "河滨间歇训练", 9450, 2710, 287, 162),
+                    (5, "周末耐力长距离", 16200, 5480, 338, 146),
+                ],
+                start=1,
+            ):
+                act_dt = today - dt.timedelta(days=days_ago)
+                session.add(
+                    ExternalActivity(
+                        user_id=user.id,
+                        connection_id=conn.id,
+                        provider="garmin",
+                        external_activity_id=f"synth-review-{act_idx}",
+                        connector_version="demo-v1",
+                        activity_name=act_name,
+                        activity_type="running",
+                        start_time_local=dt.datetime.combine(act_dt, dt.time(6, 45)),
+                        activity_date=act_dt,
+                        processing_status="needs_review",
+                        resolution_status="needs_review",
+                        apply_status="not_applied",
+                        distance_m=dist_m,
+                        duration_seconds=dur_s,
+                        average_pace_seconds_per_km=pace_s,
+                        average_heart_rate_bpm=hr_bpm,
+                        fetched_at=now_naive,
+                    )
+                )
+
+            session.add(TrainingPlanWritePolicy(user_id=user.id, mode="REQUIRE_APPROVAL"))
+            proposal_date = (today + dt.timedelta(days=2)).isoformat()
+            session.add(
+                TrainingPlanWriteProposal(
+                    id=str(uuid.uuid4()),
+                    user_id=user.id,
+                    request_hash=secrets.token_hex(32),
+                    content_hash=secrets.token_hex(32),
+                    state="PENDING",
+                    expires_at=now_naive + dt.timedelta(days=3),
+                    payload={
+                        "source": "MCP",
+                        "operation": {"date": proposal_date, "session_index": 1, "operation": "CREATE"},
+                        "before": None,
+                        "after": {
+                            "planned_content": "轻松恢复跑 6 km（隔离验收示例）",
+                            "main_type_normalized": "recovery",
+                            "planned_distance_km": "6.0",
+                            "target_pace_text": "6:00-6:30/km",
+                            "focus_note": "用于验证 MCP 提案仍可通过待办中心确认。",
+                        },
+                        "impact": {
+                            "weekly": [
+                                {
+                                    "week_start": monday.isoformat(),
+                                    "changed_count": 1,
+                                    "planned_distance_delta_km": "6.0",
+                                    "planned_quality_session_delta": 0,
+                                }
+                            ]
+                        },
+                    },
+                )
+            )
 
             session.add(
                 DailyRecoveryCheckin(
@@ -261,9 +349,14 @@ GRANT ALL ON gaitlogic_v71_verify.* TO 'runner'@'127.0.0.1';
                         content=(
                             "### 本周负荷与执行结论\n\n"
                             "你本周已完成连续多次有效训练，**M 配速稳态跑 10 km** 控制稳定，平均心率 155 bpm、主观 RPE 6/10。\n\n"
+                            "| 训练项目 | 距离 | 平均配速 | 平均心率 | RPE |\n"
+                            "| --- | --- | --- | --- | --- |\n"
+                            "| 轻松跑 | 6.2 km | 5:10/km | 138 bpm | 3/10 |\n"
+                            "| 5×800m 间歇 | 8.7 km | 4:47/km | 161 bpm | 8/10 |\n"
+                            "| M 配速稳态跑 | 10.0 km | 4:55/km | 155 bpm | 6/10 |\n\n"
                             "- **明日建议**：保持周六完全休息，优先补足睡眠与水分。\n"
                             "- **周日长距离**：按计划执行 16 km 轻松配速（`5:21–6:06/km`），前 8 km 严控心率漂移。\n"
-                            "- **风险提示**：本建议仅基于已记录训练数据，若出现持续疼痛或异常疲劳请优先减量并咨询专业人士。"
+                            "- **关键提醒**：若周日晨起小腿紧绷或心率明显偏高，先改为 10 km 轻松跑。"
                         ),
                         status="completed",
                         sequence_no=2,
@@ -280,9 +373,29 @@ GRANT ALL ON gaitlogic_v71_verify.* TO 'runner'@'127.0.0.1';
                                 "evidence_level": "moderate",
                                 "excerpt": "连续质量课或稳态负荷后，安排低强度有氧或完全休息日有助于糖原恢复与减少累积疲劳。",
                                 "limitations": ["仅适用于隔离验收预览，不替代个体化医疗或专业教练处方。"],
-                            }
+                            },
+                            {
+                                "document_id": "demo-endurance-load-01",
+                                "title": "耐力训练负荷与恢复管理原则（隔离验收示例）",
+                                "section": "weekly-progression",
+                                "source_id": "src-demo-endurance-01",
+                                "source_title": "耐力训练负荷与恢复管理参考指南（隔离验收示例）",
+                                "knowledge_version": "v2.0-preview",
+                                "evidence_level": "moderate",
+                                "excerpt": "连续质量课或稳态负荷后，安排低强度有氧或完全休息日有助于糖原恢复与减少累积疲劳。",
+                                "limitations": ["仅适用于隔离验收预览，不替代个体化医疗或专业教练处方。"],
+                            },
                         ],
                         response_metadata_json={
+                            "training_fact_context": {
+                                "range_start": monday.isoformat(),
+                                "range_end": today.isoformat(),
+                                "range_label": "本周截至当前日期",
+                                "as_of": today.isoformat(),
+                                "sources": ["GARMIN", "WORKOUT_LOG"],
+                                "gaps": ["hrv_baseline"],
+                                "issues": [],
+                            },
                             "limitations": [
                                 {
                                     "code": "SYNTHETIC_PREVIEW",
@@ -309,7 +422,16 @@ GRANT ALL ON gaitlogic_v71_verify.* TO 'runner'@'127.0.0.1';
                                             }
                                         ],
                                         "detail": "本摘要由本地隔离数据生成，正式调整课表前须由用户手动确认。",
-                                    }
+                                    },
+                                    {
+                                        "type": "knowledge_citation",
+                                        "id": "dup-kc-1",
+                                        "title": "耐力训练负荷与恢复管理原则（重复引用测试）",
+                                        "evidence_ref": "ev-dup-kc",
+                                        "source_kind": "knowledge",
+                                        "source_label": "耐力训练负荷与恢复管理参考指南",
+                                        "detail": "用于验证前端不再重复展示知识依据卡片。",
+                                    },
                                 ],
                                 "term_annotations": [
                                     {

@@ -172,19 +172,19 @@ onMounted(loadUsers);
 }
 
 .admin-hero span {
-  color: #1976d2;
+  color: var(--vivid);
   font-size: 13px;
   font-weight: 700;
 }
 
 .admin-hero h2 {
   margin: 6px 0 0;
-  color: #172033;
+  color: var(--ink);
 }
 
 .admin-hero p {
   margin: 6px 0 0;
-  color: #667085;
+  color: var(--mut);
 }
 
 .panel {
@@ -241,7 +241,7 @@ onMounted(loadUsers);
   .user-card-head span,
   .user-card p {
     margin: 0;
-    color: #667085;
+    color: var(--mut);
     font-size: 12px;
   }
 

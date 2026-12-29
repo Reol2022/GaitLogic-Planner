@@ -9,7 +9,8 @@
       <span class="gl-sidebar__wordmark">GaitLogic</span>
     </router-link>
 
-    <nav class="gl-sidebar__nav">
+    <nav class="gl-sidebar__nav" :style="{ '--side-idx': String(activeIndex) }">
+      <span v-if="activeIndex >= 0" class="gl-side-indicator" aria-hidden="true" />
       <router-link
         v-for="item in items"
         :key="item.path"
@@ -66,6 +67,7 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue'
 import AppIcon, { type IconName } from './AppIcon.vue'
 
 export interface NavItem {
@@ -75,7 +77,7 @@ export interface NavItem {
   icon: IconName
 }
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     items: NavItem[]
     activeNav: string
@@ -89,6 +91,8 @@ withDefaults(
     isAdmin: false,
   },
 )
+
+const activeIndex = computed(() => props.items.findIndex((item) => item.path === props.activeNav))
 
 defineEmits<{
   toggleCollapse: []
@@ -134,12 +138,28 @@ defineEmits<{
 }
 
 .gl-sidebar__nav {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 4px;
   margin-top: 8px;
   flex: 1;
   overflow-y: auto;
+}
+
+.gl-side-indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 43px;
+  border-radius: 13px;
+  background: var(--soft);
+  box-shadow: inset 0 1px 0 var(--hi);
+  transform: translateY(calc(var(--side-idx, 0) * 47px));
+  transition: transform var(--dur-base) var(--curve), background-color var(--dur-theme) var(--curve);
+  pointer-events: none;
+  z-index: 0;
 }
 
 .gl-sidebar__foot {
@@ -153,6 +173,7 @@ defineEmits<{
 
 .gl-side-link {
   position: relative;
+  z-index: 1;
   width: 100%;
   min-height: 43px;
   padding: 0 12px;
@@ -180,14 +201,12 @@ defineEmits<{
 }
 
 .gl-side-link:active {
-  transform: scale(0.975);
+  opacity: 0.86;
 }
 
 .gl-side-link.is-active {
-  background: var(--soft);
   color: var(--a);
   font-weight: 680;
-  box-shadow: inset 0 1px 0 var(--hi);
 }
 
 .gl-side-link__label {

@@ -211,9 +211,88 @@ async function apply() {
 </script>
 
 <style scoped>
-.automation { margin: 0 0 .75rem; padding: .6rem .85rem; border: 1px solid var(--el-border-color); border-radius: .6rem; }
-.panel { max-height: 40vh; overflow: auto; padding: .5rem 0; }
-.panel fieldset,.panel article { margin: .5rem 0; padding: .4rem .6rem; border: 1px solid var(--el-border-color); }
-.panel label,.panel button,.panel select { margin: .2rem .3rem; }
-.panel pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.automation {
+  margin: 10px 20px 0;
+  padding: 0;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-sm);
+  background: var(--wash);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+@media (max-width: 1023px) {
+  .automation {
+    margin: 8px 12px 0;
+  }
+}
+
+.automation > summary {
+  cursor: pointer;
+  padding: 9px 14px;
+  font-size: 12.5px;
+  font-weight: 620;
+  color: var(--mut);
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  transition: color var(--dur-fast) ease, background-color var(--dur-fast) ease;
+}
+
+.automation > summary::-webkit-details-marker {
+  display: none;
+}
+
+.automation > summary::after {
+  content: "▾";
+  font-size: 11px;
+  color: var(--dim);
+  transition: transform var(--dur-fast) var(--curve);
+}
+
+.automation[open] > summary::after {
+  transform: rotate(180deg);
+}
+
+.automation > summary:hover {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--soft) 50%, transparent);
+}
+
+.panel {
+  max-height: 40vh;
+  overflow: auto;
+  padding: 10px 14px 12px;
+  border-top: 1px solid var(--rule);
+  background: var(--paper);
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.panel fieldset,
+.panel article {
+  margin: 8px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-xs);
+  background: var(--wash);
+}
+
+.panel label,
+.panel button,
+.panel select {
+  margin: 4px 6px 4px 0;
+}
+
+.panel pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 8px;
+  border-radius: var(--radius-xs);
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
 </style>

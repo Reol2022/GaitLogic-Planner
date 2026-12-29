@@ -282,10 +282,17 @@ def reply_style(message: str, intent: AgentIntent | None) -> str:
 _STYLE = {
     "DIRECT": "One direct answer, at most 50 Chinese characters. No preamble or recap.",
     "CONCISE": "Start with one action. At most 150 Chinese characters including one reason.",
-    "STANDARD": "Lead with the answer. Aim for 300 Chinese characters for a simple question.",
-    "DETAILED": "Explain relevant evidence and tradeoffs after the conclusion.",
+    "STANDARD": "Lead with the answer in natural coaching voice. Aim for 300 Chinese characters for a simple question.",
+    "DETAILED": "Explain relevant evidence and tradeoffs after the conclusion in plain runner language.",
     "REPORT": "Organize a structured review with priorities and next steps.",
 }
+
+_TONE = (
+    "Coach voice: speak directly and naturally like a trusted running coach, not a legal disclaimer or template. "
+    "Avoid boilerplate disclaimers, robotic self-references, and repeating caveats that do not change the decision. "
+    "When missing data, injury risk, or an important limitation genuinely affects the training decision, "
+    "state it once, plainly and concisely, right next to the advice it affects. "
+)
 
 
 def build_coach_agent_system_prompt(
@@ -310,7 +317,7 @@ def build_coach_agent_system_prompt(
         _GENERAL_JSON if general or full else "",
     ))
     style = reply_style(message, intent)
-    prompt += f"\nAnswer style {style}: {_STYLE[style]} Preserve required safety warnings and JSON format.\n"
+    prompt += f"\n{_TONE}Answer style {style}: {_STYLE[style]} Preserve required safety warnings and JSON format.\n"
     task_instructions = task_response_instructions(intent, message, analysis_task)
     if task_instructions and analysis_task == "PERIOD_ANALYSIS":
         prompt = prompt.replace("Use one referenced activity per line for its quantities.", "If the user asks for individual activities, scope each quantity to its own activity.")

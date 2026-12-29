@@ -166,7 +166,7 @@ onMounted(load);
 .week-panel {
   border: 1px solid var(--card-border);
   border-radius: var(--card-radius);
-  background: #ffffff;
+  background: var(--paper);
   box-shadow: var(--card-shadow);
 }
 
@@ -182,14 +182,14 @@ onMounted(load);
 .empty-panel strong,
 .plan-hero h2,
 .section-head strong {
-  color: #172033;
+  color: var(--ink);
 }
 
 .empty-panel p,
 .plan-hero p,
 .section-head span,
 .week-main span {
-  color: #667085;
+  color: var(--mut);
 }
 
 .plan-hero h2 {
@@ -198,7 +198,7 @@ onMounted(load);
 }
 
 .eyebrow {
-  color: #1976d2;
+  color: var(--vivid);
   font-size: 12px;
   font-weight: 700;
 }
@@ -266,11 +266,11 @@ onMounted(load);
 }
 
 .week-date strong {
-  color: #172033;
+  color: var(--ink);
 }
 
 .week-date span {
-  color: #667085;
+  color: var(--mut);
   font-size: 12px;
 }
 
@@ -281,7 +281,7 @@ onMounted(load);
 .week-main p {
   overflow: hidden;
   margin: 0 0 5px;
-  color: #172033;
+  color: var(--ink);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -298,18 +298,26 @@ onMounted(load);
   align-items: center;
   gap: 8px;
   min-width: 0;
-  padding: 12px;
-  border: 1px solid #d8dde3;
-  border-radius: 6px;
-  background: #ffffff;
-  color: #172033;
+  padding: 12px 14px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+  color: var(--ink);
   font: inherit;
   text-decoration: none;
   cursor: pointer;
+  transition: border-color var(--dur-fast) ease, background-color var(--dur-fast) ease;
+}
+
+.action-grid button:hover,
+.advanced-grid a:hover {
+  border-color: color-mix(in srgb, var(--vivid) 32%, var(--edge));
+  background: var(--soft);
+  color: var(--a);
 }
 
 .action-grid button .el-icon {
-  color: #1976d2;
+  color: var(--vivid);
 }
 
 .advanced-panel {
@@ -324,10 +332,6 @@ onMounted(load);
 }
 
 @media (max-width: 768px) {
-  .training-plan-page {
-    padding: 14px;
-  }
-
   .empty-panel,
   .plan-hero {
     align-items: stretch;

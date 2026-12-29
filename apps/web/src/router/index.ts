@@ -65,7 +65,11 @@ const router = createRouter({
       path: "/training-calendar",
       name: "TrainingCalendar",
       component: () => import("@/views/TrainingCalendar.vue"),
-      meta: { title: "训练日历" },
+      meta: { title: "训练中心" },
+    },
+    {
+      path: "/training",
+      redirect: "/training-calendar",
     },
     {
       path: "/todos",
@@ -132,6 +136,12 @@ const router = createRouter({
       name: "WorkoutLogEdit",
       component: () => import("@/views/WorkoutLogEditView.vue"),
       meta: { title: "训练日志填写" },
+    },
+    {
+      path: "/tools",
+      name: "ToolsHub",
+      component: () => import("@/views/ToolsHubView.vue"),
+      meta: { title: "训练工具箱" },
     },
     {
       path: "/pace-calculator",

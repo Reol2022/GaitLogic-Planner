@@ -9,10 +9,38 @@
       </div>
 
       <div class="gl-today-head__controls">
-        <label class="gl-date-pill gl-glass gl-glass--frosted" aria-label="切换日期">
-          <AppIcon name="cal" :size="14" color="var(--mut)" />
-          <input v-model="today" type="date" class="gl-date-input" @change="load" />
-        </label>
+        <div class="gl-date-group">
+          <button
+            type="button"
+            class="gl-icon-pill gl-glass gl-glass--frosted"
+            aria-label="前一天"
+            title="前一天"
+            @click="stepDay(-1)"
+          >
+            <AppIcon name="back" :size="14" />
+          </button>
+          <label class="gl-date-pill gl-glass gl-glass--frosted" aria-label="切换日期">
+            <AppIcon name="cal" :size="14" color="var(--mut)" />
+            <input v-model="today" type="date" class="gl-date-input" @change="onDateInputChange" />
+          </label>
+          <button
+            type="button"
+            class="gl-icon-pill gl-glass gl-glass--frosted"
+            aria-label="后一天"
+            title="后一天"
+            @click="stepDay(1)"
+          >
+            <AppIcon name="right" :size="14" />
+          </button>
+          <button
+            v-if="today !== localDate()"
+            type="button"
+            class="gl-today-jump gl-glass gl-glass--frosted"
+            @click="jumpToToday"
+          >
+            今
+          </button>
+        </div>
         <button
           type="button"
           class="gl-icon-pill gl-glass gl-glass--frosted"
@@ -26,22 +54,9 @@
       </div>
     </header>
 
-    <!-- Actionable Proposal / Pending Notice Strip -->
-    <button
-      v-if="dashboardTasks.length > 0 && !showOnboarding"
-      type="button"
-      class="gl-notice-strip"
-      @click="router.push('/todos')"
-    >
-      <span class="gl-notice-strip__left">
-        <AppIcon name="bell" :size="16" color="var(--warn)" />
-        <strong>{{ dashboardTasks.length }} 项待处理事项</strong>
-        <span class="gl-notice-strip__sub">{{ dashboardTasks[0]?.description || '请及时查看并确认' }}</span>
-      </span>
-      <span class="gl-notice-strip__cta">去查看 <AppIcon name="arrow" :size="14" /></span>
-    </button>
+    <RefreshingBar :active="loading && hasLoadedOnce" label="正在更新工作台数据" />
 
-    <!-- Warning Banners (Readiness / Rules) -->
+    <!-- Warning Banners (Error / Readiness / Rules) -->
     <div v-if="loadError" class="gl-alert-bar gl-alert-bar--err" role="alert">
       <AppIcon name="alert" :size="16" />
       <span>{{ loadError }}</span>
@@ -99,378 +114,312 @@
       </div>
     </TrainingCard>
 
-    <!-- Unified First-Load Skeleton (mirrors final 3-column bento layout) -->
-    <div v-if="loading && !hasLoadedOnce" class="gl-bento" aria-label="正在加载今日工作台" aria-busy="true">
-      <div class="gl-bento-col gl-bento-col--left">
-        <TrainingCard class="gl-area-week">
-          <div class="gl-skel-head">
-            <span class="gl-skeleton" style="height: 18px; width: 46%" />
-            <span class="gl-skeleton" style="height: 14px; width: 24%" />
-          </div>
-          <div class="gl-week-summary">
-            <div style="flex: 1">
-              <span class="gl-skeleton" style="display: block; height: 38px; width: 52%; margin-bottom: 8px" />
-              <span class="gl-skeleton" style="display: block; height: 14px; width: 68%" />
-            </div>
-            <span class="gl-skeleton" style="width: 66px; height: 66px; border-radius: 50%; flex-shrink: 0" />
-          </div>
-          <div class="gl-week-bars" style="margin-top: 16px">
-            <span v-for="n in 7" :key="n" class="gl-skeleton" style="height: 62px; border-radius: 6px" />
-          </div>
-        </TrainingCard>
+    <!-- Isomorphic First-Load Skeleton (Top 4 KPI + Dual-Column Bento Grid) -->
+    <div
+      v-if="loading && !hasLoadedOnce"
+      class="gl-workbench"
+      aria-label="正在加载训练工作台"
+      aria-busy="true"
+    >
+      <WorkbenchKpiStrip class="gl-kpi-row" :items="[]" loading />
 
-        <TrainingCard class="gl-area-recovery">
+      <div class="gl-wb-col gl-wb-col--main">
+        <TrainingCard variant="hero" class="gl-area-today">
           <div class="gl-skel-head">
-            <span class="gl-skeleton" style="height: 18px; width: 52%" />
-            <span class="gl-skeleton" style="height: 20px; width: 22%; border-radius: 999px" />
+            <span class="gl-skeleton" style="height: 22px; width: 40%" />
+            <span class="gl-skeleton" style="height: 22px; width: 16%; border-radius: 999px" />
           </div>
-          <div class="gl-stats-3" style="gap: 10px; margin-top: 12px">
+          <span class="gl-skeleton" style="display: block; height: 54px; width: 38%; margin: 12px 0 16px" />
+          <div class="gl-stats-3" style="gap: 12px">
             <span v-for="n in 3" :key="n" class="gl-skeleton" style="height: 40px" />
           </div>
-          <span class="gl-skeleton" style="display: block; height: 14px; width: 88%; margin-top: 12px" />
+        </TrainingCard>
+
+        <div class="gl-area-mileage gl-skeleton" style="height: 292px; border-radius: 20px" />
+
+        <TrainingCard class="gl-area-activities">
+          <div class="gl-skel-head">
+            <span class="gl-skeleton" style="height: 18px; width: 30%" />
+            <span class="gl-skeleton" style="height: 14px; width: 18%" />
+          </div>
+          <span v-for="n in 3" :key="n" class="gl-skeleton" style="display: block; height: 52px; margin-top: 8px; border-radius: 12px" />
         </TrainingCard>
       </div>
 
-      <div class="gl-bento-col gl-bento-col--main">
-        <TrainingCard variant="hero" class="gl-area-main">
-          <div class="gl-skel-head">
-            <span class="gl-skeleton" style="height: 22px; width: 42%" />
-            <span class="gl-skeleton" style="height: 22px; width: 18%; border-radius: 999px" />
-          </div>
-          <span class="gl-skeleton" style="display: block; height: 58px; width: 46%; margin: 14px 0 18px" />
-          <div class="gl-stats-3" style="gap: 12px; padding-bottom: 14px">
-            <span v-for="n in 3" :key="n" class="gl-skeleton" style="height: 42px" />
-          </div>
-          <div class="gl-btn-row" style="padding-top: 14px; border-top: 1px solid var(--rule)">
-            <span class="gl-skeleton" style="height: 34px; width: 96px; border-radius: 10px" />
-            <span class="gl-skeleton" style="height: 34px; width: 92px; border-radius: 10px" />
-          </div>
-        </TrainingCard>
-
-        <TrainingCard class="gl-area-feedback">
-          <div class="gl-skel-head">
-            <span class="gl-skeleton" style="height: 18px; width: 48%" />
-            <span class="gl-skeleton" style="height: 16px; width: 22%" />
-          </div>
-          <span class="gl-skeleton" style="display: block; height: 36px; width: 100%; margin-top: 10px" />
-        </TrainingCard>
-      </div>
-
-      <div class="gl-bento-col gl-bento-col--right">
+      <div class="gl-wb-col gl-wb-col--side">
         <TrainingCard variant="tinted" class="gl-area-coach">
           <div class="gl-skel-head">
-            <span class="gl-skeleton" style="height: 18px; width: 40%" />
-            <span class="gl-skeleton" style="height: 14px; width: 22%" />
+            <span class="gl-skeleton" style="height: 18px; width: 42%" />
+            <span class="gl-skeleton" style="height: 14px; width: 20%" />
           </div>
           <span class="gl-skeleton" style="display: block; height: 14px; width: 96%; margin-bottom: 8px" />
           <span class="gl-skeleton" style="display: block; height: 14px; width: 78%; margin-bottom: 14px" />
           <span class="gl-skeleton" style="display: block; height: 38px; width: 100%; border-radius: 12px" />
         </TrainingCard>
 
+        <TrainingCard class="gl-area-recovery">
+          <div class="gl-skel-head">
+            <span class="gl-skeleton" style="height: 18px; width: 48%" />
+            <span class="gl-skeleton" style="height: 20px; width: 22%; border-radius: 999px" />
+          </div>
+          <div class="gl-stats-3" style="gap: 10px; margin-top: 10px">
+            <span v-for="n in 3" :key="n" class="gl-skeleton" style="height: 36px" />
+          </div>
+          <span class="gl-skeleton" style="display: block; height: 64px; margin-top: 12px; border-radius: 12px" />
+        </TrainingCard>
+
         <TrainingCard class="gl-area-upcoming">
           <div class="gl-skel-head">
-            <span class="gl-skeleton" style="height: 18px; width: 36%" />
-            <span class="gl-skeleton" style="height: 14px; width: 16%" />
+            <span class="gl-skeleton" style="height: 18px; width: 38%" />
+            <span class="gl-skeleton" style="height: 14px; width: 14%" />
           </div>
           <span v-for="n in 3" :key="n" class="gl-skeleton" style="display: block; height: 38px; margin-top: 8px" />
         </TrainingCard>
 
-        <TrainingCard class="gl-area-sync">
-          <span class="gl-skeleton" style="display: block; height: 22px; width: 100%" />
-        </TrainingCard>
+        <div class="gl-area-review gl-skeleton" style="height: 132px; border-radius: 20px" />
       </div>
     </div>
 
-    <!-- Main V7.1 Responsive Bento Grid -->
-    <div v-else class="gl-bento" :class="{ 'is-linked': coachHovered, 'is-refreshing': loading }">
-      <!-- Column 1: Natural Week + Recovery/Readiness -->
-      <div class="gl-bento-col gl-bento-col--left">
-        <!-- Natural Week Card -->
-        <TrainingCard class="gl-area-week">
-          <div class="gl-card-head">
-            <span class="gl-card-title">
-              <AppIcon name="chart" :size="16" color="var(--icon-accent)" />
-              <strong>本周训练（自然周）</strong>
-            </span>
-            <button type="button" class="gl-link-btn" @click="router.push('/training-calendar')">
-              {{ weekRangeLabel }} <AppIcon name="right" :size="13" />
-            </button>
-          </div>
+    <!-- Main Dual-Column Bento Training Workbench -->
+    <div v-else class="gl-workbench" :class="{ 'is-linked': coachHovered, 'is-refreshing': loading }">
+      <!-- Top Key Metrics Strip (Natural Week vs Rolling 7d clearly distinguished) -->
+      <WorkbenchKpiStrip class="gl-kpi-row" :items="kpiItems" />
 
-          <div class="gl-week-summary">
-            <div>
-              <MetricDisplay :value="weekActualKm" :decimals="1" size="lg" unit="km" />
-              <div class="gl-meta-line">
-                <span v-if="weekPlannedKm > 0">计划 {{ weekPlannedKm.toFixed(1) }} km · 完成 {{ weekCompletionPct }}%</span>
-                <span v-else>本周暂无排定里程</span>
-              </div>
-            </div>
-
-            <div class="gl-ring-box" aria-hidden="true">
-              <svg viewBox="0 0 100 100" width="66" height="66">
-                <circle cx="50" cy="50" r="40" fill="none" stroke="var(--rule)" stroke-width="10" />
-                <circle
-                  v-if="weekCompletionPct > 0"
-                  cx="50"
-                  cy="50"
-                  r="40"
-                  fill="none"
-                  stroke="var(--vivid)"
-                  stroke-width="10"
-                  stroke-linecap="round"
-                  transform="rotate(-90 50 50)"
-                  :stroke-dasharray="`${(weekCompletionPct / 100) * 251.3} 252`"
-                  class="gl-ring-arc"
-                />
-              </svg>
-              <span class="gl-ring-text gl-num">{{ weekCompletionPct }}%</span>
-            </div>
-          </div>
-
-          <div class="gl-week-bars" role="group" aria-label="本周每日训练分布">
-            <button
-              v-for="(day, idx) in weekDays"
-              :key="day.date"
-              type="button"
-              class="gl-wbar"
-              :class="{ 'is-today': day.date === today, 'is-future': day.isFuture, 'is-active': selectedWeekDayIndex === idx }"
-              :aria-pressed="selectedWeekDayIndex === idx"
-              @click="selectedWeekDayIndex = selectedWeekDayIndex === idx ? -1 : idx"
-            >
-              <span class="gl-wbar__track">
-                <i
-                  class="gl-wbar__fill"
-                  :class="{ 'is-actual': day.actualKm > 0, 'is-plan': day.actualKm === 0 && day.plannedKm > 0 }"
-                  :style="{ height: `${dayBarHeightPct(day)}%` }"
-                />
+      <!-- Primary Column (~62%): Today Training -> Rolling Mileage Chart -> Recent Activities -->
+      <div class="gl-wb-col gl-wb-col--main">
+        <!-- Row 1 Left: Today Training Hero + Session RPE -->
+        <div class="gl-area-today">
+          <TrainingCard variant="hero" show-track :linked="coachHovered" class="gl-today-hero-card">
+            <div class="gl-card-head">
+              <span class="gl-card-title">
+                <strong class="gl-hero-kicker">{{ primaryHeroCaption }}</strong>
               </span>
-              <span class="gl-wbar__label">{{ day.weekday }}</span>
-            </button>
-          </div>
-
-          <div v-if="pickedWeekDay" class="gl-week-detail">
-            <strong>周{{ pickedWeekDay.weekday }} · {{ pickedWeekDay.title }}</strong>
-            <span class="gl-num gl-accent">
-              {{ pickedWeekDay.actualKm > 0 ? `${pickedWeekDay.actualKm.toFixed(1)} km (实际)` : pickedWeekDay.plannedKm > 0 ? `${pickedWeekDay.plannedKm.toFixed(1)} km (计划)` : '未排课' }}
-            </span>
-          </div>
-        </TrainingCard>
-
-        <!-- Recovery & Readiness Card -->
-        <TrainingCard class="gl-area-recovery">
-          <div class="gl-card-head">
-            <span class="gl-card-title">
-              <AppIcon name="pulse" :size="16" color="var(--icon-accent)" />
-              <strong>恢复与训练准备度</strong>
-            </span>
-            <span v-if="readinessAvailable" class="gl-badge" :class="readinessBadgeClass">{{ readinessStatusText }}</span>
-            <button v-else type="button" class="gl-link-btn" @click="router.push('/training-readiness')">记录 ›</button>
-          </div>
-
-          <template v-if="readinessAvailable">
-            <div class="gl-stats-3">
-              <div>
-                <small>数据质量</small>
-                <strong>{{ readinessQualityText }}</strong>
-              </div>
-              <div>
-                <small>7日负荷变化</small>
-                <strong>{{ readinessLoadChangeText }}</strong>
-              </div>
-              <div>
-                <small>恢复打卡</small>
-                <strong>{{ todayReadiness?.recovery_checkin_completed ? '已完成' : '未完成' }}</strong>
-              </div>
-            </div>
-            <p class="gl-sub gl-mt-2">{{ readinessReasonText }}</p>
-            <div class="gl-card-foot">
-              <button
-                v-if="!todayReadiness?.recovery_checkin_completed"
-                type="button"
-                class="gl-link-btn gl-accent"
-                @click="router.push('/training-readiness')"
-              >
-                填写恢复状态 <AppIcon name="right" :size="13" />
-              </button>
-              <button
-                v-else
-                type="button"
-                class="gl-link-btn"
-                @click="router.push('/training-readiness')"
-              >
-                查看恢复趋势 <AppIcon name="right" :size="13" />
-              </button>
-            </div>
-          </template>
-
-          <template v-else>
-            <p class="gl-sub gl-mt-2">
-              {{ readinessMessage || '今日暂未记录睡眠、静息心率或主观疲劳状态。系统不会根据缺失数据推测恢复结论。' }}
-            </p>
-            <div class="gl-card-foot">
-              <button type="button" class="gl-btn-secondary gl-btn-sm" @click="router.push('/training-readiness')">填写恢复打卡</button>
-            </div>
-          </template>
-
-          <!-- Collapsible Scientific Rule Evaluation -->
-          <div v-if="todayRuleEvaluation && !showOnboarding" class="gl-rule-accordion">
-            <button
-              type="button"
-              class="gl-acc-trigger"
-              :aria-expanded="rulesExpanded"
-              @click="rulesExpanded = !rulesExpanded"
-            >
-              <span>科学规则评估 · {{ ruleStatusText }}</span>
-              <AppIcon name="down" :size="14" class="gl-chev" :class="{ 'is-open': rulesExpanded }" />
-            </button>
-            <div class="gl-accordion-body" :class="{ 'is-open': rulesExpanded }">
-              <div class="gl-accordion-inner">
-                <p class="gl-sub gl-mt-1">{{ todayRuleEvaluation.message }}</p>
-                <small class="gl-muted-block">{{ ruleDataLimitedText }} · 命中规则 {{ todayRuleEvaluation.evaluation.matched_rules.length }}</small>
-                <div v-for="rule in todayRuleEvaluation.evaluation.matched_rules" :key="rule.rule_code" class="gl-rule-row">
-                  <strong>{{ rule.rule_code }} · {{ severityLabel(rule.severity) }}</strong>
-                  <p>{{ rule.explanation }}</p>
-                </div>
-                <div class="gl-btn-row gl-mt-2">
-                  <button type="button" class="gl-btn-ghost gl-btn-sm" :disabled="ruleEvaluationLoading" @click="recalculateRuleEvaluation">重新评估</button>
-                </div>
-              </div>
-            </div>
-          </div>
-        </TrainingCard>
-      </div>
-
-      <!-- Column 2: Hero Today Training + Session RPE -->
-      <div class="gl-bento-col gl-bento-col--main">
-        <TrainingCard variant="hero" show-track :linked="coachHovered" class="gl-area-main">
-          <div class="gl-card-head">
-            <span class="gl-card-title">
-              <strong class="gl-hero-kicker">{{ primaryHeroCaption }}</strong>
-            </span>
-            <span class="gl-badge" :class="heroStatusBadge.cls">{{ heroStatusBadge.label }}</span>
-          </div>
-
-          <template v-if="workouts.length > 0">
-            <div class="gl-hero-distance">
-              <MetricDisplay
-                :value="heroDistanceKm"
-                :decimals="heroHasActual ? 2 : 1"
-                size="xl"
-                accent
-                italic
-                unit="km"
-              />
+              <span class="gl-badge" :class="heroStatusBadge.cls">{{ heroStatusBadge.label }}</span>
             </div>
 
-            <template v-if="workouts.length === 1">
-              <div class="gl-stats-3 gl-hero-stats">
-                <div>
-                  <small>目标配速</small>
-                  <strong>{{ workouts[0].target_pace_text || '—' }}</strong>
-                </div>
-                <div>
-                  <small>实际用时</small>
-                  <strong>{{ formatDuration(workouts[0].workout_log?.actual_duration_seconds) }}</strong>
-                </div>
-                <div>
-                  <small>平均心率</small>
-                  <strong>{{ workouts[0].workout_log?.avg_heart_rate ? `${workouts[0].workout_log.avg_heart_rate} bpm` : '—' }}</strong>
-                </div>
+            <template v-if="workouts.length > 0">
+              <div class="gl-hero-distance">
+                <MetricDisplay
+                  :value="heroDistanceKm"
+                  :decimals="heroHasActual ? 2 : 1"
+                  size="xl"
+                  accent
+                  italic
+                  unit="km"
+                />
               </div>
 
-              <div class="gl-hero-single-foot">
-                <div class="gl-session-tags">
-                  <TrainingTypeBadge v-if="workouts[0].main_type_normalized" :type="workouts[0].main_type_normalized" />
-                  <small v-if="heroHasActual && workouts[0].planned_distance_km != null" class="gl-session-meta">
-                    计划 {{ workouts[0].planned_distance_km }} km
-                  </small>
+              <template v-if="workouts.length === 1">
+                <div class="gl-stats-3 gl-hero-stats">
+                  <div>
+                    <small>目标配速</small>
+                    <strong>{{ workouts[0].target_pace_text || '—' }}</strong>
+                  </div>
+                  <div>
+                    <small>实际用时</small>
+                    <strong>{{ formatDuration(workouts[0].workout_log?.actual_duration_seconds) }}</strong>
+                  </div>
+                  <div>
+                    <small>平均心率</small>
+                    <strong>{{ workouts[0].workout_log?.avg_heart_rate ? `${workouts[0].workout_log.avg_heart_rate} bpm` : '—' }}</strong>
+                  </div>
                 </div>
 
-                <div class="gl-session-actions">
-                  <button type="button" class="gl-btn-primary gl-btn-sm" @click="openQuickCheckin(workouts[0], 'completed_normal')">
-                    {{ workouts[0].workout_log ? '更新打卡' : '按计划完成' }}
+                <div class="gl-hero-single-foot">
+                  <div class="gl-session-tags">
+                    <TrainingTypeBadge v-if="workouts[0].main_type_normalized" :type="workouts[0].main_type_normalized" />
+                    <small v-if="heroHasActual && workouts[0].planned_distance_km != null" class="gl-session-meta">
+                      计划 {{ workouts[0].planned_distance_km }} km
+                    </small>
+                  </div>
+
+                  <div class="gl-session-actions">
+                    <button
+                      type="button"
+                      :class="[workouts[0].workout_log ? 'gl-btn-secondary' : 'gl-btn-primary', 'gl-btn-sm']"
+                      @click="openQuickCheckin(workouts[0], 'completed_normal')"
+                    >
+                      {{ workouts[0].workout_log ? '更新打卡' : '按计划完成' }}
+                    </button>
+                    <button type="button" class="gl-btn-secondary gl-btn-sm" @click="openQuickCheckin(workouts[0], 'completed_adjusted')">
+                      按调整完成
+                    </button>
+                    <button type="button" class="gl-btn-ghost gl-btn-sm" @click="goLog(workouts[0].id)">
+                      完整日志 ›
+                    </button>
+                  </div>
+                </div>
+              </template>
+
+              <!-- Multi-session List -->
+              <div v-else class="gl-session-list">
+                <article v-for="(row, idx) in workouts" :key="row.id" class="gl-session-item">
+                  <div class="gl-session-item__main">
+                    <div class="gl-session-tags">
+                      <span class="gl-badge">堂次 {{ idx + 1 }}</span>
+                      <TrainingTypeBadge v-if="row.main_type_normalized" :type="row.main_type_normalized" />
+                      <span class="gl-badge" :class="workoutBadgeClass(row.workout_log?.status_normalized)">
+                        {{ labelFor(statusOptions, row.workout_log?.status_normalized) }}
+                      </span>
+                    </div>
+                    <h3 class="gl-session-title">{{ row.planned_content }}</h3>
+                    <small class="gl-session-meta">
+                      计划 {{ row.planned_distance_km == null ? '未设置' : `${row.planned_distance_km} km` }}
+                      <template v-if="row.target_pace_text"> · {{ row.target_pace_text }}</template>
+                      <template v-if="row.workout_log?.actual_distance_km != null"> · 实际 {{ row.workout_log.actual_distance_km }} km</template>
+                    </small>
+                  </div>
+
+                  <div class="gl-session-actions">
+                    <button
+                      type="button"
+                      :class="[row.workout_log ? 'gl-btn-secondary' : 'gl-btn-primary', 'gl-btn-sm']"
+                      @click="openQuickCheckin(row, 'completed_normal')"
+                    >
+                      {{ row.workout_log ? '更新打卡' : '按计划完成' }}
+                    </button>
+                    <button type="button" class="gl-btn-secondary gl-btn-sm" @click="openQuickCheckin(row, 'completed_adjusted')">
+                      按调整完成
+                    </button>
+                    <button type="button" class="gl-btn-ghost gl-btn-sm" @click="goLog(row.id)">
+                      完整日志 ›
+                    </button>
+                  </div>
+                </article>
+              </div>
+
+              <!-- Integrated Session RPE Feedback Bar -->
+              <div class="gl-rpe-inline">
+                <div class="gl-rpe-inline__head">
+                  <strong>训练反馈 (Session RPE)</strong>
+                  <span v-if="workouts[0].workout_log?.rpe != null" class="gl-badge" :class="{ 'gl-badge--warn': workouts[0].workout_log.rpe >= 8 }">
+                    当前 RPE {{ workouts[0].workout_log.rpe }}/10
+                  </span>
+                  <small v-else>{{ workouts[0].workout_log ? '点击即时保存' : '点击填入并打开打卡面板' }}</small>
+                </div>
+                <div class="gl-rpe-bar" role="group" aria-label="快速评定 RPE 1 到 10">
+                  <button
+                    v-for="score in 10"
+                    :key="score"
+                    type="button"
+                    class="gl-rpe-btn"
+                    :data-zone="rpeZone(score)"
+                    :class="{ 'is-selected': workouts[0].workout_log?.rpe === score }"
+                    :aria-pressed="workouts[0].workout_log?.rpe === score"
+                    @click="quickSetRpe(workouts[0], score)"
+                  >
+                    {{ score }}
                   </button>
-                  <button type="button" class="gl-btn-secondary gl-btn-sm" @click="openQuickCheckin(workouts[0], 'completed_adjusted')">按调整完成</button>
-                  <button type="button" class="gl-btn-ghost gl-btn-sm" @click="goLog(workouts[0].id)">完整日志 ›</button>
                 </div>
               </div>
             </template>
 
-            <!-- Multi-session Cards (no heavy nested shadows) -->
-            <div v-else class="gl-session-list">
-              <article v-for="(row, idx) in workouts" :key="row.id" class="gl-session-item">
-                <div class="gl-session-item__main">
-                  <div class="gl-session-tags">
-                    <span class="gl-badge">堂次 {{ idx + 1 }}</span>
-                    <TrainingTypeBadge v-if="row.main_type_normalized" :type="row.main_type_normalized" />
-                    <span class="gl-badge" :class="workoutBadgeClass(row.workout_log?.status_normalized)">
-                      {{ labelFor(statusOptions, row.workout_log?.status_normalized) }}
-                    </span>
-                  </div>
-                  <h3 class="gl-session-title">{{ row.planned_content }}</h3>
-                  <small class="gl-session-meta">
-                    计划 {{ row.planned_distance_km == null ? '未设置' : `${row.planned_distance_km} km` }}
-                    <template v-if="row.target_pace_text"> · {{ row.target_pace_text }}</template>
-                    <template v-if="row.workout_log?.actual_distance_km != null"> · 实际 {{ row.workout_log.actual_distance_km }} km</template>
-                  </small>
+            <!-- No planned workout, BUT actual activity exists on selected date -->
+            <template v-else-if="todayActivities.length > 0">
+              <div class="gl-unplanned-hero">
+                <div class="gl-hero-distance gl-hero-distance--compact">
+                  <MetricDisplay
+                    :value="todayActivitiesTotalKm"
+                    :decimals="2"
+                    size="lg"
+                    accent
+                    italic
+                    unit="km"
+                    placeholder="—"
+                  />
+                  <span class="gl-unplanned-note">无正式排课 · 已记录 {{ todayActivities.length }} 条实际活动</span>
                 </div>
 
-                <div class="gl-session-actions">
-                  <button type="button" class="gl-btn-primary gl-btn-sm" @click="openQuickCheckin(row, 'completed_normal')">
-                    {{ row.workout_log ? '更新打卡' : '按计划完成' }}
+                <ul class="gl-today-act-list">
+                  <li v-for="act in todayActivities" :key="act.id">
+                    <button type="button" class="gl-today-act-row" @click="openActivity(act)">
+                      <div class="gl-today-act-row__left">
+                        <strong>{{ displayActivityTitle(act) }}</strong>
+                        <small>
+                          <template v-if="formatActivityStartTime(act.start_time_local)">{{ formatActivityStartTime(act.start_time_local) }} · </template>
+                          {{ activitySourceLabel(act.source) }} · {{ formatActivityDuration(act.duration_seconds) }} · {{ formatActivityPace(act.average_pace_seconds_per_km) }}
+                          <template v-if="act.average_heart_rate != null"> · {{ act.average_heart_rate }} bpm</template>
+                        </small>
+                      </div>
+                      <span class="gl-today-act-row__right gl-num">
+                        {{ act.distance_km != null ? `${act.distance_km.toFixed(2)} km` : '—' }}
+                        <AppIcon name="right" :size="13" color="var(--dim)" />
+                      </span>
+                    </button>
+                  </li>
+                </ul>
+
+                <div class="gl-btn-row gl-mt-2">
+                  <button type="button" class="gl-btn-secondary gl-btn-sm" @click="router.push('/training-calendar?tab=records')">
+                    查看全部活动
                   </button>
-                  <button type="button" class="gl-btn-secondary gl-btn-sm" @click="openQuickCheckin(row, 'completed_adjusted')">按调整完成</button>
-                  <button type="button" class="gl-btn-ghost gl-btn-sm" @click="goLog(row.id)">完整日志 ›</button>
+                  <button type="button" class="gl-btn-ghost gl-btn-sm" @click="router.push('/training-calendar?tab=calendar')">
+                    打开训练日历 ›
+                  </button>
                 </div>
-              </article>
-            </div>
-          </template>
-
-          <template v-else>
-            <div class="gl-empty-hero">
-              <h3 class="gl-empty-title">所选日期暂无训练课表</h3>
-              <p class="gl-sub">
-                {{ showOnboarding ? '创建或导入训练计划后，每日任务将自动呈现于此。' : '未排课不代表休息日，也不代表当天没有实际跑步活动。' }}
-              </p>
-              <div class="gl-btn-row gl-mt-3">
-                <button v-if="connectedDataSources > 0" type="button" class="gl-btn-primary" :disabled="syncingLatest" @click="syncLatestActivity">
-                  <AppIcon name="cycle" :size="15" :class="{ 'gl-spin': syncingLatest }" />
-                  <span>同步最新活动</span>
-                </button>
-                <button v-else type="button" class="gl-btn-secondary" @click="router.push('/data-management')">导入或记录训练</button>
-                <button type="button" class="gl-btn-ghost" @click="router.push('/training-calendar')">打开训练日历 ›</button>
               </div>
-            </div>
-          </template>
-        </TrainingCard>
+            </template>
 
-        <!-- Quick Session RPE Bar -->
-        <TrainingCard v-if="workouts.length > 0" class="gl-area-feedback" :linked="coachHovered">
-          <div class="gl-card-head">
-            <span class="gl-card-title"><strong>训练反馈 (Session RPE)</strong></span>
-            <span v-if="workouts[0].workout_log?.rpe != null" class="gl-badge" :class="{ 'gl-badge--warn': workouts[0].workout_log.rpe >= 8 }">
-              当前 RPE {{ workouts[0].workout_log.rpe }}/10
-            </span>
-            <small v-else>点击快速填入并打开打卡面板</small>
-          </div>
-          <div class="gl-rpe-bar" role="group" aria-label="快速评定 RPE 1 到 10">
-            <button
-              v-for="score in 10"
-              :key="score"
-              type="button"
-              class="gl-rpe-btn"
-              :class="{ 'is-selected': workouts[0].workout_log?.rpe === score }"
-              :aria-pressed="workouts[0].workout_log?.rpe === score"
-              @click="quickSetRpe(workouts[0], score)"
-            >
-              {{ score }}
-            </button>
-          </div>
-        </TrainingCard>
+            <!-- No planned workout AND no actual activity on selected date -->
+            <template v-else>
+              <div class="gl-empty-hero">
+                <h3 class="gl-empty-title">所选日期暂无训练课表</h3>
+                <p class="gl-sub">
+                  {{ showOnboarding ? '创建或导入训练计划后，每日任务将自动呈现于此。' : '未排课不代表休息日。下方已为你保留近期跑量走势与最近活动记录。' }}
+                </p>
+                <div class="gl-btn-row gl-mt-3">
+                  <button
+                    v-if="connectedCount > 0"
+                    type="button"
+                    class="gl-btn-primary gl-btn-sm"
+                    :disabled="syncingLatest"
+                    @click="syncLatestActivity"
+                  >
+                    <AppIcon name="cycle" :size="14" :class="{ 'gl-spin': syncingLatest }" />
+                    <span>同步最新活动</span>
+                  </button>
+                  <button v-else type="button" class="gl-btn-secondary gl-btn-sm" @click="router.push('/data-management')">
+                    导入或记录训练
+                  </button>
+                  <button type="button" class="gl-btn-ghost gl-btn-sm" @click="router.push('/training-calendar?tab=calendar')">
+                    打开训练日历 ›
+                  </button>
+                </div>
+              </div>
+            </template>
+          </TrainingCard>
+        </div>
+
+        <!-- Row 2 Left: Rolling Mileage Bar Chart (reused from Training Center, 7d/28d) -->
+          <RollingMileageHeroCard
+          class="gl-area-mileage"
+          :days="chartDays"
+          :total-distance-km="activeChartTraining?.summary.total_distance_km ?? null"
+          :range-start="activeChartTraining?.range_start ?? null"
+          :range-end="activeChartTraining?.range_end ?? null"
+          :series="activeChartSeries"
+          :loading="chartLoading"
+          :error="chartError"
+          @change-days="changeChartDays"
+        />
+
+        <!-- Row 3 Left: Recent 3-5 Individual Activities -->
+        <RecentActivitiesCard
+          class="gl-area-activities"
+          :items="recentActivities"
+          :loading="activitiesLoading"
+          :refreshing="activitiesLoading && hasLoadedOnce"
+          :error="activitiesError"
+          :range-label="activitiesRangeLabel"
+          @open-activity="openActivity"
+          @retry="loadRecentActivitiesOnly"
+          @view-all="router.push('/training-calendar?tab=records')"
+        />
       </div>
 
-      <!-- Column 3: Gilo Coach Card + Upcoming Sessions -->
-      <div class="gl-bento-col gl-bento-col--right">
+      <!-- Secondary Column (~38%): Gilo Coach -> Recovery & State -> Upcoming -> Weekly Review -->
+      <div class="gl-wb-col gl-wb-col--side">
+        <!-- Row 1 Right: Gilo Coach Advice (strictly Chinese summary) -->
         <TrainingCard
           variant="tinted"
           :linked="coachHovered"
@@ -493,25 +442,49 @@
           <div class="gl-kv-list">
             <div class="gl-kv-row">
               <span>评估依据</span>
-              <strong>{{ todayRuleEvaluation ? ruleStatusText : '待评估' }}</strong>
+              <strong>{{ todayRuleEvaluation ? ruleActionLabelZh(todayRuleEvaluation.evaluation.final_action) : '待评估' }}</strong>
+            </div>
+            <div class="gl-kv-row">
+              <span>数据完整度</span>
+              <strong>{{ coachDataCompletenessLabel }}</strong>
             </div>
           </div>
 
-          <button type="button" class="gl-btn-primary gl-w-full gl-mt-3" @click="router.push(coachEntry('today', today))">
+          <button
+            type="button"
+            :class="[isTodayCompleted ? 'gl-btn-primary' : 'gl-btn-secondary', 'gl-w-full', 'gl-mt-3']"
+            @click="router.push(coachEntry('today', today))"
+          >
             带着今日问题问 Gilo <AppIcon name="arrow" :size="15" />
           </button>
         </TrainingCard>
 
-        <!-- Upcoming Planned Sessions -->
+        <!-- Row 2 Right: Recovery & Runner State Summary -->
+        <RecoveryStateSummaryCard
+          class="gl-area-recovery"
+          :today-readiness="todayReadiness"
+          :readiness-message="readinessMessage"
+          :is-today="isSelectedToday"
+          :snapshot="runnerSnapshot"
+          :today-rule-evaluation="todayRuleEvaluation"
+          :rule-evaluation-loading="ruleEvaluationLoading"
+          :show-onboarding="showOnboarding"
+          @recalculate-rule="recalculateRuleEvaluation"
+        />
+
+        <!-- Row 3 Right (top): Upcoming Planned Sessions -->
         <TrainingCard class="gl-area-upcoming">
           <div class="gl-card-head">
-            <span class="gl-card-title"><strong>接下来安排</strong></span>
-            <button type="button" class="gl-link-btn" @click="router.push('/training-calendar')">
+            <span class="gl-card-title">
+              <AppIcon name="cal" :size="15" color="var(--icon-accent)" />
+              <strong>接下来安排</strong>
+            </span>
+            <button type="button" class="gl-link-btn" @click="router.push('/training-calendar?tab=calendar')">
               日历 <AppIcon name="right" :size="13" />
             </button>
           </div>
 
-          <div v-if="upcomingWorkouts.length" class="gl-kv-list">
+          <div v-if="upcomingWorkouts.length" class="gl-kv-list gl-kv-list--tight">
             <button
               v-for="item in upcomingWorkouts"
               :key="item.id"
@@ -519,55 +492,35 @@
               class="gl-upcoming-row"
               @click="goLog(item.id)"
             >
-              <div>
+              <div class="gl-upcoming-row__copy">
                 <small>{{ item.workout_date }}</small>
                 <strong>{{ item.planned_content }}</strong>
               </div>
-              <span class="gl-badge">{{ item.planned_distance_km != null ? `${item.planned_distance_km} km` : '查看' }}</span>
+              <span class="gl-upcoming-row__right">
+                <span class="gl-badge">{{ item.planned_distance_km != null ? `${item.planned_distance_km} km` : '查看' }}</span>
+                <AppIcon name="right" :size="13" color="var(--dim)" />
+              </span>
             </button>
           </div>
           <p v-else class="gl-sub gl-mt-2">未来 7 天暂无已排定的课表。</p>
         </TrainingCard>
 
-        <!-- Device Sync Quick Strip -->
-        <TrainingCard class="gl-area-sync gl-area-sync--compact">
-          <div
-            v-if="connectedDataSources > 0"
-            class="gl-sync-strip gl-sync-row-interactive"
-            role="button"
-            tabindex="0"
-            @click="router.push('/data-sync')"
-            @keydown.enter.prevent="router.push('/data-sync')"
-          >
-            <span class="gl-sync-strip__left">
-              <span class="gl-live-dot is-ok" />
-              <span>已连接 {{ connectedDataSources }} 个数据源</span>
-            </span>
-            <button
-              type="button"
-              class="gl-btn-secondary gl-btn-sm"
-              :disabled="syncingLatest"
-              @click.stop="syncLatestActivity"
-            >
-              <AppIcon name="cycle" :size="13" :class="{ 'gl-spin': syncingLatest }" />
-              <span>同步</span>
-            </button>
-          </div>
-          <button
-            v-else
-            type="button"
-            class="gl-sync-strip gl-sync-row-btn"
-            @click="router.push('/data-sync')"
-          >
-            <span class="gl-sync-strip__left">
-              <span class="gl-live-dot is-idle" />
-              <span>未连接外部运动设备</span>
-            </span>
-            <span class="gl-sync-strip__cta">去连接 <AppIcon name="right" :size="13" /></span>
-          </button>
-        </TrainingCard>
+        <!-- Row 3 Right (bottom): Weekly Review Entry Card -->
+        <WeeklyReviewEntryCard
+          class="gl-area-review"
+          compact
+          :badge="weekCompletionBadge"
+          :meta-text="weeklyReviewMetaText"
+        />
       </div>
     </div>
+
+    <!-- Reused Activity Detail Drawer (el-drawer on Desktop, BottomSheet on Mobile) -->
+    <ActivityDetailDrawer
+      v-model:open="detailOpen"
+      :record-ref="detailRecordRef"
+      :activity-ref="detailActivityRef"
+    />
 
     <!-- Quick Check-in: Dialog on Desktop, Gesture BottomSheet on Mobile -->
     <component
@@ -588,9 +541,21 @@
             <input v-model.number="quickForm.actual_distance_km" type="number" step="0.01" min="0" class="gl-native-input" />
           </label>
           <label class="gl-field">
-            <span>实际时长 (HH:mm:ss)</span>
-            <input v-model="quickDuration" type="text" placeholder="00:45:00" class="gl-native-input" />
-            <small v-if="autoPaceText" class="gl-field-hint">自动估算均配：{{ autoPaceText }}</small>
+            <span>实际时长</span>
+            <input
+              v-model="quickDurationInput"
+              type="text"
+              inputmode="numeric"
+              placeholder="如 32:02、1:45:00、45m"
+              class="gl-native-input"
+              @blur="normalizeQuickDuration"
+            />
+            <small v-if="quickDurationParsed.error" class="gl-field-error">{{ quickDurationParsed.error }}</small>
+            <small v-else-if="quickDurationParsed.label || autoPaceText" class="gl-field-hint">
+              <template v-if="quickDurationParsed.label">已识别为 {{ quickDurationParsed.label }}</template>
+              <template v-if="quickDurationParsed.label && autoPaceText"> · </template>
+              <template v-if="autoPaceText">自动估算均配：{{ autoPaceText }}</template>
+            </small>
           </label>
           <label class="gl-field">
             <span>平均心率 (bpm)</span>
@@ -635,23 +600,60 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { formatDurationSeconds, formatLocalDateZh, isoDateOffset, mondayOfWeek } from '@gaitlogic/shared'
-import { AppIcon, BottomSheet, Dialog, MetricDisplay, TrainingCard, useBreakpoints } from '@/design-system'
-import { coachEntry, localDate } from '@/utils/coreExperience'
+import {
+  AppIcon,
+  BottomSheet,
+  Dialog,
+  MetricDisplay,
+  RefreshingBar,
+  TrainingCard,
+  useBreakpoints,
+} from '@/design-system'
 import TrainingTypeBadge from '@/components/common/TrainingTypeBadge.vue'
+import RollingMileageHeroCard from '@/components/training/RollingMileageHeroCard.vue'
+import WorkbenchKpiStrip, { type WorkbenchKpiItem } from '@/components/training/WorkbenchKpiStrip.vue'
+import RecentActivitiesCard from '@/components/training/RecentActivitiesCard.vue'
+import RecoveryStateSummaryCard from '@/components/training/RecoveryStateSummaryCard.vue'
+import WeeklyReviewEntryCard from '@/components/training/WeeklyReviewEntryCard.vue'
+import ActivityDetailDrawer from '@/components/training/ActivityDetailDrawer.vue'
 import { listPlannedWorkouts, listTodayWorkouts } from '@/api/plannedWorkouts'
 import { getActiveTrainingCycle, listTrainingCycles } from '@/api/trainingCycles'
-import { listTrainingBlocks } from '@/api/trainingBlocks'
 import { updateWorkoutLog } from '@/api/workoutLogs'
 import { getTodayReadiness, recalculateReadiness } from '@/api/trainingReadiness'
 import { getTodayRuleEvaluation, recalculateTodayRuleEvaluation } from '@/api/ruleLoop'
+import { getCurrentRunnerState } from '@/api/runnerState'
+import {
+  getMobileActivities,
+  getMobileSeries,
+  getMobileTraining,
+  type MobileActivityItem,
+  type MobileSeriesDay,
+  type MobileTrainingResponse,
+} from '@/api/mobileTraining'
 import { trackUsageEvent } from '@/api/usageEvents'
 import { startDataSync } from '@/api/dataSync'
 import { getTodayDashboard } from '@/api/simplifiedWorkflow'
+import { notifyStateChanged } from '@/composables/useNotifications'
+import { useDeviceSyncSummary } from '@/composables/useDeviceSyncSummary'
+import { coachEntry, localDate } from '@/utils/coreExperience'
+import { formatSecondsToInput, parseFlexibleDuration } from '@/utils/durationFormat'
+import {
+  activitySourceLabel,
+  displayActivityTitle,
+  formatActivityDuration,
+  formatActivityPace,
+  formatActivityStartTime,
+} from '@/utils/activityDisplay'
+import {
+  buildLoadKpiCard,
+  computeNaturalWeekQueryEnd,
+  computeRollingAnchorDate,
+  localizeCoachEvaluationSummary,
+  ruleActionLabelZh,
+} from '@/utils/todayWorkbench'
 import type {
   PlannedWorkout,
   RuleLoopEvaluation,
-  TaskItem,
-  TrainingBlock,
   TrainingCycle,
   TrainingCycleLifecycle,
   TrainingReadinessToday,
@@ -659,45 +661,136 @@ import type {
   WorkoutLogPayload,
   WorkoutStatusNormalized,
 } from '@/types/models'
+import type { RunnerStateSnapshot } from '@/types/runnerState'
 import { labelFor, statusOptions } from '@/types/options'
 
 const router = useRouter()
 const { isDesktop } = useBreakpoints()
+const { connectedCount, firstConnectedProvider, applyDeviceSyncSummary } = useDeviceSyncSummary()
 
 const today = ref(localDate())
+const serverToday = ref(localDate())
 const loadError = ref('')
+
 const workouts = ref<PlannedWorkout[]>([])
 const weekWorkouts = ref<PlannedWorkout[]>([])
 const upcomingWorkouts = ref<PlannedWorkout[]>([])
 const cycles = ref<TrainingCycle[]>([])
 const activeCycle = ref<TrainingCycle | null>(null)
 const lifecycle = ref<TrainingCycleLifecycle | null>(null)
-const blocks = ref<TrainingBlock[]>([])
+
 const loading = ref(false)
 const hasLoadedOnce = ref(false)
 const loadingCycles = ref(true)
+
 const quickDialogVisible = ref(false)
 const savingQuick = ref(false)
 const quickWorkout = ref<PlannedWorkout | null>(null)
 const quickForm = reactive<WorkoutLogPayload>(initialQuickForm())
+const quickDurationInput = ref('')
+
 const todayReadiness = ref<TrainingReadinessToday | null>(null)
 const readinessMessage = ref('')
-const dashboardTasks = ref<TaskItem[]>([])
-const connectedDataSources = ref(0)
-const firstConnectedProvider = ref<string | null>(null)
-const syncingLatest = ref(false)
+const runnerSnapshot = ref<RunnerStateSnapshot | null>(null)
 const todayRuleEvaluation = ref<RuleLoopEvaluation | null>(null)
 const ruleEvaluationLoading = ref(false)
-const rulesExpanded = ref(false)
+
+const syncingLatest = ref(false)
 const coachHovered = ref(false)
-const selectedWeekDayIndex = ref(-1)
 
+/* Shared rolling & natural-week facts (cached per anchorDate to prevent duplicate requests) */
+const chartDays = ref<7 | 28>(7)
+const naturalWeekTraining = ref<MobileTrainingResponse | null>(null)
+const rolling7Training = ref<MobileTrainingResponse | null>(null)
+const rolling7Series = ref<MobileSeriesDay[]>([])
+const rolling28Training = ref<MobileTrainingResponse | null>(null)
+const rolling28Series = ref<MobileSeriesDay[]>([])
+const chartLoading = ref(false)
+const chartError = ref('')
+
+const allRecentActivities = ref<MobileActivityItem[]>([])
+const activitiesLoading = ref(false)
+const activitiesError = ref('')
+
+const detailOpen = ref(false)
+const detailRecordRef = ref<string | null>(null)
+const detailActivityRef = ref<string | null>(null)
+
+let loadSeq = 0
+let chartSeq = 0
+let cachedAnchorDate = ''
+
+const isSelectedToday = computed(() => today.value === serverToday.value)
 const formattedDateTitle = computed(() => formatLocalDateZh(today.value))
-const readinessAvailable = computed(() => !!todayReadiness.value && !readinessMessage.value)
 const showOnboarding = computed(() => !loadingCycles.value && cycles.value.length === 0)
-const showCompletedCycle = computed(() => !loadingCycles.value && lifecycle.value?.state === 'completed' && !activeCycle.value)
-const showNoActiveCycle = computed(() => !loadingCycles.value && cycles.value.length > 0 && !activeCycle.value && !showCompletedCycle.value)
+const showCompletedCycle = computed(
+  () => !loadingCycles.value && lifecycle.value?.state === 'completed' && !activeCycle.value,
+)
+const showNoActiveCycle = computed(
+  () => !loadingCycles.value && cycles.value.length > 0 && !activeCycle.value && !showCompletedCycle.value,
+)
 
+/* Natural week boundaries (Mon - Sun) strictly separated from rolling 7d */
+const weekStart = computed(() => mondayOfWeek(today.value))
+const weekEnd = computed(() => isoDateOffset(weekStart.value, 6))
+const weekRangeLabel = computed(
+  () => `${weekStart.value.slice(5).replace('-', '.')}–${weekEnd.value.slice(5).replace('-', '.')}`,
+)
+
+const weekPlannedKm = computed(() =>
+  weekWorkouts.value.reduce((sum, w) => sum + Number(w.planned_distance_km || 0), 0),
+)
+
+const weekActualKm = computed<number | null>(() => {
+  const naturalEnd = computeNaturalWeekQueryEnd(weekStart.value, weekEnd.value, serverToday.value)
+  if (naturalEnd === null) return null
+  return naturalWeekTraining.value?.summary.total_distance_km ?? null
+})
+
+const weekCompletionPct = computed<number | null>(() => {
+  if (weekPlannedKm.value <= 0 || weekActualKm.value == null) return null
+  return Math.min(100, Math.round((weekActualKm.value / weekPlannedKm.value) * 100))
+})
+
+const weekCompletionBadge = computed(() =>
+  weekCompletionPct.value != null ? `完成 ${weekCompletionPct.value}%` : '',
+)
+
+const weeklyReviewMetaText = computed(() => {
+  const actual = weekActualKm.value != null ? `${weekActualKm.value.toFixed(1)} km` : '—'
+  if (weekPlannedKm.value > 0) {
+    return `本周 ${weekRangeLabel.value}：实际 ${actual} / 计划 ${weekPlannedKm.value.toFixed(1)} km`
+  }
+  return `本周 ${weekRangeLabel.value}：实际 ${actual}（暂无排定里程）`
+})
+
+/* Active chart dataset (switching 7d <-> 28d NEVER mutates top 7d KPIs) */
+const activeChartTraining = computed(() =>
+  chartDays.value === 28 ? (rolling28Training.value ?? rolling7Training.value) : rolling7Training.value,
+)
+const activeChartSeries = computed(() =>
+  chartDays.value === 28 && rolling28Series.value.length > 0 ? rolling28Series.value : rolling7Series.value,
+)
+
+/* Recent activities (top 5) & selected date's actual activities (for no-plan days) */
+const recentActivities = computed(() => allRecentActivities.value.slice(0, 5))
+const todayActivities = computed(() =>
+  allRecentActivities.value.filter((item) => item.date === today.value),
+)
+const todayActivitiesTotalKm = computed<number | null>(() => {
+  if (!todayActivities.value.length) return null
+  const valid = todayActivities.value.filter(
+    (a) => typeof a.distance_km === 'number' && Number.isFinite(a.distance_km),
+  )
+  if (!valid.length) return null
+  return valid.reduce((sum, a) => sum + Number(a.distance_km), 0)
+})
+const activitiesRangeLabel = computed(() => {
+  if (!recentActivities.value.length) return ''
+  return `近 28 天最新 ${recentActivities.value.length} 条`
+})
+
+/* Today hero metrics */
 const plannedTodayTotal = computed(() =>
   workouts.value.reduce((sum, w) => sum + Number(w.planned_distance_km || 0), 0),
 )
@@ -706,15 +799,25 @@ const actualTodayTotal = computed(() =>
 )
 const heroHasActual = computed(() => workouts.value.some((w) => w.workout_log?.actual_distance_km != null))
 const heroDistanceKm = computed(() => (heroHasActual.value ? actualTodayTotal.value : plannedTodayTotal.value))
+const isTodayCompleted = computed(
+  () =>
+    workouts.value.length > 0 &&
+    workouts.value.every((w) => w.workout_log?.status_normalized?.startsWith('completed')),
+)
 
 const primaryHeroCaption = computed(() => {
-  if (workouts.value.length === 0) return '今日安排'
+  if (workouts.value.length === 0) {
+    return todayActivities.value.length > 0 ? '今日实际活动' : '今日安排'
+  }
   if (workouts.value.length > 1) return `今日 ${workouts.value.length} 堂训练`
   return workouts.value[0].planned_content || '今日训练'
 })
 
 const heroStatusBadge = computed(() => {
-  if (workouts.value.length === 0) return { label: '无排课', cls: '' }
+  if (workouts.value.length === 0) {
+    if (todayActivities.value.length > 0) return { label: '无排课 · 有活动', cls: '' }
+    return { label: '无排课', cls: '' }
+  }
   const firstStatus = workouts.value[0].workout_log?.status_normalized
   if (firstStatus?.startsWith('completed')) return { label: '已完成', cls: '' }
   if (firstStatus === 'missed' || firstStatus === 'skipped') return { label: '未执行', cls: 'gl-badge--err' }
@@ -722,109 +825,130 @@ const heroStatusBadge = computed(() => {
   return { label: '待训练', cls: '' }
 })
 
-/* Natural Week Derived Data (Strictly real API rows) */
-const weekdayLabels = ['一', '二', '三', '四', '五', '六', '日']
-const weekStart = computed(() => mondayOfWeek(today.value))
-const weekEnd = computed(() => isoDateOffset(weekStart.value, 6))
-const weekRangeLabel = computed(
-  () => `${weekStart.value.slice(5).replace('-', '.')}–${weekEnd.value.slice(5).replace('-', '.')}`,
-)
+/* Top 4 KPI strip items */
+const kpiItems = computed<WorkbenchKpiItem[]>(() => {
+  const natKm = weekActualKm.value
+  const natSub =
+    weekPlannedKm.value > 0
+      ? `${weekRangeLabel.value} · 计划 ${weekPlannedKm.value.toFixed(1)} km${weekCompletionPct.value != null ? ` (${weekCompletionPct.value}%)` : ''}`
+      : `${weekRangeLabel.value} · 本周暂无排定里程`
 
-const weekDays = computed(() =>
-  weekdayLabels.map((weekday, idx) => {
-    const date = isoDateOffset(weekStart.value, idx)
-    const items = weekWorkouts.value.filter((w) => w.workout_date === date)
-    const plannedKm = items.reduce((sum, w) => sum + Number(w.planned_distance_km || 0), 0)
-    const actualKm = items.reduce((sum, w) => sum + Number(w.workout_log?.actual_distance_km || 0), 0)
-    return {
-      date,
-      weekday,
-      plannedKm,
-      actualKm,
-      isFuture: date > today.value,
-      title: items[0]?.planned_content || '未排课',
-    }
-  }),
-)
+  const r7Km = rolling7Training.value?.summary.total_distance_km ?? null
+  const r7Range =
+    rolling7Training.value?.range_start && rolling7Training.value?.range_end
+      ? `${rolling7Training.value.range_start.slice(5).replace('-', '.')}–${rolling7Training.value.range_end.slice(5).replace('-', '.')}`
+      : '滚动 7 天'
 
-const weekMaxKm = computed(() =>
-  Math.max(10, ...weekDays.value.map((d) => Math.max(d.actualKm, d.plannedKm))),
-)
-const weekActualKm = computed(() =>
-  weekDays.value.reduce((sum, d) => sum + d.actualKm, 0),
-)
-const weekPlannedKm = computed(() =>
-  weekDays.value.reduce((sum, d) => sum + d.plannedKm, 0),
-)
-const weekCompletionPct = computed(() =>
-  weekPlannedKm.value > 0 ? Math.min(100, Math.round((weekActualKm.value / weekPlannedKm.value) * 100)) : 0,
-)
-const pickedWeekDay = computed(() =>
-  selectedWeekDayIndex.value >= 0 ? weekDays.value[selectedWeekDayIndex.value] : null,
-)
+  const r7Sessions = rolling7Training.value?.summary.total_sessions ?? null
+  const unresolved = rolling7Training.value?.summary.unresolved_activity_count ?? 0
+  const r7SessSub =
+    unresolved > 0 ? `已完成 · 另有 ${unresolved} 条待核对` : `${r7Range} · 已完成次数`
 
-function dayBarHeightPct(day: { actualKm: number; plannedKm: number }) {
-  const val = day.actualKm > 0 ? day.actualKm : day.plannedKm
-  if (val <= 0) return 6
-  return Math.max(10, Math.min(100, Math.round((val / weekMaxKm.value) * 100)))
-}
+  const loadCard = buildLoadKpiCard(todayReadiness.value, runnerSnapshot.value, isSelectedToday.value)
 
-/* Readiness & Rule Derived Labels */
+  return [
+    {
+      key: 'natural_week_km',
+      label: '本自然周实际跑量',
+      value: natKm,
+      decimals: 1,
+      unit: 'km',
+      accent: natKm != null && natKm > 0,
+      subtext: natSub,
+      progressPct: weekCompletionPct.value,
+      to: '/training-calendar?tab=calendar',
+    },
+    {
+      key: 'rolling_7d_km',
+      label: '近 7 天跑量',
+      value: r7Km,
+      decimals: 1,
+      unit: 'km',
+      subtext: `${r7Range} · 滚动累计`,
+      to: '/training-calendar?tab=overview',
+    },
+    {
+      key: 'rolling_7d_sessions',
+      label: '近 7 天训练次数',
+      value: r7Sessions,
+      decimals: 0,
+      unit: '次',
+      subtext: r7SessSub,
+      to: '/training-calendar?tab=records',
+    },
+    {
+      key: 'load_change',
+      label: loadCard.label,
+      badge: loadCard.badge,
+      value: loadCard.value,
+      decimals: loadCard.decimals,
+      unit: loadCard.unit,
+      showSign: loadCard.showSign,
+      subtext: loadCard.subtext,
+      tone: loadCard.tone,
+      to: '/training-readiness',
+    },
+  ]
+})
+
+/* Readiness & Coach Chinese copy */
 const readinessStatusText = computed(() =>
   todayReadiness.value ? readinessStatusLabel(todayReadiness.value.assessment.status) : '数据不足',
 )
-const readinessBadgeClass = computed(() => {
-  const st = todayReadiness.value?.assessment.status
-  if (st === 'watch') return 'gl-badge--warn'
-  if (st === 'reduce_load') return 'gl-badge--err'
-  return ''
-})
-const readinessQualityText = computed(() => {
-  const q = todayReadiness.value?.assessment.data_quality
-  return q === 'high' ? '高' : q === 'medium' ? '中' : '低'
-})
 const readinessReasonText = computed(
   () => todayReadiness.value?.assessment.reasons_json?.[0] || '请按今日课表执行，并结合身体感受灵活调整。',
 )
-const readinessLoadChangeText = computed(() => {
-  const raw = todayReadiness.value?.assessment.metrics_json?.load_change_percentage
-  if (raw == null) return '—'
-  const val = Number(raw)
-  return Number.isFinite(val) ? `${val > 0 ? '+' : ''}${val.toFixed(1)}%` : '—'
-})
 const readinessNeedsAttention = computed(
-  () => today.value === localDate() && !!todayReadiness.value && ['watch', 'reduce_load'].includes(todayReadiness.value.assessment.status),
+  () =>
+    isSelectedToday.value &&
+    !!todayReadiness.value &&
+    ['watch', 'reduce_load'].includes(todayReadiness.value.assessment.status),
 )
-const ruleStatusText = computed(() => actionLabel(todayRuleEvaluation.value?.evaluation.final_action || 'show_info'))
 const importantRuleWarnings = computed(() =>
   (todayRuleEvaluation.value?.evaluation.matched_rules || []).filter((rule) =>
     ['caution', 'high', 'blocking'].includes(rule.severity),
   ),
 )
-const ruleDataLimitedText = computed(() => {
-  const r = todayRuleEvaluation.value?.decision_readiness
-  if (r === 'BLOCKED' || todayRuleEvaluation.value?.data_limited) return '核心数据不足'
-  if (r === 'PARTIAL') return '部分指标受限'
-  return '数据完整度：可评估'
+
+const coachSummaryCopy = computed(() =>
+  localizeCoachEvaluationSummary({
+    ruleEvaluation: todayRuleEvaluation.value,
+    workouts: workouts.value,
+    hasActualWorkout: heroHasActual.value,
+    todayActivities: todayActivities.value,
+  }),
+)
+
+const coachDataCompletenessLabel = computed(() => {
+  const ev = todayRuleEvaluation.value
+  if (ev) {
+    if (ev.decision_readiness === 'BLOCKED' || ev.data_limited) return '数据有限'
+    if (ev.decision_readiness === 'PARTIAL') return '部分可用'
+    if (!runnerSnapshot.value || runnerSnapshot.value.data_quality?.data_quality_level === 'LOW' || runnerSnapshot.value.data_quality?.data_quality_level === 'NONE') {
+      return '部分可用'
+    }
+    return '可评估'
+  }
+  const lvl = runnerSnapshot.value?.data_quality?.data_quality_level
+  if (lvl === 'HIGH') return '完整'
+  if (lvl === 'MEDIUM') return '中等'
+  if (lvl === 'LOW' || lvl === 'NONE') return '数据有限'
+  return '—'
 })
 
-const coachSummaryCopy = computed(() => {
-  if (todayRuleEvaluation.value?.message) return todayRuleEvaluation.value.message
-  if (workouts.value.length > 0 && heroHasActual.value) {
-    return '今日训练已记录。可以进入 Gilo 对话复盘执行偏差，并结合近期负荷讨论恢复策略。'
+/* Quick Check-in duration helpers */
+const quickDurationParsed = computed(() => parseFlexibleDuration(quickDurationInput.value))
+watch(quickDurationInput, (val) => {
+  const parsed = parseFlexibleDuration(val)
+  if (!parsed.error) {
+    quickForm.actual_duration_seconds = parsed.seconds
   }
-  if (workouts.value.length > 0) {
-    return `今日正式课表为「${workouts.value[0].planned_content}」。如需结合近期疲劳微调配速或课表，可携带今日事实去问 Gilo。`
+})
+function normalizeQuickDuration() {
+  if (quickDurationParsed.value.seconds != null && !quickDurationParsed.value.error) {
+    quickDurationInput.value = formatSecondsToInput(quickDurationParsed.value.seconds)
   }
-  return '当前日期无正式课表。你可以向 Gilo 询问近期跑量趋势、恢复安排或下一堂课的准备建议。'
-})
-
-const quickDuration = computed({
-  get: () => secondsToTime(quickForm.actual_duration_seconds),
-  set: (value: string) => {
-    quickForm.actual_duration_seconds = timeToSeconds(value)
-  },
-})
+}
 
 const autoPaceText = computed(() => {
   const dist = Number(quickForm.actual_distance_km || 0)
@@ -833,7 +957,6 @@ const autoPaceText = computed(() => {
   const sec = Math.round(dur / dist)
   return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}/km`
 })
-
 watch(
   () => [quickForm.actual_distance_km, quickForm.actual_duration_seconds],
   ([distVal, durVal]) => {
@@ -843,25 +966,27 @@ watch(
   },
 )
 
-function secondsToTime(value?: number | null) {
-  if (value == null) return '00:00:00'
-  const h = Math.floor(value / 3600)
-  const m = Math.floor((value % 3600) / 60)
-  const s = value % 60
-  return [h, m, s].map((v) => String(v).padStart(2, '0')).join(':')
+function stepDay(delta: number) {
+  today.value = isoDateOffset(today.value, delta)
+  void load()
+}
+function onDateInputChange() {
+  if (today.value) void load()
+}
+function jumpToToday() {
+  today.value = localDate()
+  void load()
 }
 
-function timeToSeconds(value?: string | null) {
-  if (!value) return null
-  const parts = value.split(':').map(Number)
-  if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) return null
-  return parts[0] * 3600 + parts[1] * 60 + parts[2]
+function rpeZone(score: number): 'easy' | 'moderate' | 'hard' | 'max' {
+  if (score <= 3) return 'easy'
+  if (score <= 6) return 'moderate'
+  if (score <= 8) return 'hard'
+  return 'max'
 }
-
 function formatDuration(sec?: number | null) {
   return formatDurationSeconds(sec)
 }
-
 function initialQuickForm(): WorkoutLogPayload {
   return {
     status_normalized: 'completed_normal',
@@ -889,45 +1014,235 @@ function initialQuickForm(): WorkoutLogPayload {
   }
 }
 
-async function loadWeekContext() {
+/* Unified Workbench Data Loading (zero duplicate requests, stale-response guarded) */
+async function loadPlanWindow(seq: number) {
+  const ws = weekStart.value
+  const we = weekEnd.value
+  const nextStart = isoDateOffset(today.value, 1)
+  const nextEnd = isoDateOffset(today.value, 7)
+  const mergedEnd = we > nextEnd ? we : nextEnd
   try {
-    const [weekRows, nextRows] = await Promise.all([
-      listPlannedWorkouts({ start_date: weekStart.value, end_date: weekEnd.value }),
-      listPlannedWorkouts({ start_date: isoDateOffset(today.value, 1), end_date: isoDateOffset(today.value, 7) }),
-    ])
-    weekWorkouts.value = weekRows
-    upcomingWorkouts.value = nextRows.slice(0, 3)
+    const rows = await listPlannedWorkouts({ start_date: ws, end_date: mergedEnd })
+    if (seq !== loadSeq) return
+    weekWorkouts.value = rows.filter((w) => !!w.workout_date && w.workout_date >= ws && w.workout_date <= we)
+    upcomingWorkouts.value = rows
+      .filter((w) => !!w.workout_date && w.workout_date >= nextStart && w.workout_date <= nextEnd)
+      .slice(0, 4)
   } catch {
+    if (seq !== loadSeq) return
     weekWorkouts.value = []
     upcomingWorkouts.value = []
   }
 }
 
+async function loadMobileFacts(seq: number) {
+  const anchor = computeRollingAnchorDate(today.value, serverToday.value)
+  const anchorChanged = anchor !== cachedAnchorDate
+  const r7Start = isoDateOffset(anchor, -6)
+  const naturalEnd = computeNaturalWeekQueryEnd(weekStart.value, weekEnd.value, serverToday.value)
+  const needSeparateNaturalWeek =
+    naturalEnd !== null && !(weekStart.value === r7Start && naturalEnd === anchor)
+
+  chartLoading.value = true
+  chartError.value = ''
+  activitiesLoading.value = true
+  activitiesError.value = ''
+
+  if (anchorChanged) {
+    cachedAnchorDate = anchor
+    rolling28Training.value = null
+    rolling28Series.value = []
+  }
+
+  const r28Start = isoDateOffset(anchor, -27)
+  const tasks: Promise<unknown>[] = [
+    getMobileTraining({ start_date: r7Start, end_date: anchor, limit: 20 }).then((res) => {
+      if (seq !== loadSeq) return
+      rolling7Training.value = res
+      if (!needSeparateNaturalWeek && naturalEnd !== null) {
+        naturalWeekTraining.value = res
+      }
+    }),
+    getMobileSeries({ start_date: r7Start, end_date: anchor })
+      .then((res) => {
+        if (seq !== loadSeq) return
+        rolling7Series.value = res.items
+      })
+      .catch(() => {
+        if (seq !== loadSeq) return
+        if (chartDays.value === 7) chartError.value = '跑量序列读取失败，请稍后重试。'
+      }),
+    getMobileActivities({ start_date: r28Start, end_date: anchor, limit: 20 })
+      .then((res) => {
+        if (seq !== loadSeq) return
+        allRecentActivities.value = res.items || []
+      })
+      .catch(() => {
+        if (seq !== loadSeq) return
+        activitiesError.value = '最近活动读取失败，请稍后重试。'
+      }),
+  ]
+
+  if (needSeparateNaturalWeek && naturalEnd !== null) {
+    tasks.push(
+      getMobileTraining({ start_date: weekStart.value, end_date: naturalEnd, limit: 20 })
+        .then((res) => {
+          if (seq !== loadSeq) return
+          naturalWeekTraining.value = res
+        })
+        .catch(() => {
+          if (seq !== loadSeq) return
+          naturalWeekTraining.value = null
+        }),
+    )
+  } else if (naturalEnd === null) {
+    naturalWeekTraining.value = null
+  }
+
+  if (chartDays.value === 28) {
+    tasks.push(fetchChart28(anchor, ++chartSeq, seq))
+  }
+
+  await Promise.allSettled(tasks)
+  if (seq !== loadSeq) return
+  chartLoading.value = false
+  activitiesLoading.value = false
+}
+
+async function fetchChart28(anchor: string, cSeq: number, parentLoadSeq?: number) {
+  const start = isoDateOffset(anchor, -27)
+  const [trRes, serRes] = await Promise.allSettled([
+    getMobileTraining({ start_date: start, end_date: anchor, limit: 20 }),
+    getMobileSeries({ start_date: start, end_date: anchor }),
+  ])
+  if (cSeq !== chartSeq) return
+  if (parentLoadSeq !== undefined && parentLoadSeq !== loadSeq) return
+  if (trRes.status === 'fulfilled') rolling28Training.value = trRes.value
+  if (serRes.status === 'fulfilled') {
+    rolling28Series.value = serRes.value.items
+    chartError.value = ''
+  } else if (!rolling28Series.value.length) {
+    chartError.value = '28 天跑量序列读取失败，请稍后重试。'
+  }
+}
+
+async function changeChartDays(next: number) {
+  const target: 7 | 28 = next === 28 ? 28 : 7
+  if (chartDays.value === target) return
+  chartDays.value = target
+  chartError.value = ''
+
+  if (target === 7) return
+  if (rolling28Series.value.length > 0 && rolling28Training.value != null) return
+
+  const anchor = computeRollingAnchorDate(today.value, serverToday.value)
+  const cSeq = ++chartSeq
+  chartLoading.value = true
+  try {
+    await fetchChart28(anchor, cSeq)
+  } finally {
+    if (cSeq === chartSeq) chartLoading.value = false
+  }
+}
+
+async function loadRecentActivitiesOnly() {
+  const anchor = computeRollingAnchorDate(today.value, serverToday.value)
+  const start = isoDateOffset(anchor, -27)
+  activitiesLoading.value = true
+  activitiesError.value = ''
+  try {
+    const res = await getMobileActivities({ start_date: start, end_date: anchor, limit: 20 })
+    allRecentActivities.value = res.items || []
+  } catch {
+    activitiesError.value = '最近活动读取失败，请稍后重试。'
+  } finally {
+    activitiesLoading.value = false
+  }
+}
+
+async function loadReadiness(seq: number) {
+  if (!isSelectedToday.value) {
+    todayReadiness.value = null
+    readinessMessage.value = ''
+    return
+  }
+  try {
+    const res = await getTodayReadiness()
+    if (seq !== loadSeq) return
+    todayReadiness.value = res
+    readinessMessage.value = ''
+    if (res) trackUsageEvent('readiness_card_viewed', { source: 'today' })
+  } catch (error) {
+    if (seq !== loadSeq) return
+    const status = (error as { response?: { status?: number } })?.response?.status
+    todayReadiness.value = null
+    if (status === 403) readinessMessage.value = '负荷与恢复功能当前处于灰度测试阶段。'
+    else if (status === 503) readinessMessage.value = '训练状态服务暂时不可用，请稍后重试。'
+    else readinessMessage.value = ''
+  }
+}
+
+async function loadRunnerState(seq: number) {
+  try {
+    const res = await getCurrentRunnerState()
+    if (seq !== loadSeq) return
+    runnerSnapshot.value = res.snapshot
+  } catch {
+    if (seq === loadSeq && !runnerSnapshot.value) runnerSnapshot.value = null
+  }
+}
+
+async function loadRuleEvaluation(seq: number) {
+  ruleEvaluationLoading.value = true
+  try {
+    const res = await getTodayRuleEvaluation(today.value)
+    if (seq === loadSeq) todayRuleEvaluation.value = res
+  } catch {
+    if (seq === loadSeq) todayRuleEvaluation.value = null
+  } finally {
+    if (seq === loadSeq) ruleEvaluationLoading.value = false
+  }
+}
+
+async function loadDailyHub(seq: number) {
+  try {
+    const dashboard = await getTodayDashboard(true)
+    if (seq !== loadSeq) return
+    lifecycle.value = dashboard.lifecycle
+    if (dashboard.today) serverToday.value = dashboard.today
+    applyDeviceSyncSummary(dashboard.data_sync)
+  } catch {
+    /* Non-blocking hub info */
+  }
+}
+
 async function load() {
+  const seq = ++loadSeq
   loading.value = true
   loadError.value = ''
   try {
-    workouts.value = await listTodayWorkouts(today.value)
-    await Promise.all([loadWeekContext(), loadReadiness(), loadDailyHub(), loadRuleEvaluation()])
+    const todayRows = await listTodayWorkouts(today.value)
+    if (seq !== loadSeq) return
+    workouts.value = todayRows
+    await Promise.allSettled([
+      loadPlanWindow(seq),
+      loadMobileFacts(seq),
+      loadReadiness(seq),
+      loadRunnerState(seq),
+      loadDailyHub(seq),
+      loadRuleEvaluation(seq),
+    ])
   } catch {
+    if (seq !== loadSeq) return
     workouts.value = []
     todayRuleEvaluation.value = null
     todayReadiness.value = null
     loadError.value = '训练加载失败，请稍后点击刷新。未加载不代表没有训练。'
   } finally {
-    loading.value = false
-    hasLoadedOnce.value = true
-  }
-}
-
-async function loadRuleEvaluation() {
-  ruleEvaluationLoading.value = true
-  try {
-    todayRuleEvaluation.value = await getTodayRuleEvaluation(today.value)
-  } catch {
-    todayRuleEvaluation.value = null
-  } finally {
-    ruleEvaluationLoading.value = false
+    if (seq === loadSeq) {
+      loading.value = false
+      hasLoadedOnce.value = true
+    }
   }
 }
 
@@ -941,39 +1256,6 @@ async function recalculateRuleEvaluation() {
   }
 }
 
-async function loadDailyHub() {
-  try {
-    const dashboard = await getTodayDashboard(true)
-    lifecycle.value = dashboard.lifecycle
-    dashboardTasks.value = dashboard.tasks
-    connectedDataSources.value = dashboard.data_sync.connected_count
-    firstConnectedProvider.value = dashboard.data_sync.providers.find((item) => item.connected)?.provider || null
-  } catch {
-    dashboardTasks.value = []
-    connectedDataSources.value = 0
-    firstConnectedProvider.value = null
-  }
-}
-
-async function loadReadiness() {
-  if (today.value !== localDate()) {
-    todayReadiness.value = null
-    readinessMessage.value = ''
-    return
-  }
-  try {
-    todayReadiness.value = await getTodayReadiness()
-    readinessMessage.value = ''
-    if (todayReadiness.value) trackUsageEvent('readiness_card_viewed', { source: 'today' })
-  } catch (error) {
-    const status = (error as { response?: { status?: number } })?.response?.status
-    todayReadiness.value = null
-    if (status === 403) readinessMessage.value = '负荷与恢复功能当前处于灰度测试阶段。'
-    else if (status === 503) readinessMessage.value = '训练状态服务暂时不可用，请稍后重试。'
-    else readinessMessage.value = ''
-  }
-}
-
 async function loadCycles() {
   loadingCycles.value = true
   try {
@@ -983,7 +1265,6 @@ async function loadCycles() {
     } catch {
       activeCycle.value = null
     }
-    blocks.value = activeCycle.value ? await listTrainingBlocks(activeCycle.value.id) : []
   } catch {
     cycles.value = []
     activeCycle.value = null
@@ -996,6 +1277,12 @@ function goLog(id: number) {
   void router.push(`/workouts/${id}/log`)
 }
 
+function openActivity(item: MobileActivityItem) {
+  detailRecordRef.value = item.record_ref
+  detailActivityRef.value = item.activity_ref
+  detailOpen.value = true
+}
+
 function openQuickCheckin(row: PlannedWorkout, status: 'completed_normal' | 'completed_adjusted') {
   quickWorkout.value = row
   Object.assign(quickForm, initialQuickForm(), row.workout_log || {})
@@ -1003,26 +1290,56 @@ function openQuickCheckin(row: PlannedWorkout, status: 'completed_normal' | 'com
   quickForm.actual_distance_km =
     row.workout_log?.actual_distance_km ?? (status === 'completed_normal' ? Number(row.planned_distance_km || 0) : null)
   quickForm.review_note = status === 'completed_adjusted' ? quickForm.review_note || '调整后完成。' : quickForm.review_note
+  quickDurationInput.value = formatSecondsToInput(quickForm.actual_duration_seconds)
   quickDialogVisible.value = true
   trackUsageEvent('workout_quick_checkin_opened', { planned_workout_id: row.id })
 }
 
-function quickSetRpe(row: PlannedWorkout, rpe: number) {
-  openQuickCheckin(row, row.workout_log?.status_normalized === 'completed_adjusted' ? 'completed_adjusted' : 'completed_normal')
-  quickForm.rpe = rpe
+async function quickSetRpe(row: PlannedWorkout, rpe: number) {
+  if (!row.workout_log) {
+    openQuickCheckin(row, 'completed_normal')
+    quickForm.rpe = rpe
+    return
+  }
+  const previousRpe = row.workout_log.rpe ?? null
+  row.workout_log.rpe = rpe
+  try {
+    await updateWorkoutLog(row.id, { ...row.workout_log, rpe })
+    ElMessage.success(`RPE 已更新为 ${rpe}/10`)
+    trackUsageEvent('workout_log_saved', { planned_workout_id: row.id, source: 'quick_rpe' })
+    void Promise.allSettled([
+      todayReadiness.value ? recalculateReadiness() : Promise.resolve(),
+      recalculateRuleEvaluation(),
+    ]).then(() => void load())
+  } catch {
+    row.workout_log.rpe = previousRpe
+  }
 }
 
 async function saveQuickCheckin() {
   if (!quickWorkout.value) return
+  if (quickDurationInput.value.trim() && quickDurationParsed.value.error) {
+    ElMessage.warning(quickDurationParsed.value.error)
+    return
+  }
+  const targetWorkoutId = quickWorkout.value.id
+  const payload = { ...quickForm }
   savingQuick.value = true
   try {
-    await updateWorkoutLog(quickWorkout.value.id, quickForm)
+    await updateWorkoutLog(targetWorkoutId, payload)
     ElMessage.success('训练已打卡')
     quickDialogVisible.value = false
-    trackUsageEvent('workout_log_saved', { planned_workout_id: quickWorkout.value.id })
-    if (readinessAvailable.value) await recalculateReadiness()
-    await recalculateRuleEvaluation()
-    await load()
+    trackUsageEvent('workout_log_saved', { planned_workout_id: targetWorkoutId })
+    const row = workouts.value.find((w) => w.id === targetWorkoutId)
+    if (row) {
+      row.workout_log = { ...(row.workout_log || {}), ...payload } as PlannedWorkout['workout_log']
+    }
+    void Promise.allSettled([
+      todayReadiness.value ? recalculateReadiness() : Promise.resolve(),
+      recalculateRuleEvaluation(),
+      load(),
+    ])
+    notifyStateChanged()
   } finally {
     savingQuick.value = false
   }
@@ -1033,7 +1350,8 @@ async function syncLatestActivity() {
   try {
     await startDataSync(firstConnectedProvider.value || 'garmin', { sync_mode: 'recent_7d' }, `today-${Date.now()}`)
     ElMessage.success('已创建同步任务')
-    await loadDailyHub()
+    notifyStateChanged()
+    void load()
   } finally {
     syncingLatest.value = false
   }
@@ -1046,34 +1364,6 @@ function readinessStatusLabel(status: TrainingStatus) {
     watch: '关注恢复',
     reduce_load: '建议降负荷',
   }[status]
-}
-
-function actionLabel(action: string) {
-  return (
-    {
-      no_action: '暂无额外建议',
-      show_info: '信息提示',
-      keep_plan: '按计划执行',
-      monitor: '注意观察',
-      adjust_recommended: '建议适度调整',
-      downgrade_recommended: '建议降低强度',
-      rest_recommended: '建议休息',
-      require_user_review: '需要重新确认',
-      block_auto_apply: '已阻止自动应用',
-    }[action] || '训练管理提示'
-  )
-}
-
-function severityLabel(severity: string) {
-  return (
-    {
-      info: '信息',
-      notice: '关注',
-      caution: '建议调整',
-      high: '必须确认',
-      blocking: '阻止自动应用',
-    }[severity] || severity
-  )
 }
 
 function workoutBadgeClass(status?: WorkoutStatusNormalized | null) {
@@ -1133,13 +1423,21 @@ onBeforeUnmount(() => {
   gap: 8px;
 }
 
+.gl-date-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .gl-date-pill {
+  position: relative;
   height: 36px;
   padding: 0 11px;
   border-radius: 12px;
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  cursor: pointer;
 }
 
 .gl-date-input {
@@ -1149,6 +1447,25 @@ onBeforeUnmount(() => {
   color: var(--ink);
   font-size: 13px;
   font-weight: 600;
+  cursor: pointer;
+}
+
+.gl-date-input::-webkit-calendar-picker-indicator {
+  opacity: 0;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+
+.gl-today-jump {
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 12px;
+  color: var(--a);
+  font-size: 12.5px;
+  font-weight: 700;
   cursor: pointer;
 }
 
@@ -1165,50 +1482,6 @@ onBeforeUnmount(() => {
 .gl-icon-pill:hover:not(:disabled) {
   color: var(--ink);
   border-color: var(--mid);
-}
-
-.gl-notice-strip {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 11px 16px;
-  border-radius: 16px;
-  background: var(--warn-bg);
-  border: 1px solid var(--warn-border);
-  color: var(--ink);
-  text-align: left;
-  cursor: pointer;
-  transition: transform var(--dur-instant) var(--curve);
-}
-
-.gl-notice-strip:active {
-  transform: scale(0.99);
-}
-
-.gl-notice-strip__left {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  flex-wrap: wrap;
-  font-size: 13px;
-}
-
-.gl-notice-strip__sub {
-  color: var(--mut);
-  font-size: 12.5px;
-}
-
-.gl-notice-strip__cta {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 12.5px;
-  font-weight: 680;
-  color: var(--a);
-  white-space: nowrap;
 }
 
 .gl-alert-bar {
@@ -1245,19 +1518,40 @@ onBeforeUnmount(() => {
   color: var(--ink);
 }
 
-/* 3-Column Bento Layout (Desktop >= 1280px) */
-.gl-bento {
+/* ==========================================================================
+   Dual-Column Bento Training Workbench (62:38 desktop proportion)
+   ========================================================================== */
+.gl-workbench {
   display: grid;
-  grid-template-columns: minmax(272px, 1fr) minmax(360px, 1.38fr) minmax(280px, 1.04fr);
+  grid-template-columns: minmax(0, 1.6fr) minmax(320px, 1fr);
   gap: 16px;
   align-items: start;
+  transition: opacity var(--dur-fast) ease;
 }
 
-.gl-bento-col {
+.gl-workbench.is-refreshing {
+  opacity: 0.86;
+}
+
+.gl-kpi-row {
+  grid-column: 1 / -1;
+}
+
+.gl-wb-col {
   display: flex;
   flex-direction: column;
   gap: 16px;
   min-width: 0;
+}
+
+@media (min-width: 1440px) {
+  .gl-workbench {
+    gap: 18px;
+  }
+
+  .gl-wb-col {
+    gap: 18px;
+  }
 }
 
 .gl-card-head {
@@ -1283,14 +1577,28 @@ onBeforeUnmount(() => {
 }
 
 .gl-hero-distance {
-  margin: 8px 0 12px;
+  margin: 6px 0 12px;
+}
+
+.gl-hero-distance--compact {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin: 4px 0 12px;
+}
+
+.gl-unplanned-note {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--mut);
 }
 
 .gl-stats-3 {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0;
-  margin-top: 8px;
+  margin-top: 6px;
 }
 
 .gl-stats-3 > div {
@@ -1319,7 +1627,7 @@ onBeforeUnmount(() => {
 }
 
 .gl-hero-stats {
-  padding: 6px 0 12px;
+  padding: 4px 0 12px;
 }
 
 .gl-hero-single-foot {
@@ -1328,14 +1636,9 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 10px 12px;
-  padding-top: 14px;
+  padding-top: 12px;
   margin-top: 4px;
   border-top: 1px solid var(--rule);
-}
-
-.gl-bento.is-refreshing {
-  opacity: 0.72;
-  transition: opacity var(--dur-fast) ease;
 }
 
 .gl-skel-head {
@@ -1350,7 +1653,7 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  margin-top: 10px;
+  margin-top: 8px;
 }
 
 .gl-session-item {
@@ -1389,130 +1692,27 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
 }
 
-.gl-empty-hero {
-  padding: 12px 0 6px;
-}
-
-.gl-empty-title {
-  margin: 0 0 6px;
-  font-size: 18px;
-  font-weight: 720;
-  color: var(--ink);
-}
-
-/* Week Ring & Interactive Bars */
-.gl-week-summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.gl-meta-line {
-  margin-top: 4px;
-  font-size: 12px;
-  color: var(--mut);
-}
-
-.gl-ring-box {
-  position: relative;
-  width: 66px;
-  height: 66px;
-  flex-shrink: 0;
-}
-
-.gl-ring-arc {
-  transition: stroke-dasharray 0.72s var(--curve);
-}
-
-.gl-ring-text {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  font-size: 13.5px;
-  font-weight: 800;
-  color: var(--ink);
-}
-
-.gl-week-bars {
-  display: grid;
-  grid-template-columns: repeat(7, 1fr);
-  gap: 5px;
+/* Integrated Session RPE Feedback */
+.gl-rpe-inline {
   margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--rule);
 }
 
-.gl-wbar {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 5px;
-  padding: 5px 2px;
-  border-radius: 10px;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-  color: var(--mut);
-  font-size: 11.5px;
-  transition: background-color var(--dur-fast) ease;
-}
-
-.gl-wbar:hover {
-  background: var(--wash);
-}
-
-.gl-wbar.is-active {
-  background: var(--tint);
-  box-shadow: inset 0 0 0 1px var(--mid);
-}
-
-.gl-wbar.is-today {
-  color: var(--a);
-  font-weight: 720;
-}
-
-.gl-wbar__track {
-  width: 60%;
-  max-width: 24px;
-  height: 62px;
-  display: flex;
-  align-items: flex-end;
-}
-
-.gl-wbar__fill {
-  display: block;
-  width: 100%;
-  border-radius: 5px 5px 2px 2px;
-  background: var(--wash);
-  transition: height 0.45s var(--spring);
-}
-
-.gl-wbar__fill.is-actual {
-  background: var(--mid);
-}
-
-.gl-wbar.is-today .gl-wbar__fill.is-actual {
-  background: var(--vivid);
-}
-
-.gl-wbar__fill.is-plan {
-  background: repeating-linear-gradient(-48deg, var(--rule) 0 2px, transparent 2px 5px);
-  border: 1px dashed var(--field-line);
-}
-
-.gl-week-detail {
-  margin-top: 10px;
-  padding: 8px 12px;
-  border-radius: 11px;
-  background: var(--wash);
+.gl-rpe-inline__head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   font-size: 12.5px;
+  color: var(--ink);
 }
 
-/* Session RPE 1-10 Grid */
+.gl-rpe-inline__head small {
+  color: var(--dim);
+  font-size: 11.5px;
+}
+
 .gl-rpe-bar {
   display: grid;
   grid-template-columns: repeat(10, 1fr);
@@ -1521,8 +1721,8 @@ onBeforeUnmount(() => {
 }
 
 .gl-rpe-btn {
-  height: 36px;
-  border: 0;
+  height: 34px;
+  border: 1px solid transparent;
   border-radius: 9px;
   background: var(--wash);
   color: var(--ink);
@@ -1530,6 +1730,22 @@ onBeforeUnmount(() => {
   font-weight: 680;
   cursor: pointer;
   transition: transform var(--dur-instant) var(--spring), background-color var(--dur-fast) ease, color var(--dur-fast) ease;
+}
+
+.gl-rpe-btn[data-zone="easy"]:not(.is-selected) {
+  background: color-mix(in srgb, var(--ok) 11%, var(--wash));
+}
+
+.gl-rpe-btn[data-zone="moderate"]:not(.is-selected) {
+  background: color-mix(in srgb, var(--info) 10%, var(--wash));
+}
+
+.gl-rpe-btn[data-zone="hard"]:not(.is-selected) {
+  background: color-mix(in srgb, var(--warn) 12%, var(--wash));
+}
+
+.gl-rpe-btn[data-zone="max"]:not(.is-selected) {
+  background: color-mix(in srgb, var(--err) 11%, var(--wash));
 }
 
 .gl-rpe-btn:hover {
@@ -1545,15 +1761,95 @@ onBeforeUnmount(() => {
 .gl-rpe-btn.is-selected {
   background: var(--vivid);
   color: var(--on);
-  transform: scale(1.06);
+  transform: scale(1.05);
   box-shadow: 0 3px 10px var(--vivid-glow);
+}
+
+/* Unplanned Actual Activities inside Today Hero */
+.gl-unplanned-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.gl-today-act-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.gl-today-act-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 13px;
+  border-radius: 13px;
+  border: 1px solid var(--edge);
+  background: var(--paper);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--dur-fast) ease, background-color var(--dur-fast) ease, transform var(--dur-instant) var(--curve);
+}
+
+.gl-today-act-row:hover {
+  border-color: var(--mid);
+  background: var(--subtle);
+}
+
+.gl-today-act-row:active {
+  transform: scale(0.99);
+}
+
+.gl-today-act-row__left {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.gl-today-act-row__left strong {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.gl-today-act-row__left small {
+  font-size: 11.5px;
+  color: var(--mut);
+}
+
+.gl-today-act-row__right {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 14.5px;
+  font-weight: 760;
+  color: var(--ink);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.gl-empty-hero {
+  padding: 8px 0 4px;
+}
+
+.gl-empty-title {
+  margin: 0 0 6px;
+  font-size: 18px;
+  font-weight: 720;
+  color: var(--ink);
 }
 
 /* Gilo Summary Card & KV Rows */
 .gl-coach-copy {
   margin: 0;
   font-size: 13.5px;
-  line-height: 1.72;
+  line-height: 1.68;
   color: var(--ink);
 }
 
@@ -1564,12 +1860,16 @@ onBeforeUnmount(() => {
   border-top: 1px solid var(--rule);
 }
 
+.gl-kv-list--tight {
+  margin-top: 4px;
+}
+
 .gl-kv-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 9px 0;
-  font-size: 13px;
+  padding: 8px 0;
+  font-size: 12.5px;
   color: var(--mut);
 }
 
@@ -1588,7 +1888,7 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   gap: 8px;
   margin: 0 -8px;
-  padding: 10px 8px;
+  padding: 9px 8px;
   border: 0;
   border-radius: 10px;
   background: transparent;
@@ -1605,137 +1905,39 @@ onBeforeUnmount(() => {
   border-top: 1px solid var(--rule);
 }
 
+.gl-upcoming-row__copy {
+  min-width: 0;
+}
+
 .gl-upcoming-row small {
   display: block;
-  font-size: 11.5px;
+  font-size: 11px;
   color: var(--dim);
 }
 
 .gl-upcoming-row strong {
   display: block;
-  font-size: 13.5px;
-  color: var(--ink);
-  margin-top: 2px;
-}
-
-.gl-area-sync--compact {
-  padding: 6px 8px;
-}
-
-.gl-sync-strip {
-  width: 100%;
-  min-height: 44px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 6px 10px;
-  border: 0;
-  border-radius: 12px;
-  background: transparent;
   font-size: 13px;
-  color: var(--mut);
-  text-align: left;
-}
-
-.gl-sync-row-btn,
-.gl-sync-row-interactive {
-  cursor: pointer;
-  transition: background-color var(--dur-fast) ease, color var(--dur-fast) ease;
-}
-
-.gl-sync-row-btn:hover,
-.gl-sync-row-interactive:hover {
-  background: var(--wash);
   color: var(--ink);
-}
-
-.gl-sync-strip__cta {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--mut);
+  margin-top: 1px;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.gl-sync-strip__left {
+.gl-upcoming-row__right {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-}
-
-.gl-live-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
+  gap: 6px;
   flex-shrink: 0;
-}
-
-.gl-live-dot.is-ok {
-  background: var(--ok);
-}
-
-.gl-live-dot.is-idle {
-  background: var(--dim);
-}
-
-/* Accordion inside Recovery Card */
-.gl-rule-accordion {
-  margin-top: 10px;
-  border-top: 1px solid var(--rule);
-}
-
-.gl-acc-trigger {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 10px 0 4px;
-  border: 0;
-  background: transparent;
-  color: var(--ink);
-  font-size: 13px;
-  font-weight: 650;
-  cursor: pointer;
-}
-
-.gl-chev {
-  color: var(--mut);
-  transition: transform var(--dur-base) var(--curve);
-}
-
-.gl-chev.is-open {
-  transform: rotate(180deg);
-}
-
-.gl-rule-row {
-  margin-top: 8px;
-  padding: 8px 10px;
-  border-radius: 10px;
-  background: var(--wash);
-  font-size: 12px;
-}
-
-.gl-rule-row p {
-  margin: 3px 0 0;
-  color: var(--mut);
 }
 
 /* Helpers */
 .gl-sub {
   margin: 0;
   font-size: 13px;
-  line-height: 1.65;
+  line-height: 1.6;
   color: var(--mut);
-}
-
-.gl-muted-block {
-  display: block;
-  margin-top: 6px;
-  font-size: 11.5px;
-  color: var(--dim);
 }
 
 .gl-link-btn {
@@ -1756,20 +1958,6 @@ onBeforeUnmount(() => {
   color: var(--a);
 }
 
-.gl-accent {
-  color: var(--a) !important;
-}
-
-.gl-card-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-top: 12px;
-  padding-top: 10px;
-  border-top: 1px solid var(--rule);
-}
-
 .gl-btn-row {
   display: flex;
   align-items: center;
@@ -1788,7 +1976,6 @@ onBeforeUnmount(() => {
   width: 100%;
 }
 
-.gl-mt-1 { margin-top: 4px; }
 .gl-mt-2 { margin-top: 8px; }
 .gl-mt-3 { margin-top: 12px; }
 
@@ -1836,27 +2023,35 @@ onBeforeUnmount(() => {
   color: var(--a);
 }
 
-/* Responsive Breakpoints */
-@media (max-width: 1279px) {
-  .gl-bento {
-    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+.gl-field-error {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--err);
+}
+
+/* ==========================================================================
+   Responsive Breakpoints: Laptop / Tablet / Mobile Web Priority Order
+   ========================================================================== */
+@media (max-width: 1199px) {
+  .gl-workbench {
+    grid-template-columns: minmax(0, 1.38fr) minmax(280px, 1fr);
+    gap: 14px;
   }
 
-  .gl-bento-col--left {
-    grid-column: 1 / -1;
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .gl-wb-col {
+    gap: 14px;
   }
 }
 
 @media (max-width: 1023px) {
-  .gl-bento {
-    grid-template-columns: 1fr;
+  .gl-workbench {
+    grid-template-columns: minmax(0, 1.35fr) minmax(272px, 1fr);
   }
+}
 
-  .gl-bento-col--left {
-    display: flex;
-    flex-direction: column;
+@media (max-width: 879px) {
+  .gl-workbench {
+    grid-template-columns: 1fr;
   }
 }
 
@@ -1865,32 +2060,42 @@ onBeforeUnmount(() => {
     font-size: 18px;
   }
 
-  /* Mobile V7.1 priority ordering: Hero Main -> Gilo -> Recovery -> Week -> Upcoming */
-  .gl-bento {
+  /* Strict Mobile Web priority order:
+     1. Today Training -> 2. Gilo Advice -> 3. Recovery State
+     4. Core KPIs -> 5. Rolling Mileage -> 6. Recent Activities -> 7. Upcoming & Review */
+  .gl-workbench {
     display: flex;
     flex-direction: column;
     gap: 12px;
   }
 
-  .gl-bento-col {
+  .gl-wb-col {
     display: contents;
   }
 
-  .gl-area-main { order: 1; }
-  .gl-area-feedback { order: 2; }
-  .gl-area-coach { order: 3; }
-  .gl-area-recovery { order: 4; }
-  .gl-area-week { order: 5; }
-  .gl-area-upcoming { order: 6; }
-  .gl-area-sync { order: 7; }
+  .gl-area-today { order: 1; }
+  .gl-area-coach { order: 2; }
+  .gl-area-recovery { order: 3; }
+  .gl-kpi-row { order: 4; }
+  .gl-area-mileage { order: 5; }
+  .gl-area-activities { order: 6; }
+  .gl-area-upcoming { order: 7; }
+  .gl-area-review { order: 8; }
 
   .gl-field-grid {
     grid-template-columns: 1fr;
   }
+}
+
+@media (max-width: 520px) {
+  .gl-rpe-bar {
+    grid-template-columns: repeat(5, 1fr);
+    gap: 6px;
+  }
 
   .gl-rpe-btn {
-    height: 34px;
-    font-size: 12px;
+    min-height: 44px;
+    font-size: 13.5px;
   }
 }
 
@@ -1907,14 +2112,6 @@ onBeforeUnmount(() => {
 
   .gl-stats-3 > div + div {
     padding-left: 9px;
-  }
-
-  .gl-rpe-bar {
-    gap: 3px;
-  }
-
-  .gl-rpe-btn {
-    font-size: 11px;
   }
 }
 </style>

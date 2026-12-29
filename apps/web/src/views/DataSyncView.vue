@@ -168,17 +168,17 @@ onMounted(load);
   padding: 14px 16px;
   border: 1px solid var(--card-border);
   border-radius: var(--card-radius);
-  background: #ffffff;
+  background: var(--paper);
   box-shadow: var(--card-shadow);
 }
 
 .sync-summary strong {
-  color: #172033;
+  color: var(--ink);
   font-size: 24px;
 }
 
 .sync-summary span {
-  color: #667085;
+  color: var(--mut);
   font-size: 13px;
 }
 
@@ -209,8 +209,8 @@ onMounted(load);
   width: 42px;
   height: 42px;
   border-radius: 8px;
-  background: #edf5ff;
-  color: #1976d2;
+  background: var(--soft);
+  color: var(--vivid);
   font-size: 22px;
 }
 
@@ -227,13 +227,13 @@ onMounted(load);
 }
 
 .provider-title strong {
-  color: #172033;
+  color: var(--ink);
   font-size: 16px;
 }
 
 .provider-main p {
   margin: 8px 0;
-  color: #667085;
+  color: var(--mut);
   font-size: 13px;
   line-height: 1.5;
 }

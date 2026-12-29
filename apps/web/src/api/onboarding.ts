@@ -42,14 +42,68 @@ export interface OnboardingStatus {
   recommended_next_action?: RecommendedNextAction;
 }
 
-export function getOnboardingStatus() {
-  return request.get<OnboardingStatus>("/onboarding/status", { skipErrorMessage: true });
+const ONBOARDING_TTL_MS = 30_000;
+let cachedOnboarding: { tokenKey: string; data: OnboardingStatus; at: number } | null = null;
+let inFlightOnboarding: { tokenKey: string; promise: Promise<OnboardingStatus> } | null = null;
+
+function currentTokenKey(): string {
+  try {
+    return typeof localStorage !== "undefined" ? localStorage.getItem("gaitlogic_access_token") || "" : "";
+  } catch {
+    return "";
+  }
 }
 
-export function skipOnboarding() {
-  return request.post<OnboardingStatus>("/onboarding/skip", {}, { skipErrorMessage: true });
+export function invalidateOnboardingCache() {
+  cachedOnboarding = null;
+  inFlightOnboarding = null;
 }
 
-export function reopenOnboarding() {
-  return request.post<OnboardingStatus>("/onboarding/reopen", {}, { skipErrorMessage: true });
+export function getOnboardingStatus(options?: { force?: boolean }): Promise<OnboardingStatus> {
+  const force = options?.force === true;
+  const tokenKey = currentTokenKey();
+  if (!tokenKey) {
+    invalidateOnboardingCache();
+    return request.get<OnboardingStatus>("/onboarding/status", { skipErrorMessage: true });
+  }
+  if (
+    !force &&
+    cachedOnboarding &&
+    cachedOnboarding.tokenKey === tokenKey &&
+    Date.now() - cachedOnboarding.at < ONBOARDING_TTL_MS
+  ) {
+    return Promise.resolve(cachedOnboarding.data);
+  }
+  if (!force && inFlightOnboarding && inFlightOnboarding.tokenKey === tokenKey) {
+    return inFlightOnboarding.promise;
+  }
+  const promise = request
+    .get<OnboardingStatus>("/onboarding/status", { skipErrorMessage: true })
+    .then((data) => {
+      if (currentTokenKey() === tokenKey) {
+        cachedOnboarding = { tokenKey, data, at: Date.now() };
+      }
+      return data;
+    })
+    .finally(() => {
+      if (inFlightOnboarding?.promise === promise) inFlightOnboarding = null;
+    });
+  inFlightOnboarding = { tokenKey, promise };
+  return promise;
+}
+
+export async function skipOnboarding() {
+  invalidateOnboardingCache();
+  const data = await request.post<OnboardingStatus>("/onboarding/skip", {}, { skipErrorMessage: true });
+  const tokenKey = currentTokenKey();
+  if (tokenKey) cachedOnboarding = { tokenKey, data, at: Date.now() };
+  return data;
+}
+
+export async function reopenOnboarding() {
+  invalidateOnboardingCache();
+  const data = await request.post<OnboardingStatus>("/onboarding/reopen", {}, { skipErrorMessage: true });
+  const tokenKey = currentTokenKey();
+  if (tokenKey) cachedOnboarding = { tokenKey, data, at: Date.now() };
+  return data;
 }

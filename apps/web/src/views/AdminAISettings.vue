@@ -201,7 +201,7 @@ onMounted(loadSettings);
 }
 
 .admin-hero span {
-  color: #1976d2;
+  color: var(--vivid);
   font-size: 13px;
   font-weight: 700;
 }
@@ -209,14 +209,14 @@ onMounted(loadSettings);
 .admin-hero h2,
 .footer-panel h3 {
   margin: 6px 0 0;
-  color: #172033;
+  color: var(--ink);
 }
 
 .admin-hero p,
 .footer-panel p,
 .panel-head p {
   margin: 6px 0 0;
-  color: #667085;
+  color: var(--mut);
 }
 
 .settings-grid {
@@ -235,7 +235,7 @@ onMounted(loadSettings);
 
 .panel-head h3 {
   margin: 0;
-  color: #172033;
+  color: var(--ink);
   font-size: 18px;
 }
 

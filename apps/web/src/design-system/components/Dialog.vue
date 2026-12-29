@@ -5,7 +5,7 @@
         v-if="modelValue"
         class="gl-dialog-overlay"
         role="presentation"
-        @click.self="close"
+        @click.self="onOverlayClick"
       >
         <GlassSurface
           class="gl-dialog-panel"
@@ -45,11 +45,13 @@ const props = withDefaults(
     title?: string
     width?: string
     closeOnEsc?: boolean
+    closeOnOverlay?: boolean
   }>(),
   {
     title: '',
     width: '540px',
     closeOnEsc: true,
+    closeOnOverlay: true,
   },
 )
 
@@ -57,6 +59,12 @@ const emit = defineEmits<{
   'update:modelValue': [value: boolean]
   close: []
 }>()
+
+let previouslyFocused: HTMLElement | null = null
+
+function onOverlayClick() {
+  if (props.closeOnOverlay) close()
+}
 
 function close() {
   emit('update:modelValue', false)
@@ -74,9 +82,15 @@ watch(
   (open) => {
     if (typeof window === 'undefined') return
     if (open) {
+      previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null
       window.addEventListener('keydown', onKeydown)
     } else {
       window.removeEventListener('keydown', onKeydown)
+      const prev = previouslyFocused
+      previouslyFocused = null
+      if (prev && typeof prev.focus === 'function') {
+        window.requestAnimationFrame(() => prev.focus({ preventScroll: true }))
+      }
     }
   },
   { immediate: true },

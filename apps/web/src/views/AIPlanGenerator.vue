@@ -41,7 +41,10 @@
         <p v-if="!trainingBasis?.complete_for_recorded_data || trainingBasis?.recent_4w_avg_recorded_km === null" class="context-warning">训练基础部分缺失：未记录周不按零处理，待关联或缺失距离不用于完整跑量推断。</p>
         <p v-if="planContext.runner_facts.recovery?.missing_fields?.length" class="form-help">恢复缺口：{{ planContext.runner_facts.recovery.missing_fields.join('、') }}。缺少单项指标不等于无法制定计划。</p>
         <details><summary>查看来源与统计限制</summary><p v-for="text in trainingBasis?.limitations || []" :key="text" class="form-help">{{ text }}</p></details>
-        <el-button :disabled="!Object.keys(acceptedMileage(planContext)).length || generating" @click="acceptContextMileage">确认采用跑量到表单</el-button>
+        <div class="context-actions">
+          <el-button :disabled="!Object.keys(acceptedMileage(planContext)).length || generating" @click="acceptContextMileage">采用统计跑量到表单</el-button>
+          <el-button v-if="previousMileageSnapshot" link type="primary" :disabled="generating" @click="restorePreviousMileage">恢复填前数值</el-button>
+        </div>
       </template>
       <p v-else-if="contextError" class="context-warning">{{ contextError }}。仍可手动填写；关闭“结合已有训练数据”后可使用纯表单生成。</p>
       <el-checkbox v-model="form.use_training_context" :disabled="generating">生成时结合已有训练数据（重新读取，不用旧快照覆盖手动表单）</el-checkbox>
@@ -58,173 +61,239 @@
         </div>
 
         <el-form label-position="top" class="ai-form">
-          <div class="form-row">
-            <el-form-item label="近期参考距离">
-              <el-select v-model="form.recent_pb_distance" clearable style="width: 100%">
-                <el-option
-                  v-for="item in distanceOptions"
-                  :key="item.value"
-                  :label="item.label"
-                  :value="item.value"
+          <nav class="wizard-steps" aria-label="生成计划步骤">
+            <button
+              type="button"
+              class="wizard-step"
+              :class="{ 'is-active': wizardStep === 1, 'is-done': wizardStep > 1 }"
+              @click="wizardStep = 1"
+            >
+              <span class="wizard-step__num">1</span>
+              <span>目标与周期</span>
+            </button>
+            <button
+              type="button"
+              class="wizard-step"
+              :class="{ 'is-active': wizardStep === 2, 'is-done': wizardStep > 2 }"
+              @click="wizardStep = 2"
+            >
+              <span class="wizard-step__num">2</span>
+              <span>跑量与基础</span>
+            </button>
+            <button
+              type="button"
+              class="wizard-step"
+              :class="{ 'is-active': wizardStep === 3 }"
+              @click="wizardStep = 3"
+            >
+              <span class="wizard-step__num">3</span>
+              <span>伤病与偏好</span>
+            </button>
+          </nav>
+
+          <!-- Step 1: Goal & Cycle -->
+          <div v-show="wizardStep === 1" class="wizard-pane">
+            <div class="form-row">
+              <el-form-item label="目标距离">
+                <el-select v-model="form.target_distance" style="width: 100%">
+                  <el-option v-for="item in distanceOptions" :key="item.value" :label="item.label" :value="item.value" />
+                </el-select>
+              </el-form-item>
+              <el-form-item label="目标成绩">
+                <el-input
+                  v-model="targetResultInput"
+                  clearable
+                  placeholder="例如 1:55:00 或 50:00"
+                  @blur="normalizeTargetResult"
                 />
-              </el-select>
-            </el-form-item>
-            <el-form-item label="近期参考成绩">
-              <el-time-picker
-                v-model="form.recent_pb_result"
-                value-format="HH:mm:ss"
-                format="HH:mm:ss"
-                :default-value="new Date(2000, 0, 1, 0, 0, 0)"
-                placeholder="例如 00:25:00"
-                style="width: 100%"
-              />
-            </el-form-item>
-          </div>
+                <div v-if="targetResultParsed.error" class="form-help form-help--err">{{ targetResultParsed.error }}</div>
+                <div v-else-if="targetResultParsed.label" class="form-help form-help--accent">已识别为 {{ targetResultParsed.label }}</div>
+                <div v-else class="form-help">目标过于激进时，系统会保留目标，但会在计划中提示风险。</div>
+              </el-form-item>
+            </div>
 
-          <div class="form-row">
-            <el-form-item label="当前周跑量 km">
-              <el-input-number v-model="form.current_weekly_mileage_km" :min="0" :max="300" style="width: 100%" />
-              <div class="form-help">请填写你最近能够稳定完成的周跑量，而不是历史最高周跑量。</div>
-              <div class="form-help">{{ mileageSource(form.current_weekly_mileage_km,acceptedValues.current_weekly_mileage_km) }}</div>
-            </el-form-item>
-            <el-form-item label="最近 4 周平均跑量 km">
-              <el-input-number v-model="form.recent_4w_avg_mileage_km" :min="0" :max="300" style="width: 100%" />
-              <div class="form-help">{{ mileageSource(form.recent_4w_avg_mileage_km,acceptedValues.recent_4w_avg_mileage_km) }}</div>
-            </el-form-item>
-          </div>
+            <div class="form-row">
+              <el-form-item label="目标赛事日期">
+                <el-date-picker
+                  v-model="form.target_race_date"
+                  value-format="YYYY-MM-DD"
+                  :disabled-date="disableTargetRaceDate"
+                  style="width: 100%"
+                  @change="syncWeeksFromRace"
+                />
+              </el-form-item>
+              <el-form-item label="计划开始日期">
+                <el-date-picker
+                  v-model="form.plan_start_date"
+                  value-format="YYYY-MM-DD"
+                  :disabled-date="disablePlanStartDate"
+                  style="width: 100%"
+                  @change="syncWeeksFromRace"
+                />
+              </el-form-item>
+            </div>
 
-          <div class="form-row">
-            <el-form-item label="每周可训练天数">
-              <el-input-number v-model="form.available_training_days_per_week" :min="1" :max="7" style="width: 100%" />
-            </el-form-item>
-            <el-form-item label="目标距离">
-              <el-select v-model="form.target_distance" style="width: 100%">
-                <el-option v-for="item in distanceOptions" :key="item.value" :label="item.label" :value="item.value" />
-              </el-select>
-            </el-form-item>
-          </div>
-
-          <div class="form-row">
-            <el-form-item label="目标成绩">
-              <el-time-picker
-                v-model="form.target_result"
-                value-format="HH:mm:ss"
-                format="HH:mm:ss"
-                :default-value="new Date(2000, 0, 1, 0, 0, 0)"
-                placeholder="例如 02:00:00"
-                style="width: 100%"
-              />
-              <div class="form-help">目标过于激进时，系统会保留目标，但会在计划中提示风险。</div>
-            </el-form-item>
-            <el-form-item label="目标赛事日期">
-              <el-date-picker
-                v-model="form.target_race_date"
-                value-format="YYYY-MM-DD"
-                :disabled-date="disableTargetRaceDate"
-                style="width: 100%"
-                @change="syncWeeksFromRace"
-              />
-            </el-form-item>
-          </div>
-
-          <el-form-item label="伤病说明">
-            <el-input
-              v-model="form.injury_notes"
-              type="textarea"
-              :rows="2"
-              placeholder="例如：左小腿偶有紧张，无明显疼痛"
-            />
-            <div class="form-help">如有持续疼痛或明确伤病，请优先接受专业评估，AI 计划不替代医疗建议。</div>
-          </el-form-item>
-
-          <div class="form-row">
-            <el-form-item label="计划开始日期">
-              <el-date-picker
-                v-model="form.plan_start_date"
-                value-format="YYYY-MM-DD"
-                :disabled-date="disablePlanStartDate"
-                style="width: 100%"
-                @change="syncWeeksFromRace"
-              />
-            </el-form-item>
             <el-form-item label="计划周数">
               <el-input-number v-model="form.plan_weeks" :min="1" :max="16" style="width: 100%" />
               <div class="form-help">每周从计划开始日起连续计算7天；最后一周可提前截止到比赛日。</div>
               <el-button v-if="form.target_race_date" link type="primary" :disabled="generating" @click="syncWeeksFromRace">按赛事匹配周数</el-button>
             </el-form-item>
+
+            <div class="date-summary" :class="{ invalid: Boolean(dateConstraintError) }">
+              <div class="date-summary-main">
+                <span class="label">计划结束日</span>
+                <strong>{{ planEndDate || "未计算" }}</strong>
+              </div>
+              <div class="date-summary-meta">
+                <span v-if="raceGapText">{{ raceGapText }}</span>
+                <span v-if="dateConstraintError">{{ dateConstraintError }}</span>
+              </div>
+            </div>
           </div>
 
-          <div class="date-summary" :class="{ invalid: Boolean(dateConstraintError) }">
-            <div class="date-summary-main">
-              <span class="label">计划结束日</span>
-              <strong>{{ planEndDate || "未计算" }}</strong>
+          <!-- Step 2: Mileage & Fitness Basis -->
+          <div v-show="wizardStep === 2" class="wizard-pane">
+            <div v-if="autoPrefilled" class="prefill-banner">
+              <span>已按近 4 周记录自动预填跑量，可直接修改。</span>
+              <el-button link type="primary" :disabled="generating" @click="restorePreviousMileage">恢复默认</el-button>
             </div>
-            <div class="date-summary-meta">
-              <span v-if="raceGapText">{{ raceGapText }}</span>
-              <span v-if="dateConstraintError">{{ dateConstraintError }}</span>
-            </div>
-          </div>
 
-          <el-collapse class="advanced-collapse">
-            <el-collapse-item title="高级设置" name="advanced">
-              <div class="form-row">
-                <el-form-item label="跑者水平">
-                  <el-select v-model="form.runner_level" style="width: 100%">
-                    <el-option label="初级" value="beginner" />
-                    <el-option label="进阶" value="intermediate" />
-                    <el-option label="严肃跑者" value="advanced" />
-                  </el-select>
-                </el-form-item>
-                <el-form-item label="强度风格">
-                  <el-select v-model="form.intensity_style" style="width: 100%">
-                    <el-option label="保守" value="conservative" />
-                    <el-option label="标准" value="standard" />
-                    <el-option label="积极" value="aggressive" />
-                  </el-select>
-                </el-form-item>
-              </div>
-              <div class="form-row">
-                <el-form-item label="目标赛事名称">
-                  <el-input v-model="form.target_race_name" placeholder="目标赛事名称" />
-                </el-form-item>
-                <el-form-item label="是否可以双跑">
-                  <el-switch v-model="form.can_double_run" active-text="可以" inactive-text="不可以" />
-                </el-form-item>
-              </div>
-              <el-form-item label="固定休息日">
-                <el-select v-model="form.fixed_rest_days" multiple clearable style="width: 100%">
-                  <el-option v-for="day in weekDays" :key="day" :label="day" :value="day" />
+            <div class="form-row">
+              <el-form-item label="当前周跑量 km">
+                <el-input-number
+                  v-model="form.current_weekly_mileage_km"
+                  :min="0"
+                  :max="300"
+                  style="width: 100%"
+                  @change="mileageTouched = true; autoPrefilled = false"
+                />
+                <div class="form-help">请填写你最近能够稳定完成的周跑量，而不是历史最高周跑量。</div>
+                <div class="form-help">{{ mileageSource(form.current_weekly_mileage_km,acceptedValues.current_weekly_mileage_km) }}</div>
+              </el-form-item>
+              <el-form-item label="最近 4 周平均跑量 km">
+                <el-input-number
+                  v-model="form.recent_4w_avg_mileage_km"
+                  :min="0"
+                  :max="300"
+                  style="width: 100%"
+                  @change="mileageTouched = true; autoPrefilled = false"
+                />
+                <div class="form-help">{{ mileageSource(form.recent_4w_avg_mileage_km,acceptedValues.recent_4w_avg_mileage_km) }}</div>
+              </el-form-item>
+            </div>
+
+            <div class="form-row">
+              <el-form-item label="每周可训练天数">
+                <el-input-number v-model="form.available_training_days_per_week" :min="1" :max="7" style="width: 100%" />
+              </el-form-item>
+              <el-form-item label="近期参考距离">
+                <el-select v-model="form.recent_pb_distance" clearable style="width: 100%">
+                  <el-option
+                    v-for="item in distanceOptions"
+                    :key="item.value"
+                    :label="item.label"
+                    :value="item.value"
+                  />
                 </el-select>
               </el-form-item>
-              <el-form-item label="每日可用时间（分钟，留空表示未限制；0表示不训练）"><div class="daily-time-grid"><label v-for="day in weekDays" :key="day">{{ day }}<el-input-number v-model="dailyMinutes[day]" :aria-label="`${day}可用分钟`" :min="0" :max="600" :controls="false" placeholder="不限" /></label></div></el-form-item>
-              <el-form-item label="长距离偏好日（软偏好）"><el-select v-model="form.long_run_preferred_day" clearable><el-option v-for="day in weekDays" :key="day" :value="day" :label="day" /></el-select></el-form-item>
-              <el-form-item label="不希望出现的课型（硬约束）"><el-select v-model="form.excluded_workout_types" multiple clearable><el-option v-for="type in ['REC','E','LSD','M','T1','T2','I','R','Mixed']" :key="type" :value="type" :label="type" /></el-select></el-form-item>
-              <el-form-item label="训练偏好 / 训练哲学">
-                <el-input
-                  v-model="form.training_preferences"
-                  type="textarea"
-                  :rows="3"
-                  placeholder="例如：偏丹尼尔斯体系；二四日关键课；不做激进双阈值；长距离希望保守推进"
-                />
-              </el-form-item>
-              <el-form-item label="包含配速建议">
-                <el-switch v-model="form.include_pace_guidance" />
-              </el-form-item>
-              <router-link class="preference-link" to="/ai-coach-preference">打开 AI 教练偏好配置</router-link>
-            </el-collapse-item>
-          </el-collapse>
+            </div>
+
+            <el-form-item label="近期参考成绩">
+              <el-input
+                v-model="recentPbInput"
+                clearable
+                placeholder="例如 25:00 或 1:52:30"
+                @blur="normalizeRecentPb"
+              />
+              <div v-if="recentPbParsed.error" class="form-help form-help--err">{{ recentPbParsed.error }}</div>
+              <div v-else-if="recentPbParsed.label" class="form-help form-help--accent">已识别为 {{ recentPbParsed.label }}</div>
+            </el-form-item>
+          </div>
+
+          <!-- Step 3: Injury & Advanced Preferences -->
+          <div v-show="wizardStep === 3" class="wizard-pane">
+            <el-form-item label="伤病说明">
+              <el-input
+                v-model="form.injury_notes"
+                type="textarea"
+                :rows="2"
+                placeholder="例如：左小腿偶有紧张，无明显疼痛"
+              />
+              <div class="form-help">如有持续疼痛或明确伤病，请优先接受专业评估，AI 计划不替代医疗建议。</div>
+            </el-form-item>
+
+            <el-collapse class="advanced-collapse">
+              <el-collapse-item title="高级设置" name="advanced">
+                <div class="form-row">
+                  <el-form-item label="跑者水平">
+                    <el-select v-model="form.runner_level" style="width: 100%">
+                      <el-option label="初级" value="beginner" />
+                      <el-option label="进阶" value="intermediate" />
+                      <el-option label="严肃跑者" value="advanced" />
+                    </el-select>
+                  </el-form-item>
+                  <el-form-item label="强度风格">
+                    <el-select v-model="form.intensity_style" style="width: 100%">
+                      <el-option label="保守" value="conservative" />
+                      <el-option label="标准" value="standard" />
+                      <el-option label="积极" value="aggressive" />
+                    </el-select>
+                  </el-form-item>
+                </div>
+                <div class="form-row">
+                  <el-form-item label="目标赛事名称">
+                    <el-input v-model="form.target_race_name" placeholder="目标赛事名称" />
+                  </el-form-item>
+                  <el-form-item label="是否可以双跑">
+                    <el-switch v-model="form.can_double_run" active-text="可以" inactive-text="不可以" />
+                  </el-form-item>
+                </div>
+                <el-form-item label="固定休息日">
+                  <el-select v-model="form.fixed_rest_days" multiple clearable style="width: 100%">
+                    <el-option v-for="day in weekDays" :key="day" :label="day" :value="day" />
+                  </el-select>
+                </el-form-item>
+                <el-form-item label="每日可用时间（分钟，留空表示未限制；0表示不训练）"><div class="daily-time-grid"><label v-for="day in weekDays" :key="day">{{ day }}<el-input-number v-model="dailyMinutes[day]" :aria-label="`${day}可用分钟`" :min="0" :max="600" :controls="false" placeholder="不限" /></label></div></el-form-item>
+                <el-form-item label="长距离偏好日（软偏好）"><el-select v-model="form.long_run_preferred_day" clearable><el-option v-for="day in weekDays" :key="day" :value="day" :label="day" /></el-select></el-form-item>
+                <el-form-item label="不希望出现的课型（硬约束）"><el-select v-model="form.excluded_workout_types" multiple clearable><el-option v-for="type in ['REC','E','LSD','M','T1','T2','I','R','Mixed']" :key="type" :value="type" :label="type" /></el-select></el-form-item>
+                <el-form-item label="训练偏好 / 训练哲学">
+                  <el-input
+                    v-model="form.training_preferences"
+                    type="textarea"
+                    :rows="3"
+                    placeholder="例如：偏丹尼尔斯体系；二四日关键课；不做激进双阈值；长距离希望保守推进"
+                  />
+                </el-form-item>
+                <el-form-item label="包含配速建议">
+                  <el-switch v-model="form.include_pace_guidance" />
+                </el-form-item>
+                <router-link class="preference-link" to="/ai-coach-preference">打开 AI 教练偏好配置</router-link>
+              </el-collapse-item>
+            </el-collapse>
+          </div>
 
           <el-alert v-if="generationError" class="generation-error" :title="generationError" type="error" :closable="false" show-icon role="alert" />
           <div class="form-actions">
-            <el-button
-              type="primary"
-              :loading="generating"
-              :disabled="generating || assessing || !quota?.can_generate || Boolean(dateConstraintError)"
-              @click="generate"
-            >
-              生成草稿
-            </el-button>
-            <el-button :disabled="generating" @click="loadAll">刷新额度/草稿</el-button>
+            <template v-if="wizardStep === 1">
+              <el-button :disabled="generating" @click="generate">直接生成草稿</el-button>
+              <el-button type="primary" @click="wizardStep = 2">下一步：跑量与基础</el-button>
+            </template>
+            <template v-else-if="wizardStep === 2">
+              <el-button @click="wizardStep = 1">上一步</el-button>
+              <el-button type="primary" @click="wizardStep = 3">下一步：伤病与偏好</el-button>
+            </template>
+            <template v-else>
+              <el-button :disabled="generating" @click="wizardStep = 2">上一步</el-button>
+              <el-button :disabled="generating" @click="loadAll">刷新额度/草稿</el-button>
+              <el-button
+                type="primary"
+                :loading="generating"
+                :disabled="generating || assessing || !quota?.can_generate || Boolean(dateConstraintError)"
+                @click="generate"
+              >
+                生成草稿
+              </el-button>
+            </template>
           </div>
         </el-form>
       </article>
@@ -255,7 +324,7 @@
               :title="currentDraft.risk_notes.join('；')"
             />
           </div>
-          <details v-if="currentDraft.plan_context" class="context-assessment"><summary>本次生成依据与约束</summary><p>生成时快照：{{ currentDraft.plan_context.as_of_date }}，不是最新恢复结论。</p><template v-if="currentDraft.plan_context.hard_constraints"><p>每周最多 {{ currentDraft.plan_context.hard_constraints.available_training_days_per_week }} 天；固定休息日：{{ currentDraft.plan_context.hard_constraints.fixed_rest_days.join('、') || '未指定' }}；双跑：{{ currentDraft.plan_context.hard_constraints.can_double_run ? '允许' : '不允许' }}。</p><p>每日时间上限：{{ JSON.stringify(currentDraft.plan_context.hard_constraints.daily_available_minutes) }} 分钟；禁用课型：{{ currentDraft.plan_context.hard_constraints.excluded_workout_types.join('、') || '未指定' }}。</p></template><p v-for="issue in currentDraft.plan_context.feasibility" :key="issue.code">{{ issue.message }}</p></details>
+          <details v-if="currentDraft.plan_context" class="context-assessment"><summary>本次生成依据与约束</summary><p>生成时快照：{{ currentDraft.plan_context.as_of_date }}，不是最新恢复结论。</p><template v-if="currentDraft.plan_context.hard_constraints"><p>每周最多 {{ currentDraft.plan_context.hard_constraints.available_training_days_per_week }} 天；固定休息日：{{ currentDraft.plan_context.hard_constraints.fixed_rest_days.join('、') || '未指定' }}；双跑：{{ currentDraft.plan_context.hard_constraints.can_double_run ? '允许' : '不允许' }}。</p><p>每日时间上限：{{ formatDailyAvailableMinutes(currentDraft.plan_context.hard_constraints.daily_available_minutes) }}；禁用课型：{{ currentDraft.plan_context.hard_constraints.excluded_workout_types.join('、') || '未指定' }}。</p></template><p v-for="issue in currentDraft.plan_context.feasibility" :key="issue.code">{{ issue.message }}</p></details>
           <details v-if="currentDraft.prescription_validation" class="context-assessment" open>
             <summary>训练处方校验</summary>
             <p>{{ currentDraft.prescription_validation.status === 'STRUCTURED_CHECKED'
@@ -297,7 +366,7 @@
               <el-table-column prop="weekday" label="星期" width="70" />
               <el-table-column prop="planned_content" label="训练内容" min-width="220" show-overflow-tooltip />
               <el-table-column prop="focus_note" label="训练目的 / 执行提示" min-width="220" show-overflow-tooltip />
-              <el-table-column label="km" width="110"><template #default="{ row }">{{ row.planned_distance_km ?? '—' }}{{ row.prescription_totals?.distance_m.kind === 'ESTIMATED' ? '（估算）' : '' }}</template></el-table-column>
+              <el-table-column label="km" width="110" align="right"><template #default="{ row }">{{ row.planned_distance_km ?? '—' }}{{ row.prescription_totals?.distance_m.kind === 'ESTIMATED' ? '（估算）' : '' }}</template></el-table-column>
               <el-table-column prop="main_type_raw" label="类型" width="80" />
               <el-table-column prop="target_pace_text" label="目标配速" width="130" show-overflow-tooltip />
             </el-table>
@@ -307,7 +376,7 @@
               <el-table :data="group.items" size="small">
                 <el-table-column prop="workout_date" label="日期" width="110" />
                 <el-table-column prop="planned_content" label="训练内容" min-width="260" show-overflow-tooltip />
-                <el-table-column label="km" width="110"><template #default="{ row }">{{ row.planned_distance_km ?? '—' }}{{ row.prescription_totals?.distance_m.kind === 'ESTIMATED' ? '（估算）' : '' }}</template></el-table-column>
+                <el-table-column label="km" width="110" align="right"><template #default="{ row }">{{ row.planned_distance_km ?? '—' }}{{ row.prescription_totals?.distance_m.kind === 'ESTIMATED' ? '（估算）' : '' }}</template></el-table-column>
                 <el-table-column prop="main_type_raw" label="类型" width="80" />
               </el-table>
             </el-collapse-item>
@@ -357,10 +426,11 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from "vue";
+import { computed, onMounted, reactive, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { Download } from "@element-plus/icons-vue";
+import { formatSecondsToInput, parseFlexibleDuration } from "@/utils/durationFormat";
 
 import {
   applyAIPlanDraft,
@@ -429,18 +499,78 @@ const dailyMinutes=reactive<Record<string,number|undefined>>({});
 const planContext=ref<PlanContext|null>(null),assessment=ref<PlanContext|null>(null);
 const contextLoading=ref(false),contextError=ref('');
 const acceptedValues=ref<Record<string,number>>({});
+const previousMileageSnapshot=ref<{current_weekly_mileage_km:number;recent_4w_avg_mileage_km:number;acceptedValues:Record<string,number>}|null>(null);
+const wizardStep=ref<1|2|3>(1);
+const mileageTouched=ref(false);
+const autoPrefilled=ref(false);
+const targetResultInput=ref('');
+const recentPbInput=ref('');
+const targetResultParsed=computed(()=>parseFlexibleDuration(targetResultInput.value));
+const recentPbParsed=computed(()=>parseFlexibleDuration(recentPbInput.value));
+watch(targetResultInput,(val)=>{
+  const parsed=parseFlexibleDuration(val);
+  form.target_result=!val.trim()?null:(parsed.error?form.target_result:parsed.normalized);
+});
+watch(recentPbInput,(val)=>{
+  const parsed=parseFlexibleDuration(val);
+  form.recent_pb_result=!val.trim()?null:(parsed.error?form.recent_pb_result:parsed.normalized);
+});
+function normalizeTargetResult(){
+  if(targetResultParsed.value.seconds&&!targetResultParsed.value.error){
+    targetResultInput.value=formatSecondsToInput(targetResultParsed.value.seconds);
+  }
+}
+function normalizeRecentPb(){
+  if(recentPbParsed.value.seconds&&!recentPbParsed.value.error){
+    recentPbInput.value=formatSecondsToInput(recentPbParsed.value.seconds);
+  }
+}
 const trainingBasis=computed(()=>planContext.value?.runner_facts.training);
 function formatResult(seconds:number){return `${Math.floor(seconds/3600)}:${String(Math.floor(seconds/60)%60).padStart(2,'0')}:${String(seconds%60).padStart(2,'0')}`;}
+function formatDailyAvailableMinutes(map?:Record<string,number>|null){
+  if(!map)return '未限制';
+  const entries=Object.entries(map).filter(([,v])=>typeof v==='number');
+  if(!entries.length)return '未限制';
+  return entries.map(([day,val])=>`${day} ${val} 分钟`).join('、');
+}
 async function loadRunnerContext(){
   contextLoading.value=true;contextError.value='';
-  try{planContext.value=await getAIPlanContext();}catch{contextError.value='暂未获取训练基础，可重试';}finally{contextLoading.value=false;}
+  try{
+    planContext.value=await getAIPlanContext();
+    if(planContext.value && !mileageTouched.value && !autoPrefilled.value){
+      const values=acceptedMileage(planContext.value);
+      if(Object.keys(values).length){
+        previousMileageSnapshot.value={
+          current_weekly_mileage_km:form.current_weekly_mileage_km,
+          recent_4w_avg_mileage_km:form.recent_4w_avg_mileage_km,
+          acceptedValues:{...acceptedValues.value},
+        };
+        Object.assign(form,values);
+        acceptedValues.value=values;
+        autoPrefilled.value=true;
+      }
+    }
+  }catch{contextError.value='暂未获取训练基础，可重试';}finally{contextLoading.value=false;}
 }
-async function acceptContextMileage(){
+function acceptContextMileage(){
   if(!planContext.value)return;
   const values=acceptedMileage(planContext.value);
   if(!Object.keys(values).length)return;
-  try{await ElMessageBox.confirm('将覆盖表单中对应的跑量字段。每周训练天数、目标和其他约束不会改变，是否继续？','确认使用已记录跑量',{confirmButtonText:'采用统计值',cancelButtonText:'保留手动输入'});}catch{return;}
-  Object.assign(form,values);acceptedValues.value=values;
+  previousMileageSnapshot.value={
+    current_weekly_mileage_km:form.current_weekly_mileage_km,
+    recent_4w_avg_mileage_km:form.recent_4w_avg_mileage_km,
+    acceptedValues:{...acceptedValues.value},
+  };
+  Object.assign(form,values);acceptedValues.value=values;autoPrefilled.value=false;
+  ElMessage.success('已填入近 4 周统计跑量，可随时恢复填前数值');
+}
+function restorePreviousMileage(){
+  if(!previousMileageSnapshot.value)return;
+  form.current_weekly_mileage_km=previousMileageSnapshot.value.current_weekly_mileage_km;
+  form.recent_4w_avg_mileage_km=previousMileageSnapshot.value.recent_4w_avg_mileage_km;
+  acceptedValues.value=previousMileageSnapshot.value.acceptedValues;
+  previousMileageSnapshot.value=null;
+  autoPrefilled.value=false;
 }
 function generationPayload():AIPlanGeneratePayload{const minutes:Record<string,number>={};for(const [day,value] of Object.entries(dailyMinutes))if(typeof value==='number')minutes[day]=value;return {...form,require_structured_prescription:true,daily_available_minutes:minutes,recent_pb_distance:form.recent_pb_distance || null,recent_pb_result:form.recent_pb_result || null,injury_notes:form.injury_notes || null,training_preferences:form.training_preferences || null,target_race_name:form.target_race_name || null,target_race_date:form.target_race_date || null,target_result:form.target_result || null,long_run_preferred_day:form.long_run_preferred_day || null};}
 
@@ -639,14 +769,17 @@ async function apply(id: number,activate=true) {
       return;
     }
     const needsConfirm = validation.evaluation.final_action === "require_user_review";
-    if (needsConfirm) {
-      await ElMessageBox.confirm(
-        validation.message || "规则校验提示该计划需要二次确认。确认后仍可应用，但建议先检查关键课和恢复安排。",
-        "应用前规则校验",
-        { confirmButtonText: "确认应用", cancelButtonText: "返回检查", type: "warning" },
-      );
-    }
-    await ElMessageBox.confirm(activate?'保存并启用新周期。已有启用周期时不会自动替换，请先结束原周期。':'保存为正式周期草稿，暂不启用。','确认计划应用',{confirmButtonText:activate?'保存并启用':'仅保存',cancelButtonText:'返回预览'});
+    const actionSummary = activate
+      ? "保存并启用新周期。已有启用周期时不会自动替换，请先结束原周期。"
+      : "保存为正式周期草稿，暂不启用。";
+    const confirmMessage = needsConfirm
+      ? `${validation.message || "规则校验提示该计划需要二次确认，建议先检查关键课和恢复安排。"}\n\n${actionSummary}`
+      : actionSummary;
+    await ElMessageBox.confirm(confirmMessage, needsConfirm ? "规则校验与计划应用确认" : "确认计划应用", {
+      confirmButtonText: activate ? "保存并启用" : "仅保存",
+      cancelButtonText: "返回预览",
+      type: needsConfirm ? "warning" : "info",
+    });
     const result = await applyAIPlanDraft(id, needsConfirm,activate);
     if(activate && (!result.activated || result.cycle_status!=='active'))throw new Error('服务端未确认周期已启用，请检查计划状态。');
     trackUsageEvent("ai_plan_applied", { draft_id: id, cycle_id: result.cycle_id });
@@ -660,6 +793,20 @@ async function apply(id: number,activate=true) {
 }
 
 async function reject(id: number) {
+  try {
+    await ElMessageBox.confirm(
+      "拒绝后该草稿将被标记为已拒绝且无法直接应用（已消耗的生成额度不会退回）。确认拒绝吗？",
+      "拒绝草稿",
+      {
+        type: "warning",
+        confirmButtonText: "确认拒绝",
+        cancelButtonText: "保留草稿",
+        confirmButtonClass: "el-button--danger",
+      },
+    );
+  } catch {
+    return;
+  }
   const result = await rejectAIPlanDraft(id);
   ElMessage.success(result.message);
   await loadAll();
@@ -693,7 +840,7 @@ onMounted(()=>{void loadAll();void loadRunnerContext();});
 </script>
 
 <style scoped>
-.context-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:14px 0}.context-metrics span,.context-metrics strong{display:block}.context-metrics span{font-size:12px;color:#667085}.context-metrics strong{font-size:18px;margin-top:6px;color:#243b53}.context-warning{font-size:13px;line-height:1.7;color:#996016}.context-assessment{padding:12px;background:#f8fafc;margin-top:12px;border-radius:8px;font-size:13px;line-height:1.7}.daily-time-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;width:100%}.daily-time-grid label{display:grid;gap:4px;font-size:12px}.daily-time-grid :deep(.el-input-number){width:100%}.plan-context-panel>.el-checkbox{display:flex;white-space:normal;height:auto;min-height:44px;margin-top:12px}.plan-context-panel :deep(.el-checkbox__label){white-space:normal;line-height:1.6}.plan-context-panel details{font-size:13px;margin:10px 0}.plan-context-panel summary{cursor:pointer}@media(max-width:640px){.context-metrics{grid-template-columns:1fr 1fr}.daily-time-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.plan-context-panel .panel-head{align-items:flex-start;flex-direction:column}}
+.context-actions{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin-top:8px}.context-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:14px 0}.context-metrics span,.context-metrics strong{display:block}.context-metrics span{font-size:12px;color:var(--mut)}.context-metrics strong{font-size:18px;margin-top:6px;color:var(--ink)}.context-warning{font-size:13px;line-height:1.7;color:var(--warn)}.context-assessment{padding:12px;background:var(--wash);margin-top:12px;border-radius:var(--radius-sm);font-size:13px;line-height:1.7}.daily-time-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;width:100%}.daily-time-grid label{display:grid;gap:4px;font-size:12px}.daily-time-grid :deep(.el-input-number){width:100%}.plan-context-panel>.el-checkbox{display:flex;white-space:normal;height:auto;min-height:44px;margin-top:12px}.plan-context-panel :deep(.el-checkbox__label){white-space:normal;line-height:1.6}.plan-context-panel details{font-size:13px;margin:10px 0}.plan-context-panel summary{cursor:pointer}@media(max-width:640px){.context-metrics{grid-template-columns:1fr 1fr}.daily-time-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.plan-context-panel .panel-head{align-items:flex-start;flex-direction:column}}
 .ai-plan-page .panel {
   padding: 22px;
 }
@@ -718,17 +865,17 @@ onMounted(()=>{void loadAll();void loadRunnerContext();});
   gap: 16px;
   width: min(460px, 100%);
   padding: 24px;
-  border: 1px solid #d7e7f4;
-  border-radius: 8px;
-  background: #ffffff;
-  box-shadow: 0 24px 70px rgba(15, 23, 42, 0.28);
+  border: 1px solid color-mix(in srgb, var(--vivid) 24%, var(--edge));
+  border-radius: var(--radius-md);
+  background: var(--paper);
+  box-shadow: var(--sh-pop);
 }
 
 .generation-spinner {
   width: 42px;
   height: 42px;
-  border: 4px solid #d7e7f4;
-  border-top-color: #1976d2;
+  border: 4px solid var(--wash);
+  border-top-color: var(--vivid);
   border-radius: 50%;
   animation: generation-spin 1.6s linear infinite;
 }
@@ -740,14 +887,14 @@ onMounted(()=>{void loadAll();void loadRunnerContext();});
 
 .generation-copy h3 {
   margin: 0;
-  color: #172033;
+  color: var(--ink);
   font-size: 20px;
 }
 
 .generation-copy p,
 .generation-meta {
   margin: 0;
-  color: #667085;
+  color: var(--mut);
   font-size: 13px;
 }
 
@@ -782,29 +929,29 @@ onMounted(()=>{void loadAll();void loadRunnerContext();});
   justify-content: space-between;
   gap: 18px;
   padding: 22px;
-  border: 1px solid var(--line-soft);
-  border-radius: 8px;
-  background: #ffffff;
-  box-shadow: var(--shadow-sm);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-md);
+  background: var(--paper);
+  box-shadow: var(--sh);
 }
 
 .hero-kicker {
   margin-bottom: 8px;
-  color: #1976d2;
+  color: var(--vivid);
   font-size: 13px;
   font-weight: 700;
 }
 
 .ai-hero h2 {
   margin: 0;
-  color: #172033;
+  color: var(--ink);
   font-size: 26px;
 }
 
 .ai-hero p {
   max-width: 880px;
   margin: 8px 0 0;
-  color: #667085;
+  color: var(--mut);
   line-height: 1.7;
 }
 
@@ -813,20 +960,20 @@ onMounted(()=>{void loadAll();void loadRunnerContext();});
   gap: 4px;
   min-width: 190px;
   padding: 12px 14px;
-  border: 1px solid #d7e7f4;
-  border-radius: 8px;
-  background: #f6fbff;
+  border: 1px solid color-mix(in srgb, var(--vivid) 24%, var(--edge));
+  border-radius: var(--radius-sm);
+  background: var(--soft);
 }
 
 .quota-box span,
 .quota-box em {
-  color: #667085;
+  color: var(--mut);
   font-size: 12px;
   font-style: normal;
 }
 
 .quota-box strong {
-  color: #1976d2;
+  color: var(--a);
 }
 
 .ai-grid {
@@ -838,6 +985,71 @@ onMounted(()=>{void loadAll();void loadRunnerContext();});
 .draft-actions{flex-wrap:wrap}
 .draft-actions>.el-button{margin-left:0}
 
+.wizard-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 18px;
+}
+
+.wizard-step {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 9px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--edge);
+  background: var(--wash);
+  color: var(--mut);
+  font-size: 13px;
+  font-weight: 620;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) ease, border-color var(--dur-fast) ease, color var(--dur-fast) ease;
+}
+
+.wizard-step.is-active {
+  background: var(--soft);
+  border-color: color-mix(in srgb, var(--vivid) 40%, var(--edge));
+  color: var(--a);
+  font-weight: 700;
+}
+
+.wizard-step.is-done {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.wizard-step__num {
+  display: grid;
+  width: 20px;
+  height: 20px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--paper);
+  font-size: 11px;
+  font-weight: 760;
+}
+
+.wizard-step.is-active .wizard-step__num {
+  background: var(--vivid);
+  color: var(--on);
+}
+
+.prefill-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding: 9px 12px;
+  border-radius: var(--radius-xs);
+  border: 1px solid color-mix(in srgb, var(--vivid) 22%, var(--edge));
+  background: var(--soft);
+  color: var(--a);
+  font-size: 12.5px;
+}
+
 .panel-head {
   display: flex;
   align-items: flex-start;
@@ -848,14 +1060,14 @@ onMounted(()=>{void loadAll();void loadRunnerContext();});
 
 .panel-head h3 {
   margin: 0;
-  color: #1f2937;
+  color: var(--ink);
   font-size: 17px;
   font-weight: 650;
 }
 
 .panel-head p {
   margin: 6px 0 0;
-  color: #667085;
+  color: var(--mut);
   font-size: 13px;
 }
 
@@ -867,15 +1079,23 @@ onMounted(()=>{void loadAll();void loadRunnerContext();});
 
 .form-help {
   margin-top: 6px;
-  color: #667085;
+  color: var(--mut);
   font-size: 12px;
   line-height: 1.5;
+}
+
+.form-help--accent {
+  color: var(--a);
+}
+
+.form-help--err {
+  color: var(--err);
 }
 
 .preference-link {
   display: inline-flex;
   margin-top: 8px;
-  color: #1976d2;
+  color: var(--a);
   font-weight: 700;
   text-decoration: none;
 }
@@ -895,14 +1115,14 @@ onMounted(()=>{void loadAll();void loadRunnerContext();});
   gap: 14px;
   margin: -2px 0 18px;
   padding: 14px 16px;
-  border: 1px solid #d7e7f4;
-  border-radius: 8px;
-  background: linear-gradient(135deg, #f7fbff, #ffffff);
+  border: 1px solid color-mix(in srgb, var(--vivid) 24%, var(--edge));
+  border-radius: var(--radius-sm);
+  background: linear-gradient(135deg, var(--soft), var(--paper));
 }
 
 .date-summary.invalid {
-  border-color: #ffd1ca;
-  background: #fff7f5;
+  border-color: color-mix(in srgb, var(--err) 35%, var(--edge));
+  background: var(--err-bg);
 }
 
 .date-summary-main {
@@ -911,25 +1131,25 @@ onMounted(()=>{void loadAll();void loadRunnerContext();});
 }
 
 .date-summary-main .label {
-  color: #667085;
+  color: var(--mut);
   font-size: 12px;
 }
 
 .date-summary-main strong {
-  color: #172033;
+  color: var(--ink);
   font-size: 20px;
 }
 
 .date-summary-meta {
   display: grid;
   gap: 4px;
-  color: #667085;
+  color: var(--mut);
   font-size: 13px;
   text-align: right;
 }
 
 .date-summary.invalid .date-summary-meta {
-  color: #b42318;
+  color: var(--err);
 }
 
 .form-actions,
@@ -944,20 +1164,20 @@ onMounted(()=>{void loadAll();void loadRunnerContext();});
   gap: 12px;
   margin-bottom: 14px;
   padding: 16px;
-  border: 1px solid #d7e7f4;
-  border-radius: 8px;
-  background: #f8fbff;
+  border: 1px solid color-mix(in srgb, var(--vivid) 22%, var(--edge));
+  border-radius: var(--radius-sm);
+  background: var(--soft);
 }
 
 .draft-summary-card h4,
 .week-block h4 {
   margin: 0;
-  color: #172033;
+  color: var(--ink);
 }
 
 .draft-summary-card p {
   margin: 0;
-  color: #667085;
+  color: var(--mut);
 }
 
 .draft-metrics {
@@ -970,21 +1190,21 @@ onMounted(()=>{void loadAll();void loadRunnerContext();});
   display: grid;
   gap: 3px;
   padding: 10px;
-  border: 1px solid #e5edf6;
-  border-radius: 6px;
-  background: #ffffff;
-  color: #344054;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-xs);
+  background: var(--paper);
+  color: var(--ink);
   font-size: 13px;
 }
 
 .draft-metrics b {
-  color: #667085;
+  color: var(--mut);
   font-size: 12px;
 }
 
 .export-note {
   margin: 8px 0 0;
-  color: #667085;
+  color: var(--mut);
   font-size: 12px;
   line-height: 1.6;
   text-align: right;

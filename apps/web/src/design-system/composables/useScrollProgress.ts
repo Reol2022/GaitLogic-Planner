@@ -63,6 +63,10 @@ export function useScrollProgress(
     }
   }
 
+  const sync = () => {
+    commit()
+  }
+
   onBeforeUnmount(() => {
     currentTarget?.removeEventListener('scroll', onScroll)
     if (rafId && typeof window !== 'undefined') window.cancelAnimationFrame(rafId)
@@ -72,5 +76,6 @@ export function useScrollProgress(
     scrollY,
     scrollProgress,
     reset,
+    sync,
   }
 }

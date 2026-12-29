@@ -9,7 +9,7 @@
   <nav
     ref="dockRef"
     class="gl-mobile-dock gl-glass gl-glass-interactive"
-    :class="[`gl-glass--${preference.glassTier}`, { 'is-stretching': stretching }]"
+    :class="`gl-glass--${preference.glassTier}`"
     :style="dockStyle"
     aria-label="移动端主导航"
     @pointermove="onPointerMove"
@@ -31,8 +31,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { GESTURE_THRESHOLDS } from '@gaitlogic/shared'
+import { computed, ref } from 'vue'
 import { useTheme } from '../composables/useTheme'
 import AppIcon from './AppIcon.vue'
 import type { NavItem } from './DesktopSidebar.vue'
@@ -50,8 +49,6 @@ const props = withDefaults(
 
 const { preference } = useTheme()
 const dockRef = ref<HTMLElement | null>(null)
-const stretching = ref(false)
-let stretchTimer: number | undefined
 
 const activeIndex = computed(() => {
   const idx = props.items.findIndex((item) => item.path === props.activeNav)
@@ -62,15 +59,6 @@ const dockStyle = computed(() => ({
   '--dock-n': String(Math.max(1, props.items.length)),
   '--at': String(activeIndex.value),
 }))
-
-watch(activeIndex, (next, prev) => {
-  if (prev === undefined || next === prev) return
-  stretching.value = true
-  if (stretchTimer) window.clearTimeout(stretchTimer)
-  stretchTimer = window.setTimeout(() => {
-    stretching.value = false
-  }, GESTURE_THRESHOLDS.dockStretchDurationMs)
-})
 
 function onPointerMove(event: PointerEvent) {
   if (!dockRef.value) return
@@ -84,10 +72,6 @@ function onPointerMove(event: PointerEvent) {
 function onPointerLeave() {
   dockRef.value?.style.setProperty('--glow', '0')
 }
-
-onBeforeUnmount(() => {
-  if (stretchTimer) window.clearTimeout(stretchTimer)
-})
 </script>
 
 <style scoped>
@@ -104,6 +88,11 @@ onBeforeUnmount(() => {
   overflow: hidden;
   --dock-n: 5;
   --at: 0;
+  box-shadow:
+    inset 0 1px 1px var(--hi),
+    inset 0 -1px 2px rgba(0, 0, 0, 0.06),
+    0 calc(10px + var(--scroll-p, 0) * 6px) calc(24px + var(--scroll-p, 0) * 14px) rgba(8, 14, 24, calc(0.12 + var(--scroll-p, 0) * 0.07));
+  transition: box-shadow var(--dur-fast) var(--curve), border-color var(--dur-fast) ease, background-color var(--dur-theme) var(--curve);
 }
 
 .gl-mobile-dock__pill {
@@ -118,14 +107,10 @@ onBeforeUnmount(() => {
     inset 0 1px 1.5px var(--hi),
     inset 0 -1px 2px rgba(0, 0, 0, 0.06),
     0 2px 12px var(--vivid-glow);
-  transform: translateX(calc(var(--at) * 100%)) scaleX(1) scaleY(1);
-  transition: transform var(--dur-spring) var(--spring);
+  transform: translateX(calc(var(--at) * 100%));
+  transition: transform var(--dur-base) var(--curve), background-color var(--dur-theme) var(--curve), box-shadow var(--dur-theme) var(--curve);
   pointer-events: none;
   z-index: 0;
-}
-
-.gl-mobile-dock.is-stretching .gl-mobile-dock__pill {
-  transform: translateX(calc(var(--at) * 100%)) scaleX(1.18) scaleY(0.90);
 }
 
 .gl-mobile-dock__item {
@@ -143,24 +128,16 @@ onBeforeUnmount(() => {
   color: var(--mut);
   font-size: 11px;
   font-weight: 550;
-  transition: color var(--dur-fast) ease, transform var(--dur-instant) var(--curve);
+  transition: color var(--dur-fast) ease, opacity var(--dur-micro) ease;
 }
 
 .gl-mobile-dock__item:active {
-  transform: scale(0.94);
-}
-
-.gl-mobile-dock__item :deep(svg) {
-  transition: transform 260ms var(--spring);
+  opacity: 0.86;
 }
 
 .gl-mobile-dock__item.is-active {
   color: var(--a);
   font-weight: 680;
-}
-
-.gl-mobile-dock__item.is-active :deep(svg) {
-  transform: scale(1.08);
 }
 
 .gl-mobile-dock__item.is-center {

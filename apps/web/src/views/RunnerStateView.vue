@@ -121,9 +121,9 @@ onMounted(() => loadState(false));
 <style scoped>
 .runner-state-page { gap: 16px; }
 .medical-note { margin: 8px 0 0; color: var(--muted); line-height: 1.65; }
-.loading-shell { padding: 22px; border: 1px solid var(--card-border); border-radius: var(--card-radius); background: #fff; }
+.loading-shell { padding: 22px; border: 1px solid var(--edge); border-radius: var(--radius-lg); background: var(--paper); }
 .refresh-error { flex: 0 0 auto; }
-.runner-state-tabs { padding: 0 4px; border-bottom: 1px solid var(--line-soft); }
+.runner-state-tabs { padding: 0 4px; border-bottom: 1px solid var(--rule); }
 
 @media (max-width: 768px) {
   .runner-state-page { padding-bottom: 88px; }

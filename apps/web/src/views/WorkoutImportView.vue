@@ -401,7 +401,7 @@ function actionTagType(action?: string | null) {
   padding: 14px;
   border: 1px solid var(--card-border);
   border-radius: var(--card-radius);
-  background: #ffffff;
+  background: var(--paper);
 }
 
 .item-heading {
@@ -418,13 +418,13 @@ function actionTagType(action?: string | null) {
 }
 
 .item-heading strong {
-  color: #172033;
+  color: var(--ink);
   font-size: 15px;
 }
 
 .item-heading span,
 .item-match {
-  color: #667085;
+  color: var(--mut);
   font-size: 13px;
 }
 

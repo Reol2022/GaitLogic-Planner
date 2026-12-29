@@ -1,7 +1,10 @@
 <template>
   <main class="auth-page register-auth-page">
     <header class="register-topbar">
-      <div class="register-brand">Gaitlogic</div>
+      <div class="register-brand">
+        <AppIcon name="logo" :size="20" color="var(--vivid)" />
+        <span>GaitLogic</span>
+      </div>
     </header>
 
     <section class="register-stage">
@@ -14,7 +17,7 @@
         <h2>注册</h2>
         <div class="register-divider"></div>
 
-        <el-form ref="formRef" :model="form" :rules="rules" label-position="top" @submit.prevent>
+        <el-form ref="formRef" :model="form" :rules="rules" label-position="top" @submit.prevent="handleRegister">
           <el-form-item label="用户名" prop="username">
             <el-input
               v-model.trim="form.username"
@@ -39,7 +42,7 @@
               type="password"
             />
           </el-form-item>
-          <el-button class="auth-submit" type="primary" :loading="loading" size="large" @click="handleRegister">
+          <el-button class="auth-submit" type="primary" :loading="loading" size="large" native-type="submit">
             注册并进入
           </el-button>
         </el-form>
@@ -63,6 +66,7 @@ import { ElMessage } from "element-plus";
 import { loginUser, registerUser, setStoredToken } from "@/api/auth";
 import { getSystemSettings } from "@/api/systemSettings";
 import SiteFilingFooter from "@/components/SiteFilingFooter.vue";
+import { AppIcon } from "@/design-system";
 import type { UserRegisterPayload } from "@/types/models";
 
 const router = useRouter();
@@ -141,11 +145,12 @@ onMounted(async () => {
 }
 
 .register-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   color: #ffffff;
-  font-size: 22px;
-  font-weight: 700;
-  letter-spacing: -0.03em;
-  line-height: 1;
+  font: italic 900 21px/1 Arial, var(--font-sans);
+  letter-spacing: -0.04em;
 }
 
 .register-stage {
@@ -236,8 +241,8 @@ onMounted(async () => {
 .register-panel :deep(.el-input__wrapper.is-focus) {
   background: #ffffff;
   box-shadow:
-    0 0 0 1px var(--gl-brand) inset,
-    0 0 0 3px rgba(25, 118, 210, 0.14);
+    0 0 0 1px var(--vivid) inset,
+    0 0 0 3px var(--vivid-glow);
 }
 
 .register-panel .auth-submit {

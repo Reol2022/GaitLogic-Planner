@@ -17,8 +17,60 @@ defineProps<{ items: RunnerStateTimelineItem[] }>();
 </script>
 
 <style scoped>
-.history-card { min-width: 0; padding: 18px; border: 1px solid var(--card-border); border-radius: var(--card-radius); background: #fff; box-shadow: var(--card-shadow); }
-h2 { margin: 0; color: #172033; font-size: 18px; }.section-note { margin: 6px 0 16px; color: var(--muted); font-size: 12px; }
-.quality-table-wrap { overflow-x: auto; } table { width: 100%; min-width: 660px; border-collapse: collapse; font-size: 13px; } th, td { padding: 10px; border-bottom: 1px solid var(--line-soft); text-align: left; } th { color: #344054; background: #f8fafc; } td { color: #475467; }
-@media (max-width: 680px) { .history-card { padding: 14px; } }
+.history-card {
+  min-width: 0;
+  padding: 18px 20px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-lg);
+  background: var(--paper);
+  box-shadow: var(--sh);
+}
+h2 {
+  margin: 0;
+  color: var(--ink);
+  font-size: 16.5px;
+  font-weight: 700;
+}
+.section-note {
+  margin: 6px 0 14px;
+  color: var(--mut);
+  font-size: 12.5px;
+}
+.quality-table-wrap {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-sm);
+}
+table {
+  width: 100%;
+  min-width: 560px;
+  border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+th, td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--rule);
+  text-align: left;
+  white-space: nowrap;
+}
+th:not(:first-child), td:not(:first-child) {
+  text-align: right;
+}
+tbody tr:last-child td {
+  border-bottom: 0;
+}
+th {
+  color: var(--mut);
+  background: var(--wash);
+  font-size: 12px;
+  font-weight: 680;
+}
+td {
+  color: var(--ink);
+}
+@media (max-width: 680px) {
+  .history-card { padding: 14px; }
+}
 </style>

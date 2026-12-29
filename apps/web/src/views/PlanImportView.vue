@@ -498,7 +498,7 @@ function operationTagType(operation?: string | null) {
 
 .issue-item strong {
   min-width: 120px;
-  color: #172033;
+  color: var(--ink);
 }
 
 .import-item-list {
@@ -537,7 +537,7 @@ function operationTagType(operation?: string | null) {
   align-items: center;
   gap: 8px;
   font-weight: 700;
-  color: #172033;
+  color: var(--ink);
 }
 
 .item-main p {

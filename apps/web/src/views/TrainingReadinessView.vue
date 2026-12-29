@@ -201,32 +201,32 @@
           </el-form-item>
           <el-form-item>
             <template #label>
-              <span class="field-label">肌肉酸痛 <ScaleHelp field="muscle_soreness" /></span>
-            </template>
-            <el-slider v-model="checkinForm.muscle_soreness" :min="1" :max="5" show-stops />
-          </el-form-item>
-          <el-form-item>
-            <template #label>
-              <span class="field-label">压力 <ScaleHelp field="stress_level" /></span>
-            </template>
-            <el-slider v-model="checkinForm.stress_level" :min="1" :max="5" show-stops />
-          </el-form-item>
-          <el-form-item>
-            <template #label>
               <span class="field-label">腿感 <ScaleHelp field="leg_feeling" /></span>
             </template>
             <el-rate v-model="checkinForm.leg_feeling" :max="5" clearable />
           </el-form-item>
-          <el-form-item>
-            <template #label>
-              <span class="field-label">疼痛等级 <ScaleHelp field="pain_level" /></span>
-            </template>
-            <el-slider v-model="checkinForm.pain_level" :min="0" :max="10" show-stops />
-          </el-form-item>
         </div>
         <el-collapse>
-          <el-collapse-item title="高级字段" name="advanced">
+          <el-collapse-item :title="checkinForm.pain_level ? `疼痛与高级指标（当前疼痛 ${checkinForm.pain_level}/10）` : '疼痛、酸痛与高级身体指标'" name="advanced">
             <div class="form-grid">
+              <el-form-item>
+                <template #label>
+                  <span class="field-label">肌肉酸痛 <ScaleHelp field="muscle_soreness" /></span>
+                </template>
+                <el-slider v-model="checkinForm.muscle_soreness" :min="1" :max="5" show-stops />
+              </el-form-item>
+              <el-form-item>
+                <template #label>
+                  <span class="field-label">压力 <ScaleHelp field="stress_level" /></span>
+                </template>
+                <el-slider v-model="checkinForm.stress_level" :min="1" :max="5" show-stops />
+              </el-form-item>
+              <el-form-item>
+                <template #label>
+                  <span class="field-label">疼痛等级 <ScaleHelp field="pain_level" /></span>
+                </template>
+                <el-slider v-model="checkinForm.pain_level" :min="0" :max="10" show-stops />
+              </el-form-item>
               <el-form-item label="睡眠时长（小时）">
                 <el-input-number v-model="checkinForm.sleep_duration_hours" :min="0" :max="24" :step="0.5" style="width: 100%" />
               </el-form-item>
@@ -836,7 +836,7 @@ onBeforeUnmount(() => {
 :global(.scale-help-content strong) {
   display: block;
   margin-bottom: 8px;
-  color: #172033;
+  color: var(--ink);
 }
 
 :global(.scale-help-content ul) {

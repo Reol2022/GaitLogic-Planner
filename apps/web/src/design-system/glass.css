@@ -88,7 +88,7 @@
   left: 0;
   right: 0;
   bottom: 0;
-  height: calc(108px + var(--safe-bottom));
+  height: calc(68px + var(--safe-bottom));
   pointer-events: none;
   z-index: var(--z-bottom-blur);
 }
@@ -146,5 +146,60 @@
 
   .gl-bottom-blur__layer--3 {
     background: linear-gradient(to bottom, transparent 0%, var(--bg) 82%);
+  }
+}
+
+/* Performance degradation tier (low-end devices / reduced-transparency):
+   Trims expensive GPU blur/refraction/orb filters while preserving ALL core UI interaction transitions. */
+html.is-perf-reduced .gl-glass--liquid-refract,
+html[data-fx-tier="low"] .gl-glass--liquid-refract {
+  backdrop-filter: blur(10px) saturate(140%);
+  -webkit-backdrop-filter: blur(10px) saturate(140%);
+}
+
+html.is-perf-reduced .gl-glass,
+html.is-perf-reduced .gl-glass--frosted,
+html.is-perf-reduced .gl-glass--liquid,
+html.is-perf-reduced .liquid-glass,
+html[data-fx-tier="low"] .gl-glass,
+html[data-fx-tier="low"] .gl-glass--frosted,
+html[data-fx-tier="low"] .gl-glass--liquid,
+html[data-fx-tier="low"] .liquid-glass {
+  backdrop-filter: blur(10px) saturate(135%);
+  -webkit-backdrop-filter: blur(10px) saturate(135%);
+}
+
+html.is-perf-reduced .gl-bottom-blur__layer--1,
+html.is-perf-reduced .gl-bottom-blur__layer--2,
+html[data-fx-tier="low"] .gl-bottom-blur__layer--1,
+html[data-fx-tier="low"] .gl-bottom-blur__layer--2 {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+html.is-perf-reduced .gl-bottom-blur__layer--3,
+html[data-fx-tier="low"] .gl-bottom-blur__layer--3 {
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  background: linear-gradient(to bottom, transparent 0%, var(--bg-78) 65%, var(--bg) 100%);
+}
+
+html.is-perf-reduced .gl-ambient__orb,
+html[data-fx-tier="low"] .gl-ambient__orb {
+  filter: none;
+  will-change: auto;
+  background: radial-gradient(circle, var(--vivid) 0%, transparent 70%);
+  transform: none;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .gl-glass,
+  .gl-glass--frosted,
+  .gl-glass--liquid,
+  .gl-glass--liquid-refract,
+  .liquid-glass {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background-color: var(--paper);
   }
 }

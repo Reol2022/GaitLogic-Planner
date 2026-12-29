@@ -30,14 +30,14 @@ const router = useRouter();
   width: min(520px, 100%);
   padding: 38px;
   border: 1px solid var(--line-soft);
-  border-radius: 8px;
-  background: #ffffff;
+  border-radius: var(--radius-md);
+  background: var(--paper);
   text-align: center;
   box-shadow: var(--shadow-sm);
 }
 
 .not-found-card span {
-  color: #1976d2;
+  color: var(--vivid);
   font-size: 58px;
   font-weight: 800;
   line-height: 1;
@@ -45,13 +45,13 @@ const router = useRouter();
 
 .not-found-card h1 {
   margin: 14px 0 0;
-  color: #172033;
+  color: var(--ink);
   font-size: 26px;
 }
 
 .not-found-card p {
   margin: 10px 0 24px;
-  color: #667085;
+  color: var(--mut);
 }
 
 .not-found-card div {

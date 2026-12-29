@@ -673,3 +673,162 @@ def test_failed_summary_can_recover_without_advancing_watermark_on_failure() -> 
         assert recovered.through_sequence == 4
     finally:
         db.close()
+
+
+def test_get_turn_status_reconciles_expired_lease_only() -> None:
+    db = _session()
+    try:
+        service = _service(db)
+        conversation = service.create(user_id=1, payload=CoachConversationCreate())
+        active_payload = CoachConversationMessageCreate(client_turn_id="active_lease_01", message="我今天跑什么")
+        _user, assistant, _replay, _lease_id = service._reserve_turn(
+            user_id=1, conversation_id=conversation.id, payload=active_payload
+        )
+        # Active non-expired lease must NOT be released
+        active_status = service.get_turn_status(
+            user_id=1, conversation_id=conversation.id, client_turn_id=active_payload.client_turn_id
+        )
+        assert active_status.message_status == "pending"
+        assert active_status.progress.terminal is False
+        assert active_status.lifecycle == "pending"
+
+        # Expire lease past processing_timeout
+        row = db.scalar(select(CoachConversation).where(CoachConversation.public_id == conversation.id))
+        assert row is not None
+        row.processing_started_at = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(minutes=10)
+        db.commit()
+
+        expired_status = service.get_turn_status(
+            user_id=1, conversation_id=conversation.id, client_turn_id=active_payload.client_turn_id
+        )
+        assert expired_status.message_status == "failed"
+        assert expired_status.progress.terminal is True
+        assert expired_status.progress.stage == "FAILED"
+        assert expired_status.lifecycle == "failed"
+
+        db.expire_all()
+        refreshed = db.scalar(select(CoachConversation).where(CoachConversation.public_id == conversation.id))
+        refreshed_msg = db.get(CoachMessage, assistant.id)
+        assert refreshed is not None and refreshed.processing_turn_id is None and refreshed.processing_lease_id is None
+        assert refreshed_msg is not None and refreshed_msg.status == "failed" and refreshed_msg.response_kind == "INTERRUPTED"
+    finally:
+        db.close()
+
+
+def test_get_turn_status_finalizes_orphaned_pending_message() -> None:
+    db = _session()
+    try:
+        service = _service(db)
+        conversation = service.create(user_id=1, payload=CoachConversationCreate())
+        payload = CoachConversationMessageCreate(client_turn_id="orphan_turn_01", message="今天练什么")
+        _user, assistant, _replay, _lease_id = service._reserve_turn(
+            user_id=1, conversation_id=conversation.id, payload=payload
+        )
+        # Simulate lock cleared / superseded by another turn while placeholder remained pending
+        row = db.scalar(select(CoachConversation).where(CoachConversation.public_id == conversation.id))
+        assert row is not None
+        row.processing_turn_id = None
+        row.processing_lease_id = None
+        row.processing_started_at = None
+        db.commit()
+
+        status = service.get_turn_status(
+            user_id=1, conversation_id=conversation.id, client_turn_id=payload.client_turn_id
+        )
+        assert status.message_status == "failed"
+        assert status.progress.terminal is True
+        assert status.progress.stage == "FAILED"
+        db.expire_all()
+        msg = db.get(CoachMessage, assistant.id)
+        assert msg is not None and msg.status == "failed"
+    finally:
+        db.close()
+
+
+def test_list_and_cursor_messages_reconcile_expired_lease() -> None:
+    db = _session()
+    try:
+        service = _service(db)
+        conversation = service.create(user_id=1, payload=CoachConversationCreate())
+        payload = CoachConversationMessageCreate(client_turn_id="stale_list_01", message="我今天跑什么")
+        service._reserve_turn(user_id=1, conversation_id=conversation.id, payload=payload)
+        row = db.scalar(select(CoachConversation).where(CoachConversation.public_id == conversation.id))
+        assert row is not None
+        row.processing_started_at = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(minutes=10)
+        db.commit()
+
+        timeline = service.cursor_messages(user_id=1, conversation_id=conversation.id, limit=20, before=None)
+        assert timeline.active_turn_id is None
+        assistant_items = [m for m in timeline.items if m.role == "assistant"]
+        assert len(assistant_items) == 1 and assistant_items[0].status == "failed"
+
+        # Verify list_messages also handles expired leases directly
+        payload2 = CoachConversationMessageCreate(client_turn_id="stale_list_02", message="再问一次")
+        service._reserve_turn(user_id=1, conversation_id=conversation.id, payload=payload2)
+        row = db.scalar(select(CoachConversation).where(CoachConversation.public_id == conversation.id))
+        assert row is not None
+        row.processing_started_at = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(minutes=10)
+        db.commit()
+
+        page = service.list_messages(user_id=1, conversation_id=conversation.id, page=1, page_size=20)
+        assistant_items2 = [m for m in page.items if m.role == "assistant"]
+        assert all(m.status == "failed" for m in assistant_items2)
+    finally:
+        db.close()
+
+
+def test_cancel_turn_transitions_active_turn_to_cancelled() -> None:
+    db = _session()
+    try:
+        service = _service(db)
+        conversation = service.create(user_id=1, payload=CoachConversationCreate())
+        payload = CoachConversationMessageCreate(client_turn_id="cancel_turn_01", message="帮我分析近期跑量")
+        service._reserve_turn(user_id=1, conversation_id=conversation.id, payload=payload)
+
+        cancelled = service.cancel_turn(
+            user_id=1, conversation_id=conversation.id, client_turn_id=payload.client_turn_id
+        )
+        assert cancelled.lifecycle == "cancelled"
+        assert cancelled.message_status == "failed"
+        assert cancelled.progress.terminal is True
+        db.expire_all()
+        row = db.scalar(select(CoachConversation).where(CoachConversation.public_id == conversation.id))
+        assert row is not None and row.processing_turn_id is None and row.processing_lease_id is None
+    finally:
+        db.close()
+
+
+def test_stream_coach_turn_does_not_cancel_worker_on_client_disconnect() -> None:
+    import asyncio
+    from server.services.coach_sse import stream_coach_turn
+    from server.schemas.coach_conversation import CoachConversationMessageResult
+
+    observed_disconnected: list[bool] = []
+    worker_finished = False
+
+    def worker(emit, disconnected):
+        nonlocal worker_finished
+        observed_disconnected.append(bool(disconnected()))
+        import time
+        time.sleep(0.05)
+        observed_disconnected.append(bool(disconnected()))
+        worker_finished = True
+        return CoachConversationMessageResult(
+            conversation_id="conv-1",
+            message_id="msg-1",
+            status="completed",
+            content="ok",
+            lifecycle="completed",
+        )
+
+    async def consume_early_close():
+        gen = stream_coach_turn(worker)
+        first = await gen.__anext__()
+        assert first.startswith("event: stage")
+        await gen.aclose()
+        # Allow threadpool worker to run past disconnect point
+        await asyncio.sleep(0.12)
+
+    asyncio.run(consume_early_close())
+    assert worker_finished is True
+    assert observed_disconnected == [False, False]

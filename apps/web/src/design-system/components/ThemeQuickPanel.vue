@@ -41,7 +41,7 @@
             aria-label="自定义主题色"
             @input="onCustomColor"
           />
-          <AppIcon v-if="preference.accent !== 'custom'" name="palette" :size="15" />
+          <AppIcon v-if="preference.accent !== 'custom'" name="plus" :size="15" />
           <AppIcon v-else name="tick" :size="14" color="#fff" :stroke-width="2.6" />
         </label>
       </div>
@@ -258,5 +258,12 @@ function onCustomColor(event: Event) {
 
 .gl-switch[aria-checked='true']::before {
   transform: translateX(18px);
+}
+
+@media (max-width: 768px) {
+  .gl-swatch {
+    width: 40px;
+    height: 40px;
+  }
 }
 </style>

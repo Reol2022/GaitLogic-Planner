@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from planner_core.database.models import UserAccount
 from server.api.deps import get_current_user, get_db
 from server.mcp.facts_v2 import McpTrainingDetail
-from server.schemas.mobile import MobileSeries, MobileTraining
+from server.schemas.mobile import MobileActivitiesRead, MobileSeries, MobileTraining
 from server.services import mobile_read_service
 
 router = APIRouter(prefix='/mobile', tags=['mobile'])
@@ -42,3 +42,14 @@ def series(response: Response, start_date: date, end_date: date,
            db: Session = Depends(get_db), current_user: UserAccount = Depends(get_current_user)):
     _read_headers(response)
     return mobile_read_service.read_series(db, current_user.id, start_date, end_date)
+
+
+@router.get('/activities', response_model=MobileActivitiesRead)
+def activities(response: Response, days: int | None = Query(None, ge=1, le=90),
+               start_date: date | None = None, end_date: date | None = None,
+               limit: int = Query(100, ge=1, le=200),
+               db: Session = Depends(get_db), current_user: UserAccount = Depends(get_current_user)):
+    _read_headers(response)
+    return mobile_read_service.read_activities(
+        db, current_user.id, days=days, start_date=start_date, end_date=end_date, limit=limit
+    )

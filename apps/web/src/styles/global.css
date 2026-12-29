@@ -328,7 +328,7 @@ textarea:focus-visible {
 }
 
 .el-table__row:nth-child(even) {
-  background: #fafcff;
+  background: transparent;
 }
 
 /* ---- Element Plus Control Refinement ---- */
@@ -686,25 +686,15 @@ textarea:focus-visible {
   .week-block:has(.el-table),
   .el-dialog__body:has(.el-table) {
     overflow-x: auto;
-    overflow-y: hidden;
     -webkit-overflow-scrolling: touch;
     overscroll-behavior-x: contain;
     touch-action: pan-x pan-y;
   }
 
   .el-table {
-    width: max-content !important;
-    min-width: 100% !important;
-    max-width: none;
-    font-size: 12px;
-  }
-
-  .el-table__inner-wrapper,
-  .el-table__body-wrapper,
-  .el-scrollbar,
-  .el-scrollbar__wrap,
-  .el-scrollbar__view {
-    overflow: visible !important;
+    width: 100%;
+    max-width: 100%;
+    font-size: 12.5px;
   }
 
   .el-table .el-table__cell {
@@ -712,21 +702,8 @@ textarea:focus-visible {
   }
 
   .el-table .cell {
-    padding: 0 8px;
+    padding: 0 10px;
     line-height: 1.45;
-  }
-
-  .el-table .el-table__fixed-right,
-  .el-table .el-table__fixed,
-  .el-table .el-table__fixed-right-patch {
-    display: none !important;
-  }
-
-  .el-table .el-table__fixed-right .el-table__fixed-body-wrapper,
-  .el-table .el-table__fixed .el-table__fixed-body-wrapper,
-  .el-table .el-table__fixed-right .el-table__fixed-header-wrapper,
-  .el-table .el-table__fixed .el-table__fixed-header-wrapper {
-    position: static !important;
   }
 
   .table-actions {

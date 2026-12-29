@@ -53,13 +53,89 @@ onBeforeUnmount(() => { window.removeEventListener("resize", resize); chart?.dis
 </script>
 
 <style scoped>
-.history-card { min-width: 0; padding: 18px; border: 1px solid var(--card-border); border-radius: var(--card-radius); background: #fff; box-shadow: var(--card-shadow); }
-header { display: flex; justify-content: space-between; gap: 16px; }
-h2 { margin: 0; color: #172033; font-size: 18px; } header p { margin: 5px 0 0; color: var(--muted); font-size: 12px; } header span { color: var(--muted); }
-.volume-chart { width: 100%; height: 300px; margin-top: 12px; }
-.accessible-table-wrap { overflow-x: auto; margin-top: 10px; }
-table { width: 100%; min-width: 460px; border-collapse: collapse; font-size: 12px; }
-caption { padding: 8px; color: var(--muted); text-align: left; }
-th, td { padding: 8px; border-top: 1px solid var(--line-soft); text-align: left; }
-@media (max-width: 680px) { .history-card { padding: 14px; } .volume-chart { height: 250px; min-width: 520px; } .history-card { overflow-x: auto; } }
+.history-card {
+  min-width: 0;
+  padding: 18px 20px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-lg);
+  background: var(--paper);
+  box-shadow: var(--sh);
+}
+header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 16px;
+}
+h2 {
+  margin: 0;
+  color: var(--ink);
+  font-size: 16.5px;
+  font-weight: 700;
+}
+header p {
+  margin: 4px 0 0;
+  color: var(--mut);
+  font-size: 12.5px;
+}
+header span {
+  color: var(--dim);
+  font-size: 12px;
+  font-weight: 600;
+}
+.volume-chart-wrap {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.volume-chart {
+  width: 100%;
+  height: 300px;
+  margin-top: 12px;
+}
+.accessible-table-wrap {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  margin-top: 12px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-sm);
+}
+table {
+  width: 100%;
+  min-width: 420px;
+  border-collapse: collapse;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+caption {
+  padding: 8px 12px;
+  color: var(--mut);
+  text-align: left;
+  font-size: 12px;
+  background: var(--wash);
+  border-bottom: 1px solid var(--rule);
+}
+th, td {
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--rule);
+  text-align: left;
+  white-space: nowrap;
+}
+th:not(:first-child), td:not(:first-child) {
+  text-align: right;
+}
+tbody tr:last-child td {
+  border-bottom: 0;
+}
+th {
+  color: var(--mut);
+  background: var(--wash);
+  font-weight: 680;
+}
+td {
+  color: var(--ink);
+}
+@media (max-width: 680px) {
+  .history-card { padding: 14px; }
+  .volume-chart { height: 240px; }
+}
 </style>

@@ -51,10 +51,8 @@
       </div>
     </GlassSurface>
 
-    <div class="gl-composer__foot">
-      <slot name="footer">
-        <span class="gl-composer__note">建议仅供训练参考，不替代医疗诊断；修改课表需确认。</span>
-      </slot>
+    <div v-if="$slots.footer" class="gl-composer__foot">
+      <slot name="footer" />
     </div>
   </div>
 </template>
@@ -182,6 +180,15 @@ watch(
   gap: 8px;
   padding: 8px 8px 8px 16px;
   background-color: var(--sheet);
+  transition: border-color var(--dur-fast) ease, box-shadow var(--dur-base) var(--curve);
+}
+
+.gl-composer__bar:focus-within {
+  border-color: color-mix(in srgb, var(--vivid) 42%, var(--edge));
+  box-shadow:
+    inset 0 1px 1px var(--hi),
+    0 0 0 3px var(--vivid-glow),
+    0 12px 32px rgba(8, 14, 24, 0.16);
 }
 
 .gl-composer__input {

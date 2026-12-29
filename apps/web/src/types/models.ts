@@ -746,6 +746,17 @@ export interface TrainingCalendarDay {
   source_type?: string | null;
   subjective_status?: string | null;
   has_garmin_activity?: boolean;
+  day_state?:
+    | "planned_completed"
+    | "planned_partial"
+    | "planned_missed"
+    | "planned_upcoming"
+    | "unplanned_activity"
+    | "confirmed_rest"
+    | "no_plan_no_record";
+  has_plan?: boolean;
+  has_confirmed_rest?: boolean;
+  actual_activity_count?: number;
 }
 
 export interface TrainingCalendarSummary {

@@ -22,7 +22,7 @@ describe('controlled presentation',()=>{
     expect(visibleActions({...p,actions:[{type:'open_adaptive_proposal',proposal_id:-1},{type:'write_any',proposal_id:2} as any]})).toEqual([]);
   });
   it('opens an explicit term explanation',async()=>{
-    const wrapper=mount(CoachTermText,{props:{text:'VDOT',terms:[term]},global:{stubs:{ElDialog:{template:'<div><slot/></div>'}}}});
+    const wrapper=mount(CoachTermText,{props:{text:'VDOT',terms:[term]},global:{stubs:{teleport:true,ElDialog:{template:'<div><slot/></div>'}}}});
     await wrapper.get('button').trigger('click');expect(wrapper.text()).toContain('估计值');
   });
 });

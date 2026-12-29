@@ -6,8 +6,19 @@
       <p v-if="!state">正在读取记忆设置…</p>
       <p v-else-if="!state.available">长期记忆功能暂未开放。</p>
       <template v-else>
-        <label><input type="checkbox" :checked="state.enabled" :disabled="busy" @change="toggle" /> 启用跨会话记忆</label>
-        <p>启用后，相关已确认偏好可能随训练问题发送给配置的教练模型。关闭后停止新增和用于回答；可继续查看和删除已有记忆。</p>
+        <div class="memory-toggle-card">
+          <SettingRow
+            title="启用跨会话记忆"
+            description="启用后，相关已确认偏好可能随训练问题发送给配置的教练模型。关闭后停止新增和用于回答；可继续查看和删除已有记忆。"
+            :disabled="busy"
+            :loading="busy"
+          >
+            <label class="gl-toggle-wrap">
+              <input type="checkbox" class="gl-toggle-input" aria-label="启用跨会话记忆" :checked="state.enabled" :disabled="busy" @change="toggle" />
+              <span class="gl-toggle-track" aria-hidden="true" />
+            </label>
+          </SettingRow>
+        </div>
         <h2>当前正式目标</h2>
         <p v-if="state.profile?.current_cycle">
           {{ state.profile.current_cycle.name }} · {{ state.profile.current_cycle.race_name || '未填写目标赛事' }}
@@ -103,8 +114,10 @@
 </template>
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
+import { ElMessageBox } from 'element-plus'
 import request from '@/api/request'
 import { describeMemory as description } from '@/api/runnerMemory'
+import { SettingRow } from '@/design-system'
 import { feedbackStatus, responseStatus, describeResponseObservation, describeResponseSummary, type PersonalResponseReport } from '@gaitlogic/shared'
 
 interface Candidate { kind: string; value: string; valid_until: string | null }
@@ -175,21 +188,151 @@ function propose() {
 function decide(id: number, decision: 'confirm' | 'reject') {
   void action(async () => { await request.post(`${root}/${id}/${decision}`); await refresh() })
 }
-function erase(id?: number) {
-  if (!window.confirm(id == null ? '清除全部长期记忆？不会删除正式计划或训练记录。' : '删除此项以及它的所有历史版本？')) return
+async function erase(id?: number) {
+  try {
+    await ElMessageBox.confirm(
+      id == null ? '清除全部长期记忆？不会删除正式计划或训练记录。' : '删除此项以及它的所有历史版本？',
+      id == null ? '清除全部长期记忆' : '删除长期记忆',
+      {
+        type: 'warning',
+        confirmButtonText: id == null ? '确认清除' : '确认删除',
+        cancelButtonText: '取消',
+        confirmButtonClass: 'el-button--danger',
+      },
+    )
+  } catch {
+    return
+  }
   void action(async () => { await request.delete(id == null ? root : root + '/' + id); await refresh() })
 }
 onMounted(() => action(refresh))
 </script>
 <style scoped>
-.memory-panel { padding: 1.25rem; border: 1px solid var(--card-border); border-radius: 16px; }
-form, article { display: flex; gap: .65rem; flex-wrap: wrap; align-items: center; margin: .8rem 0; }
-article { padding: .8rem 0; border-bottom: 1px solid var(--card-border); }
-button, input { min-height: 2.25rem; padding: .35rem .5rem; }
-.response-observation { display: grid; gap: .5rem; align-items: start; }
+.memory-panel {
+  padding: 20px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-lg);
+  background: var(--paper);
+  box-shadow: var(--sh);
+  color: var(--ink);
+}
+.memory-toggle-card {
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-md);
+  background: var(--wash);
+  overflow: hidden;
+  margin-bottom: 16px;
+}
+.gl-toggle-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+}
+.gl-toggle-input {
+  position: absolute;
+  opacity: 0;
+  width: 44px;
+  height: 26px;
+  margin: 0;
+  cursor: pointer;
+}
+.gl-toggle-track {
+  width: 44px;
+  height: 26px;
+  border-radius: 999px;
+  background: var(--field-line);
+  padding: 3px;
+  display: block;
+  transition: background-color var(--dur-fast) ease;
+}
+.gl-toggle-track::before {
+  content: "";
+  display: block;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.24);
+  transition: transform 240ms var(--spring);
+}
+.gl-toggle-input:checked + .gl-toggle-track {
+  background: var(--vivid);
+}
+.gl-toggle-input:checked + .gl-toggle-track::before {
+  transform: translateX(18px);
+}
+.gl-toggle-input:focus-visible + .gl-toggle-track {
+  outline: 2px solid var(--vivid);
+  outline-offset: 2px;
+}
+h2 {
+  margin: 18px 0 8px;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--ink);
+}
+h3 {
+  margin: 14px 0 8px;
+  font-size: 14.5px;
+  font-weight: 680;
+  color: var(--ink);
+}
+form, article {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin: 10px 0;
+}
+article {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--rule);
+}
+button {
+  min-height: 34px;
+  padding: 0 13px;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--rule);
+  background: var(--wash);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 560;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) ease, border-color var(--dur-fast) ease;
+}
+button:hover:not(:disabled) {
+  background: var(--soft);
+  border-color: color-mix(in srgb, var(--vivid) 32%, var(--edge));
+  color: var(--a);
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+input:not([type="checkbox"]) {
+  flex: 1 1 220px;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--field-line);
+  background: var(--paper);
+  color: var(--ink);
+}
+.response-observation {
+  display: grid;
+  gap: 6px;
+  align-items: start;
+  padding: 12px 14px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-sm);
+  background: var(--wash);
+}
 .response-observation p { margin: 0; }
-.response-observation .response-stat { font-weight: 600; }
+.response-observation .response-stat { font-weight: 650; }
 .response-observation button { justify-self: start; }
-input[type="checkbox"] { min-height: auto; }
-small { opacity: .8; }
+small { color: var(--dim); }
+@media (max-width: 768px) {
+  .memory-panel { padding: 14px; }
+}
 </style>

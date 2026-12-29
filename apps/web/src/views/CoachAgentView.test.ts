@@ -1,7 +1,5 @@
 import { flushPromises, shallowMount } from "@vue/test-utils";
-import { ElMessage, ElMessageBox } from "element-plus";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import CoachConversationList from "@/components/coach/CoachConversationList.vue";
 import CoachAgentView from "./CoachAgentView.vue";
 
 const api = vi.hoisted(() => ({
@@ -21,13 +19,13 @@ const api = vi.hoisted(() => ({
 }));
 
 vi.mock("@/api/coachAgent", () => api);
-const entryRoute = vi.hoisted(() => ({ query: {} as Record<string, string>,path:'/coach',hash:'' }));
-const entryRouter=vi.hoisted(()=>({replace:vi.fn().mockResolvedValue(undefined)}));
-vi.mock('vue-router', () => ({ useRoute: () => entryRoute,useRouter:()=>entryRouter }));
+const entryRoute = vi.hoisted(() => ({ query: {} as Record<string, string>, path: "/coach", hash: "" }));
+const entryRouter = vi.hoisted(() => ({ replace: vi.fn().mockResolvedValue(undefined) }));
+vi.mock("vue-router", () => ({ useRoute: () => entryRoute, useRouter: () => entryRouter }));
 
 const conversation = {
   id: "conversation-1",
-  title: "昨天间歇练得怎么样？",
+  title: "主对话",
   status: "active" as const,
   created_at: "2026-10-01T08:00:00",
   updated_at: "2026-10-01T08:00:00",
@@ -37,35 +35,91 @@ const conversation = {
 
 const stubs = {
   CoachMessageBody: { props: ["content"], template: "<p>{{ content }}</p>" },
-  ElButton: { emits: ['click'], template: "<button @click='$emit(\"click\")'><slot /></button>" },
+  CoachStructuredResponse: {
+    props: ["presentation", "hideKnowledgeBlocks", "disabled"],
+    template: "<div class='stub-structured' :data-hide-kb='String(hideKnowledgeBlocks)' />",
+  },
+  BottomSheet: { props: ["modelValue", "title"], template: "<div class='stub-sheet'><slot /></div>" },
+  AppIcon: { props: ["name"], template: "<i class='stub-icon' :data-name='name' />" },
+  ElButton: { emits: ["click"], template: "<button @click='$emit(\"click\")'><slot /></button>" },
   ElInput: {
     props: ["modelValue", "disabled"],
     emits: ["update:modelValue", "keydown"],
     template: "<textarea :value='modelValue' :disabled='disabled' @input='$emit(\"update:modelValue\", $event.target.value)' />",
   },
-  ElDrawer: { template: "<aside><slot /></aside>" },
-  ElSkeleton: { template: "<div />" },
 };
 
 function mountPage() {
   return shallowMount(CoachAgentView, { global: { stubs } });
 }
 
-describe("CoachAgentView persistent chat", () => {
+describe("CoachAgentView Phase 2.1 primary continuous chat", () => {
   beforeEach(() => {
     entryRoute.query = {};
     vi.clearAllMocks();
-    api.listCoachConversations.mockResolvedValue({ items: [conversation], page: 1, page_size: 20, total: 1 });
     api.getDefaultCoachConversation.mockResolvedValue({ ...conversation, is_default: true });
     api.getCoachTimeline.mockResolvedValue({
-      items: [{
-        id: "message-1", role: "assistant", content: "虚构安全回答。", status: "completed", sequence_no: 2,
-        evidence_refs: [], warnings: [], limitations: [], tool_calls: [], created_at: "2026-10-01T08:00:00",
-        training_fact_context: {
-          range_start: "2026-10-01", range_end: "2026-10-26", range_label: "本月截至当前日期",
-          as_of: "2026-10-26", sources: ["GARMIN"], gaps: ["rpe"], issues: [],
+      items: [
+        {
+          id: "user-1",
+          role: "user",
+          content: "帮我看看最近 7 天的跑量负荷",
+          status: "completed",
+          sequence_no: 1,
+          evidence_refs: [],
+          warnings: [],
+          limitations: [],
+          tool_calls: [],
+          created_at: "2026-10-01T08:00:00",
         },
-      }], page: 1, page_size: 100, total: 1,
+        {
+          id: "message-1",
+          role: "assistant",
+          content: "虚构安全回答。",
+          status: "completed",
+          sequence_no: 2,
+          evidence_refs: [
+            {
+              document_id: "doc-1",
+              title: "负荷控制原则",
+              section: "sec-1",
+              source_id: "src-1",
+              source_title: "公开指南",
+              knowledge_version: "v2",
+              evidence_level: "moderate",
+              excerpt: "稳步递增跑量。",
+              limitations: [],
+            },
+            {
+              document_id: "doc-1",
+              title: "负荷控制原则",
+              section: "sec-1",
+              source_id: "src-1",
+              source_title: "公开指南",
+              knowledge_version: "v2",
+              evidence_level: "moderate",
+              excerpt: "稳步递增跑量。",
+              limitations: [],
+            },
+          ],
+          warnings: [],
+          limitations: [{ code: "LIMIT_1", message: "缺少睡眠基线" }],
+          tool_calls: [],
+          created_at: "2026-10-01T08:00:05",
+          training_fact_context: {
+            range_start: "2026-10-01",
+            range_end: "2026-10-26",
+            range_label: "本月截至当前日期",
+            as_of: "2026-10-26",
+            sources: ["GARMIN"],
+            gaps: ["rpe"],
+            issues: [],
+          },
+        },
+      ],
+      page: 1,
+      page_size: 100,
+      total: 2,
     });
     api.getCoachConversationTurnStatus.mockResolvedValue({
       conversation_id: conversation.id,
@@ -76,101 +130,123 @@ describe("CoachAgentView persistent chat", () => {
     });
   });
 
-  it("restores the default conversation without browser chat storage", async () => {
+  it("loads only the single primary conversation without listing/managing conversations", async () => {
     const localSet = vi.spyOn(Storage.prototype, "setItem");
     const wrapper = mountPage();
     await flushPromises();
-    expect(api.listCoachConversations).toHaveBeenCalledTimes(1);
     expect(api.getDefaultCoachConversation).toHaveBeenCalledTimes(1);
+    expect(api.listCoachConversations).not.toHaveBeenCalled();
     expect(api.getCoachTimeline).toHaveBeenCalledWith("conversation-1");
-    expect(wrapper.text()).toContain("虚构安全回答。");
-    expect(wrapper.text()).toContain("训练事实与统计口径");
-    expect(wrapper.text()).toContain("本月截至当前日期");
+    expect(wrapper.find(".gl-coach-rail--left").exists()).toBe(false);
+    expect(wrapper.text()).not.toContain("新建对话");
+    expect(wrapper.text()).not.toContain("回到主对话");
+    expect(wrapper.text()).not.toContain("历史与话题");
+    expect(wrapper.text()).not.toContain("更多历史话题");
     expect(localSet).not.toHaveBeenCalled();
     localSet.mockRestore();
   });
 
-  it('shows Gilo branding without changing stored content or calling the provider on mount',async()=>{
-    const wrapper=mountPage();await flushPromises();expect(wrapper.text()).toContain('和 Gilo 聊训练');expect(wrapper.text()).toContain('Gilo · 洛教练');
-    expect(api.sendCoachConversationMessage).not.toHaveBeenCalled();expect(wrapper.find('.gilo-signal').exists()).toBe(false);wrapper.unmount();
-  });
-
-  it('stops working effects after a failed request and keeps retry available',async()=>{
-    api.sendCoachConversationMessage.mockRejectedValue(new Error('synthetic provider unavailable'));
-    api.getCoachConversationTurnStatus.mockRejectedValue(new Error('no durable reservation'));
-    const wrapper=mountPage();await flushPromises();await wrapper.find('textarea').setValue('合成训练问题');await wrapper.find('form').trigger('submit');await flushPromises();
-    expect(wrapper.find('.gilo-signal').exists()).toBe(false);expect(wrapper.find('.submit-error').text()).toContain('重试');expect(wrapper.find('.message-state').text()).toContain('未能完成');wrapper.unmount();
-  });
-
-  it('recovers a committed reply after the stream disconnects without resubmitting',async()=>{
-    api.sendCoachConversationMessage.mockRejectedValue(new Error('synthetic stream disconnect'));
-    const wrapper=mountPage();await flushPromises();
-    await wrapper.find('textarea').setValue('合成恢复请求');await wrapper.find('form').trigger('submit');await flushPromises();
-    expect(api.sendCoachConversationMessage).toHaveBeenCalledTimes(1);
-    expect(wrapper.text()).toContain('虚构安全回答。');
-    expect(wrapper.find('.submit-error').exists()).toBe(false);wrapper.unmount();
-  });
-
-  it('prepares a page question in a new conversation without sending or changing plans', async () => {
-    entryRoute.query = { topic: 'today', date: '2026-11-05' };
-    api.createCoachConversation.mockResolvedValue({ ...conversation, id: 'context-conversation' });
-    const wrapper = mountPage(); await flushPromises();
-    expect(api.createCoachConversation).not.toHaveBeenCalled();
-    await wrapper.findAll('button').find(b => b.text() === '放入新对话')!.trigger('click');
+  it("removes fact/limitation disclosure blocks and keeps deduplicated collapsed knowledge evidence", async () => {
+    const wrapper = mountPage();
     await flushPromises();
-    expect(api.createCoachConversation).toHaveBeenCalledTimes(1);
-    expect(wrapper.find('textarea').element.value).toContain('2026-11-05');
+    expect(wrapper.text()).toContain("虚构安全回答。");
+    expect(wrapper.text()).not.toContain("训练事实与统计口径");
+    expect(wrapper.text()).not.toContain("数据缺口与回答限制");
+    expect(wrapper.text()).toContain("训练知识依据（1）");
+    const details = wrapper.find(".evidence-details");
+    expect(details.attributes("open")).toBeUndefined();
+    const trigger = details.find(".gl-ev-trigger");
+    expect(trigger.attributes("aria-expanded")).toBe("false");
+    await trigger.trigger("click");
+    expect(trigger.attributes("aria-expanded")).toBe("true");
+    expect(details.find(".gl-accordion-body").classes()).toContain("is-open");
+    expect(wrapper.find(".stub-structured").attributes("data-hide-kb")).toBe("true");
+  });
+
+  it("shows Gilo branding without calling provider on mount", async () => {
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(wrapper.text()).toContain("和 Gilo 聊训练");
+    expect(wrapper.text()).toContain("Gilo · 洛教练");
     expect(api.sendCoachConversationMessage).not.toHaveBeenCalled();
-    expect(wrapper.find('.context-entry').exists()).toBe(false);
-    expect(entryRouter.replace).toHaveBeenCalledWith({path:'/coach',query:{},hash:''});
+    expect(wrapper.find(".gilo-signal").exists()).toBe(false);
     wrapper.unmount();
   });
 
-  it('keeps entry after a failed create, and consumes only entry query parameters after success',async()=>{
-    entryRoute.query={topic:'today',date:'2026-11-06',from:'/my'};
-    const wrapper=mountPage();await flushPromises();
-    api.createCoachConversation.mockRejectedValueOnce(new Error('synthetic unavailable'));
-    await wrapper.findAll('button').find(b=>b.text()==='放入新对话')!.trigger('click');await flushPromises();
-    expect(wrapper.find('.context-entry').exists()).toBe(true);expect(entryRouter.replace).not.toHaveBeenCalled();
-    api.createCoachConversation.mockResolvedValueOnce({...conversation,id:'prepared-conversation'});
-    await wrapper.findAll('button').find(b=>b.text()==='放入新对话')!.trigger('click');await flushPromises();
-    expect(wrapper.find('.context-entry').exists()).toBe(false);expect(wrapper.find('textarea').element.value).toContain('2026-11-06');
-    expect(entryRouter.replace).toHaveBeenCalledWith({path:'/coach',query:{from:'/my'},hash:''});expect(api.sendCoachConversationMessage).not.toHaveBeenCalled();wrapper.unmount();
-  });
-
-  it("scrolls to the latest message when opening and switching conversations", async () => {
-    const originalScrollHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollHeight");
-    Object.defineProperty(HTMLElement.prototype, "scrollHeight", { configurable: true, get: () => 960 });
-    const wrapper = mountPage();
-    await flushPromises();
-
-    const messageList = wrapper.find<HTMLElement>(".message-list").element;
-    expect(messageList.scrollTop).toBe(960);
-
-    messageList.scrollTop = 0;
-    wrapper.findComponent(CoachConversationList).vm.$emit("select", "conversation-2");
-    await flushPromises();
-
-    expect(api.getCoachTimeline).toHaveBeenLastCalledWith("conversation-2");
-    expect(messageList.scrollTop).toBe(960);
-
-    if (originalScrollHeight) {
-      Object.defineProperty(HTMLElement.prototype, "scrollHeight", originalScrollHeight);
-    } else {
-      Reflect.deleteProperty(HTMLElement.prototype, "scrollHeight");
-    }
-  });
-
-  it("submits a message through the active persistent conversation", async () => {
+  it("supports regenerating the latest assistant response with a fresh turn ID", async () => {
     api.sendCoachConversationMessage.mockResolvedValue({
-      conversation_id: conversation.id, message_id: "message-2", status: "completed", content: "虚构安全回答。",
+      conversation_id: conversation.id,
+      message_id: "message-3",
+      status: "completed",
+      content: "重新生成回答。",
     });
     const wrapper = mountPage();
     await flushPromises();
-    const input = wrapper.find("textarea");
-    await input.setValue("今天怎么练？");
-    const form = wrapper.find("form");
-    await form.trigger("submit");
+    const regenBtn = wrapper.findAll("button").find((b) => b.text().includes("重新生成"));
+    expect(regenBtn).toBeDefined();
+    await regenBtn!.trigger("click");
+    await flushPromises();
+    expect(api.sendCoachConversationMessage).toHaveBeenCalledWith(
+      conversation.id,
+      "帮我看看最近 7 天的跑量负荷",
+      expect.any(String),
+      expect.objectContaining({ onStage: expect.any(Function) }),
+    );
+    wrapper.unmount();
+  });
+
+  it("stops working effects after a failed request and keeps retry available", async () => {
+    api.sendCoachConversationMessage.mockRejectedValue(new Error("synthetic provider unavailable"));
+    api.getCoachConversationTurnStatus.mockRejectedValue(new Error("no durable reservation"));
+    const wrapper = mountPage();
+    await flushPromises();
+    await wrapper.find("textarea").setValue("合成训练问题");
+    await wrapper.find("form").trigger("submit");
+    await flushPromises();
+    expect(wrapper.find(".gilo-signal").exists()).toBe(false);
+    expect(wrapper.find(".submit-error").text()).toContain("重试");
+    expect(wrapper.find(".message-state").text()).toContain("未能完成");
+    wrapper.unmount();
+  });
+
+  it("recovers a committed reply after the stream disconnects without resubmitting", async () => {
+    api.sendCoachConversationMessage.mockRejectedValue(new Error("synthetic stream disconnect"));
+    const wrapper = mountPage();
+    await flushPromises();
+    await wrapper.find("textarea").setValue("合成恢复请求");
+    await wrapper.find("form").trigger("submit");
+    await flushPromises();
+    expect(api.sendCoachConversationMessage).toHaveBeenCalledTimes(1);
+    expect(wrapper.text()).toContain("虚构安全回答。");
+    expect(wrapper.find(".submit-error").exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it("puts contextual page questions directly into the primary conversation without creating a new thread", async () => {
+    entryRoute.query = { topic: "today", date: "2026-11-05", from: "/my" };
+    const wrapper = mountPage();
+    await flushPromises();
+    await wrapper.findAll("button").find((b) => b.text() === "放入对话")!.trigger("click");
+    await flushPromises();
+    expect(api.createCoachConversation).not.toHaveBeenCalled();
+    expect(wrapper.find("textarea").element.value).toContain("2026-11-05");
+    expect(api.sendCoachConversationMessage).not.toHaveBeenCalled();
+    expect(wrapper.find(".context-entry").exists()).toBe(false);
+    expect(entryRouter.replace).toHaveBeenCalledWith({ path: "/coach", query: { from: "/my" }, hash: "" });
+    wrapper.unmount();
+  });
+
+  it("submits a message through the active primary conversation", async () => {
+    api.sendCoachConversationMessage.mockResolvedValue({
+      conversation_id: conversation.id,
+      message_id: "message-2",
+      status: "completed",
+      content: "虚构安全回答。",
+    });
+    const wrapper = mountPage();
+    await flushPromises();
+    await wrapper.find("textarea").setValue("今天怎么练？");
+    await wrapper.find("form").trigger("submit");
     await flushPromises();
     expect(api.sendCoachConversationMessage).toHaveBeenCalledWith(
       conversation.id,
@@ -178,39 +254,5 @@ describe("CoachAgentView persistent chat", () => {
       expect.any(String),
       expect.objectContaining({ onStage: expect.any(Function) }),
     );
-  });
-
-  it("renames a conversation through the existing protected update API", async () => {
-    vi.spyOn(ElMessage, "success").mockImplementation(() => ({ close: vi.fn() }) as never);
-    api.updateCoachConversation.mockResolvedValue({ ...conversation, title: "十月赛前训练" });
-    const wrapper = mountPage();
-    await flushPromises();
-
-    wrapper.findComponent(CoachConversationList).vm.$emit("rename", conversation.id, conversation.title);
-    await flushPromises();
-    await wrapper.find('[data-testid="coach-rename-input"]').setValue("  十月赛前训练  ");
-    await wrapper.find('[data-testid="coach-rename-form"]').trigger("submit");
-    await flushPromises();
-
-    expect(api.updateCoachConversation).toHaveBeenCalledWith(conversation.id, { title: "十月赛前训练" });
-    expect(api.listCoachConversations).toHaveBeenCalledTimes(2);
-    wrapper.unmount();
-  });
-
-  it("deletes a conversation via inline non-modal confirmation without ElMessageBox", async () => {
-    const confirmSpy = vi.spyOn(ElMessageBox, "confirm");
-    api.deleteCoachConversation.mockResolvedValue(undefined);
-    const wrapper = mountPage();
-    await flushPromises();
-
-    wrapper.findComponent(CoachConversationList).vm.$emit("delete", conversation.id);
-    await flushPromises();
-    expect(confirmSpy).not.toHaveBeenCalled();
-    expect(wrapper.find('[data-testid="coach-delete-confirm"]').exists()).toBe(true);
-
-    await wrapper.find('[data-testid="coach-delete-submit"]').trigger("click");
-    await flushPromises();
-    expect(api.deleteCoachConversation).toHaveBeenCalledWith(conversation.id);
-    wrapper.unmount();
   });
 });
