@@ -84,6 +84,7 @@ class CoachMessageRead(AgentContractModel):
     today_recommendation: dict | None = None
     training_fact_context: CoachTrainingFactContextRead | None = None
     presentation: CoachPresentation | None = None
+    plan_job_id: int | None = Field(default=None, gt=0)
     follow_up: FollowUpRef | None = None
     decision_context: DecisionContext | None = None
     coaching_decision: CoachingDecision | None = None

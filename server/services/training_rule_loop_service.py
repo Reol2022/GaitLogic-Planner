@@ -98,7 +98,7 @@ def validate_cycle_plan(db: Session, user_id: int, cycle_id: int, *, force: bool
     return _wrap(evaluation, facts)
 
 
-def validate_ai_plan_draft(db: Session, user_id: int, draft_id: int, *, force: bool = False) -> RuleLoopEvaluationResponse:
+def validate_ai_plan_draft(db: Session, user_id: int, draft_id: int, *, force: bool = False, persist: bool = True) -> RuleLoopEvaluationResponse:
     facts = build_ai_draft_plan_facts(db, user_id, draft_id)
     evaluation, _ = training_rule_service.evaluate_standard_facts(
         db,
@@ -107,6 +107,7 @@ def validate_ai_plan_draft(db: Session, user_id: int, draft_id: int, *, force: b
         context_id=f"ai_plan_draft:{draft_id}",
         facts=facts,
         force=force,
+        persist=persist,
     )
     return _wrap(evaluation, facts)
 

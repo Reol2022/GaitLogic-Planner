@@ -7,6 +7,7 @@ from planner_core.database.models import UserAccount
 from server.api.deps import get_current_user, get_db
 from server.common.response import MessageResponse
 from server.schemas.ai_plan import (
+    AIPlanApplyPreview,
     AIPlanApplyResponse,
     AIPlanDraftDetail,
     AIPlanDraftRead,
@@ -110,6 +111,15 @@ def list_ai_plan_drafts(
     return ai_plan_service.list_drafts(db, current_user.id)
 
 
+@router.post("/jobs/{job_id}/cancel", response_model=AIPlanJobRead)
+def cancel_ai_plan_job(
+    job_id: int,
+    db: Session = Depends(get_db),
+    current_user: UserAccount = Depends(get_current_user),
+):
+    return ai_plan_service.cancel_ai_plan_job(db, job_id, current_user.id)
+
+
 @router.get("/drafts/{draft_id}", response_model=AIPlanDraftDetail)
 def get_ai_plan_draft(
     draft_id: int,
@@ -122,6 +132,8 @@ def get_ai_plan_draft(
     saved_context = (draft.job.input_json or {}).get('plan_context') if draft.job and draft.job.user_id == current_user.id else None
     if saved_context:
         result.plan_context = PlanContextRead.model_validate(saved_context)
+    result.versions = ai_plan_service.draft_versions(db, draft)
+    result.is_current_version = bool(result.versions and result.versions[0].draft_id == draft.id)
     return result.model_copy(update=_draft_knowledge(draft))
 
 
@@ -152,8 +164,39 @@ def apply_ai_plan_draft(
     db: Session = Depends(get_db),
     current_user: UserAccount = Depends(get_current_user),
 ):
+    if payload.approval_token:
+        return ai_plan_service.confirm_draft_application(
+            db, draft_id, current_user.id, activate=payload.activate, confirm_high=confirm_high, token=payload.approval_token,
+        )
     cycle = ai_plan_service.apply_draft_to_training_plan(db, draft_id, current_user.id, activate=payload.activate, confirm_high=confirm_high)
     return AIPlanApplyResponse(message='计划已保存并启用' if payload.activate else '计划已保存，暂未启用', cycle_id=cycle.id, cycle_status=cycle.status.value, activated=cycle.status.value == 'active')
+
+
+@router.post("/drafts/{draft_id}/apply-preview", response_model=AIPlanApplyPreview)
+def preview_ai_plan_application(
+    draft_id: int,
+    payload: AIPlanApplyRequest,
+    response: Response,
+    db: Session = Depends(get_db),
+    current_user: UserAccount = Depends(get_current_user),
+):
+    response.headers["Cache-Control"] = "no-store"
+    return ai_plan_service.preview_draft_application(db, draft_id, current_user.id, activate=payload.activate)
+
+
+@router.get("/drafts/{draft_id}/apply-receipt", response_model=AIPlanApplyResponse | None)
+def get_ai_plan_application_receipt(
+    draft_id: int,
+    response: Response,
+    db: Session = Depends(get_db),
+    current_user: UserAccount = Depends(get_current_user),
+):
+    response.headers["Cache-Control"] = "no-store"
+    draft = ai_plan_service.get_draft(db, draft_id, current_user.id)
+    if not draft.job or draft.job.user_id != current_user.id:
+        return None
+    receipt = (draft.job.input_json or {}).get("_apply_receipt")
+    return receipt["response"] if receipt else None
 
 
 @router.post("/drafts/{draft_id}/reject", response_model=MessageResponse)

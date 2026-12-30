@@ -961,6 +961,14 @@ export interface AIPlanDraft {
   prescription_validation?: AIPlanPrescriptionValidation | null;
   knowledge_references?: Array<Record<string, unknown>>;
   knowledge_retrieval_status?: AIPlanKnowledgeStatus | null;
+  is_current_version?: boolean;
+  versions?: Array<{
+    draft_id: number;
+    number: number;
+    start_date?: string | null;
+    end_date?: string | null;
+    changed_workout_count: number;
+  }>;
 }
 
 export interface AIPlanGenerateResult {
@@ -986,7 +994,7 @@ export interface AIPlanQuota {
   can_generate: boolean;
 }
 
-export type AIPlanJobStatus = "pending" | "running" | "success" | "failed";
+export type AIPlanJobStatus = "pending" | "running" | "success" | "failed" | "cancelled";
 
 export interface AIPlanJobRead {
   job_id: number;

@@ -19,6 +19,7 @@ export const coachIntentDisplay: Record<CoachAgentIntent, string> = {
   TODAY_RECOMMENDATION: "今日训练建议",
   EXPLAIN_RUNNER_STATE: "解释当前状态",
   GENERAL_TRAINING_QUESTION: "一般训练问题",
+  TRAINING_PLAN_DRAFT: "训练计划草稿",
 };
 
 export const coachStatusDisplay: Record<CoachQueryStatus, CoachDisplayValue> = {

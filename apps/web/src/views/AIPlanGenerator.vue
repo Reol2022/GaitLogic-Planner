@@ -36,6 +36,7 @@
           </div>
           <div class="generation-meta">
             <span>任务在服务端异步执行，完成后自动打开完整课表预览</span>
+            <el-button size="small" :disabled="!activeJobId || cancellingJob" @click="cancelGeneration">取消生成</el-button>
           </div>
         </div>
       </div>
@@ -128,6 +129,14 @@
       <div v-if="assessment" class="context-assessment"><h4>生成前检查</h4><p v-for="issue in assessment.feasibility" :key="issue.code" :class="{'context-warning':issue.severity==='error'}">{{ issue.message }}</p></div>
     </section>
 
+    <section v-if="currentDraft?.versions?.length" class="panel">
+      <h3>草稿版本 · 草稿 #{{ currentDraft.id }}</h3>
+      <p v-if="currentDraft.is_current_version === false">当前查看的是历史版本。请选择最新版本继续确认。</p>
+      <el-button v-for="version in currentDraft.versions" :key="version.draft_id"
+        :disabled="version.draft_id === currentDraft.id || loadingDraftDetail" @click="viewDraft(version.draft_id)">
+        第 {{ version.number }} 版<span v-if="version.start_date"> · {{ version.start_date }} 至 {{ version.end_date }} · {{ version.changed_workout_count }} 课次变动</span>
+      </el-button>
+    </section>
     <!-- Draft Detail Loading Skeleton -->
     <section v-if="loadingDraftDetail" class="panel preview-skeleton-card" aria-label="正在加载课表">
       <div class="gl-skeleton preview-skel-title" />
@@ -401,7 +410,6 @@
           </div>
         </el-form>
       </article>
-
     </section>
 
     <section class="panel">
@@ -469,7 +477,7 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
-import { useRouter } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { Download } from "@element-plus/icons-vue";
 import AIPlanSchedulePreview from "@/components/AIPlanSchedulePreview.vue";
@@ -477,6 +485,9 @@ import { formatSecondsToInput, parseFlexibleDuration } from "@/utils/durationFor
 
 import {
   applyAIPlanDraft,
+  previewAIPlanApplication,
+  getAIPlanApplicationReceipt,
+  cancelAIPlanJob,
   exportAIPlanDraft,
   getAIPlanDraftDetail,
   getAIPlanDrafts,
@@ -488,7 +499,6 @@ import {
   assessAIPlanContext,
   submitAIPlanJob,
 } from "@/api/aiPlan";
-import { validateAiPlanDraft } from "@/api/ruleLoop";
 import { trackUsageEvent } from "@/api/usageEvents";
 import type {
   AIPlanDraft,
@@ -511,6 +521,7 @@ import {aiPlanCalendar} from '@/utils/aiPlanCalendar';
 import type {PlanContext} from '@/types/planContext';
 
 const router = useRouter();
+const route = useRoute();
 const today = formatLocalDate(new Date());
 const distanceOptions: Array<{ label: string; value: RaceDistance }> = [
   { label: "1500m", value: "1500m" },
@@ -649,7 +660,8 @@ const currentJobMessage = ref("正在准备训练基础与约束条件");
 let generationStartedAt = 0;
 let pollTimer: number | null = null;
 let elapsedTimer: number | null = null;
-let activeJobId: number | null = null;
+const activeJobId = ref<number | null>(null);
+const cancellingJob = ref(false);
 let consecutivePollErrors = 0;
 let disposed = false;
 
@@ -814,7 +826,7 @@ function applyJobProgress(job: AIPlanJobRead) {
 }
 
 function scheduleJobPoll(jobId: number, delayMs = 1000) {
-  if (disposed || activeJobId !== jobId) return;
+  if (disposed || activeJobId.value !== jobId) return;
   if (pollTimer !== null) {
     window.clearTimeout(pollTimer);
   }
@@ -824,7 +836,7 @@ function scheduleJobPoll(jobId: number, delayMs = 1000) {
 }
 
 async function finishSucceededJob(job: AIPlanJobRead) {
-  activeJobId = null;
+  activeJobId.value = null;
   applyJobProgress(job);
   if (job.draft_id !== null) {
     loadingDraftDetail.value = true;
@@ -844,10 +856,10 @@ async function finishSucceededJob(job: AIPlanJobRead) {
 }
 
 async function pollJob(jobId: number) {
-  if (disposed || activeJobId !== jobId) return;
+  if (disposed || activeJobId.value !== jobId) return;
   try {
     const job = await getAIPlanJob(jobId);
-    if (disposed || activeJobId !== jobId) return;
+    if (disposed || activeJobId.value !== jobId) return;
     consecutivePollErrors = 0;
     applyJobProgress(job);
     if (job.status === "pending" || job.status === "running") {
@@ -858,15 +870,19 @@ async function pollJob(jobId: number) {
       await finishSucceededJob(job);
       return;
     }
-    activeJobId = null;
+    activeJobId.value = null;
     clearGenerationTimers();
     generating.value = false;
+    if (job.status === "cancelled") {
+      ElMessage.info("已取消训练草稿任务。");
+      return;
+    }
     trackUsageEvent("ai_plan_generate_failed", { error_type: job.error_code || "job_failed" });
     generationError.value = job.error_message || "AI 课表生成失败，请稍后重试。";
     ElMessage.error(generationError.value);
     await loadAll();
   } catch (error) {
-    if (disposed || activeJobId !== jobId) return;
+    if (disposed || activeJobId.value !== jobId) return;
     consecutivePollErrors += 1;
     if (consecutivePollErrors <= 5) {
       const backoff = Math.min(5000, 1200 * consecutivePollErrors);
@@ -874,7 +890,7 @@ async function pollJob(jobId: number) {
       scheduleJobPoll(jobId, backoff);
       return;
     }
-    activeJobId = null;
+    activeJobId.value = null;
     clearGenerationTimers();
     generating.value = false;
     generationError.value = getGenerateErrorMessage(error);
@@ -882,12 +898,50 @@ async function pollJob(jobId: number) {
   }
 }
 
-async function resumeActiveJobIfAny() {
+async function cancelGeneration() {
+  const jobId = activeJobId.value;
+  if (jobId === null || cancellingJob.value) return;
+  cancellingJob.value = true;
   try {
-    const latest = await getLatestAIPlanJob();
+    const result = await cancelAIPlanJob(jobId);
+    if (disposed || activeJobId.value !== jobId) return;
+    if (result.status === "cancelled") {
+      activeJobId.value = null;
+      clearGenerationTimers();
+      generating.value = false;
+      ElMessage.info("已取消训练草稿任务。");
+    } else {
+      await pollJob(jobId);
+    }
+  } catch (error) {
+    ElMessage.error(getGenerateErrorMessage(error));
+  } finally {
+    cancellingJob.value = false;
+  }
+}
+
+async function resumeActiveJobIfAny() {
+  const link = route?.query.job_id;
+  const jobId = typeof link === "string" && /^[1-9]\d*$/.test(link) ? Number(link) : 0;
+  const requested = jobId > 0 && Number.isSafeInteger(jobId);
+  try {
+    const latest = requested ? await getAIPlanJob(jobId) : await getLatestAIPlanJob();
     if (disposed || !latest || generating.value) return;
+    if (requested && latest.status === "success" && latest.draft_id !== null) {
+      const draft = await getAIPlanDraftDetail(latest.draft_id);
+      if (!disposed) currentDraft.value = draft;
+      return;
+    }
+    if (requested && latest.status === "failed") {
+      generationError.value = latest.error_message || "训练计划生成失败，请返回 Gilo 重试原请求。";
+      return;
+    }
+    if (requested && latest.status === "cancelled") {
+      ElMessage.info("这项训练草稿任务已取消。");
+      return;
+    }
     if (latest.status === "pending" || latest.status === "running") {
-      activeJobId = latest.job_id;
+      activeJobId.value = latest.job_id;
       consecutivePollErrors = 0;
       generating.value = true;
       applyJobProgress(latest);
@@ -895,8 +949,8 @@ async function resumeActiveJobIfAny() {
       startProgressTimers(Number.isFinite(parsedStart) && parsedStart <= Date.now() ? parsedStart : Date.now());
       scheduleJobPoll(latest.job_id, 600);
     }
-  } catch {
-    // Silent optional check on initial page load.
+  } catch (error) {
+    if (requested && !disposed) generationError.value = getGenerateErrorMessage(error);
   }
 }
 
@@ -955,7 +1009,7 @@ async function generate() {
       ElMessage.error(generationError.value);
       return;
     }
-    activeJobId = job.job_id;
+    activeJobId.value = job.job_id;
     scheduleJobPoll(job.job_id, 900);
   } catch (error) {
     clearGenerationTimers();
@@ -1000,31 +1054,33 @@ async function viewDraft(id: number) {
 }
 
 async function apply(id: number,activate=true) {
-  if (applying.value) return;
+  if (applying.value || (currentDraft.value?.id === id && currentDraft.value.is_current_version === false)) return;
   applying.value = true;
   try {
-    const validation = await validateAiPlanDraft(id, true);
-    if (validation.evaluation.final_action === "block_auto_apply") {
-      ElMessage.error(validation.message || "规则校验已阻止自动应用，请先调整草稿。");
-      return;
-    }
-    const needsConfirm = validation.evaluation.final_action === "require_user_review";
+    const preview = await previewAIPlanApplication(id, activate);
+    const needsConfirm = preview.requires_risk_confirmation;
     const actionSummary = activate
       ? "保存并启用新周期。已有启用周期时不会自动替换，请先结束原周期。"
       : "保存为正式周期草稿，暂不启用。";
-    const confirmMessage = needsConfirm
-      ? `${validation.message || "规则校验提示该计划需要二次确认，建议先检查关键课和恢复安排。"}\n\n${actionSummary}`
-      : actionSummary;
+    const summary = `第 ${preview.version} 版 · ${preview.start_date} 至 ${preview.end_date} · ${preview.workout_count} 堂训练`;
+    const confirmMessage = [summary, needsConfirm ? preview.risk_message : "", actionSummary].filter(Boolean).join("\n\n");
     await ElMessageBox.confirm(confirmMessage, needsConfirm ? "规则校验与计划应用确认" : "确认计划应用", {
       confirmButtonText: activate ? "保存并启用" : "仅保存",
       cancelButtonText: "返回预览",
       type: needsConfirm ? "warning" : "info",
     });
-    const result = await applyAIPlanDraft(id, needsConfirm,activate);
+    let result;
+    try {
+      result = await applyAIPlanDraft(id, needsConfirm, activate, preview.approval_token);
+    } catch (error) {
+      const receipt = await getAIPlanApplicationReceipt(id).catch(() => null);
+      if (!receipt || receipt.activated !== activate) throw error;
+      result = receipt;
+    }
     if(activate && (!result.activated || result.cycle_status!=='active'))throw new Error('服务端未确认周期已启用，请检查计划状态。');
     trackUsageEvent("ai_plan_applied", { draft_id: id, cycle_id: result.cycle_id });
     ElMessage.success(result.message);
-    await router.push({path:'/cycles',query:{cycle_id:String(result.cycle_id)}});
+    await router.push({ path: "/training-calendar", query: { tab: "calendar", cycle_id: String(result.cycle_id), month: result.calendar_month ?? undefined } });
   } catch(error) {
     if(error!=='cancel' && error!=='close')ElMessage.error(getGenerateErrorMessage(error));
   } finally {
@@ -1083,7 +1139,7 @@ onMounted(() => {
 });
 onBeforeUnmount(() => {
   disposed = true;
-  activeJobId = null;
+  activeJobId.value = null;
   clearGenerationTimers();
 });
 </script>

@@ -9,22 +9,30 @@ const mock = vi.hoisted(() => ({
   submitJob: vi.fn(),
   getJob: vi.fn(),
   getLatestJob: vi.fn(),
+  cancelJob: vi.fn(),
   assess: vi.fn(),
   readDraft: vi.fn(),
+  previewApply: vi.fn(),
+  getApplyReceipt: vi.fn(),
+  applyDraft: vi.fn(),
   push: vi.fn(),
+  query: {} as Record<string, string>,
 }));
-vi.mock("vue-router", () => ({ useRouter: () => ({ push: mock.push }) }));
+vi.mock("vue-router", () => ({ useRouter: () => ({ push: mock.push }), useRoute: () => ({ query: mock.query }) }));
 vi.mock("@/api/usageEvents", () => ({ trackUsageEvent: vi.fn() }));
 vi.mock("@/api/aiPlan", () => ({
   submitAIPlanJob: mock.submitJob,
   getAIPlanJob: mock.getJob,
   getLatestAIPlanJob: mock.getLatestJob,
+  cancelAIPlanJob: mock.cancelJob,
   assessAIPlanContext: mock.assess,
   getAIPlanQuota: vi.fn().mockResolvedValue({ can_generate: true, remaining_count: 5 }),
   getAIPlanDrafts: vi.fn().mockResolvedValue([]),
   getAIPlanContext: vi.fn().mockResolvedValue(null),
   getAIPlanDraftDetail: mock.readDraft,
-  applyAIPlanDraft: vi.fn(),
+  previewAIPlanApplication: mock.previewApply,
+  getAIPlanApplicationReceipt: mock.getApplyReceipt,
+  applyAIPlanDraft: mock.applyDraft,
   exportAIPlanDraft: vi.fn(),
   rejectAIPlanDraft: vi.fn(),
 }));
@@ -32,6 +40,7 @@ vi.mock("@/api/aiPlan", () => ({
 describe("AI plan date and failure feedback", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mock.query = {};
     mock.assess.mockResolvedValue({ feasibility: [] });
     mock.getLatestJob.mockResolvedValue(null);
   });
@@ -53,6 +62,145 @@ describe("AI plan date and failure feedback", () => {
       generate(): Promise<void>;
     };
   }
+
+  it("opens the exact Gilo job as a shared draft without submitting a new job", async () => {
+    mock.query = { job_id: "31" };
+    mock.getJob.mockResolvedValueOnce({ job_id: 31, status: "success", draft_id: 72 });
+    mock.readDraft.mockResolvedValueOnce({
+      id: 72, job_id: 31, title: "合成冬训半马草稿", status: "draft", workouts: [],
+      created_at: "2026-12-30", updated_at: "2026-12-30",
+    });
+    const wrapper = render();
+    await flushPromises();
+    expect(mock.getJob).toHaveBeenCalledWith(31);
+    expect(mock.getLatestJob).not.toHaveBeenCalled();
+    expect(mock.readDraft).toHaveBeenCalledWith(72);
+    expect(mock.submitJob).not.toHaveBeenCalled();
+    expect(wrapper.text()).toContain("合成冬训半马草稿");
+    wrapper.unmount();
+  });
+
+  it("previews, confirms with approval_token, and navigates to the training calendar", async () => {
+    vi.spyOn(ElMessageBox, "confirm").mockResolvedValue("confirm" as never);
+    mock.previewApply.mockResolvedValueOnce({
+      approval_token: "tok-" + "a".repeat(32),
+      version: 3,
+      start_date: "2026-12-30",
+      end_date: "2027-02-28",
+      workout_count: 19,
+      requires_risk_confirmation: true,
+      risk_message: "请核对周跑量跳升风险",
+    });
+    mock.applyDraft.mockResolvedValueOnce({
+      message: "计划已保存，暂未启用",
+      cycle_id: 91,
+      cycle_status: "draft",
+      activated: false,
+      calendar_month: "2026-12",
+      workout_count: 19,
+    });
+    const wrapper = render();
+    await flushPromises();
+    await (wrapper.vm as unknown as { apply(id: number, activate?: boolean): Promise<void> }).apply(72, false);
+    await flushPromises();
+    expect(mock.previewApply).toHaveBeenCalledWith(72, false);
+    expect(mock.applyDraft).toHaveBeenCalledWith(72, true, false, "tok-" + "a".repeat(32));
+    expect(mock.getApplyReceipt).not.toHaveBeenCalled();
+    expect(mock.push).toHaveBeenCalledWith({
+      path: "/training-calendar",
+      query: { tab: "calendar", cycle_id: "91", month: "2026-12" },
+    });
+    wrapper.unmount();
+  });
+
+  it("recovers the idempotent receipt after a lost apply response and refuses mismatched receipts", async () => {
+    vi.spyOn(ElMessageBox, "confirm").mockResolvedValue("confirm" as never);
+    mock.previewApply.mockResolvedValue({
+      approval_token: "tok-" + "b".repeat(32),
+      version: 3,
+      start_date: "2026-12-30",
+      end_date: "2027-02-28",
+      workout_count: 19,
+      requires_risk_confirmation: false,
+      risk_message: "",
+    });
+    mock.applyDraft.mockRejectedValueOnce(new Error("network lost"));
+    mock.getApplyReceipt.mockResolvedValueOnce({
+      message: "计划已保存并启用",
+      cycle_id: 92,
+      cycle_status: "active",
+      activated: true,
+      calendar_month: "2026-12",
+      workout_count: 19,
+    });
+    const wrapper = render();
+    await flushPromises();
+    await (wrapper.vm as unknown as { apply(id: number, activate?: boolean): Promise<void> }).apply(72, true);
+    await flushPromises();
+    expect(mock.getApplyReceipt).toHaveBeenCalledWith(72);
+    expect(mock.push).toHaveBeenCalledWith({
+      path: "/training-calendar",
+      query: { tab: "calendar", cycle_id: "92", month: "2026-12" },
+    });
+
+    mock.push.mockClear();
+    mock.applyDraft.mockRejectedValueOnce(new Error("network lost again"));
+    mock.getApplyReceipt.mockResolvedValueOnce({
+      message: "计划已保存，暂未启用",
+      cycle_id: 92,
+      cycle_status: "draft",
+      activated: false,
+      calendar_month: "2026-12",
+      workout_count: 19,
+    });
+    await (wrapper.vm as unknown as { apply(id: number, activate?: boolean): Promise<void> }).apply(72, true);
+    await flushPromises();
+    expect(mock.push).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
+  it("shows historical notice and disables apply actions for non-current draft versions", async () => {
+    mock.query = { job_id: "31" };
+    mock.getJob.mockResolvedValueOnce({ job_id: 31, status: "success", draft_id: 72 });
+    mock.readDraft.mockResolvedValueOnce({
+      id: 72,
+      job_id: 31,
+      title: "历史草稿",
+      status: "draft",
+      is_current_version: false,
+      versions: [
+        { draft_id: 73, number: 2, start_date: "2027-01-04", end_date: "2027-01-10", changed_workout_count: 2 },
+        { draft_id: 72, number: 1, changed_workout_count: 0 },
+      ],
+      workouts: [],
+      created_at: "2026-12-30",
+      updated_at: "2026-12-30",
+    });
+    const wrapper = render();
+    await flushPromises();
+    expect(wrapper.text()).toContain("当前查看的是历史版本");
+    const applyBtn = wrapper.findAllComponents({ name: "ElButton" }).find((b) => b.text().includes("保存并启用") || b.text().includes("应用并启用"));
+    expect(applyBtn?.props("disabled")).toBe(true);
+    wrapper.unmount();
+  });
+
+  it("cancels the linked Gilo job without submitting or opening a draft", async () => {
+    mock.query = { job_id: "31" };
+    mock.getJob.mockResolvedValueOnce({ job_id: 31, status: "running", draft_id: null });
+    mock.cancelJob.mockResolvedValueOnce({ job_id: 31, status: "cancelled", draft_id: null });
+    const wrapper = render();
+    await flushPromises();
+    const button = wrapper.findAllComponents({ name: "ElButton" }).find((element) => element.text() === "取消生成");
+    expect(button).toBeDefined();
+    expect(button!.props("disabled")).toBe(false);
+    button!.vm.$emit("click");
+    await flushPromises();
+    expect(mock.cancelJob).toHaveBeenCalledTimes(1);
+    expect(mock.cancelJob).toHaveBeenCalledWith(31);
+    expect(mock.submitJob).not.toHaveBeenCalled();
+    expect(mock.readDraft).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
 
   it.each([
     ["UNAVAILABLE", "训练知识暂时不可用"],

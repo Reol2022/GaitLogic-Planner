@@ -92,6 +92,8 @@ class CoachQueryResponse(AgentContractModel):
     answer: str | None = None
     summary: str | None = None
     risk_level: AgentRiskLevel
+    plan_job_id: int | None = Field(default=None, gt=0)
+    plan_needs_input: bool = False
     today_recommendation: AgentTodayRecommendation | None = None
     tool_calls: list[CoachToolCallRead] = Field(default_factory=list, max_length=50)
     warnings: list[AgentNotice] = Field(default_factory=list, max_length=20)

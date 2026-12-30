@@ -27,7 +27,7 @@
           <el-button
             type="primary"
             size="large"
-            :disabled="draft.status !== 'draft' || applying"
+            :disabled="draft.status !== 'draft' || draft.is_current_version === false || applying"
             :loading="applying"
             @click="$emit('apply', draft.id, true)"
           >
@@ -49,7 +49,7 @@
               <el-dropdown-menu>
                 <el-dropdown-item
                   command="save_only"
-                  :disabled="draft.status !== 'draft' || applying"
+                  :disabled="draft.status !== 'draft' || draft.is_current_version === false || applying"
                 >
                   仅保存，暂不启用
                 </el-dropdown-item>
@@ -68,7 +68,7 @@
                   command="reject"
                   divided
                   class="is-danger-item"
-                  :disabled="draft.status !== 'draft'"
+                  :disabled="draft.status !== 'draft' || draft.is_current_version === false"
                 >
                   拒绝草稿
                 </el-dropdown-item>

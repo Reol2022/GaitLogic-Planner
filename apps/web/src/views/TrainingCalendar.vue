@@ -88,7 +88,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, onActivated, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { getTrainingCalendar } from "@/api/trainingCalendar";
 import { getActiveTrainingCycle, listTrainingCycles } from "@/api/trainingCycles";
@@ -144,8 +144,11 @@ const activitiesLoading = ref(false);
 const activitiesError = ref("");
 
 const now = new Date();
-const month = ref(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`);
-const cycleId = ref<number | null>(null);
+const linkedMonth = route?.query?.month;
+const linkedCycle = Number(route?.query?.cycle_id);
+const month = ref(typeof linkedMonth === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(linkedMonth)
+  ? linkedMonth : `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`);
+const cycleId = ref<number | null>(Number.isSafeInteger(linkedCycle) && linkedCycle > 0 ? linkedCycle : null);
 const cycles = ref<TrainingCycle[]>([]);
 const calendar = ref<TrainingCalendarResult | null>(null);
 const calendarLoading = ref(false);
@@ -274,6 +277,32 @@ function openActivity(item: MobileActivityItem) {
   detailOpen.value = true;
 }
 
+function applyLinkedCalendarQuery(): boolean {
+  let changed = false;
+  const linkedMonth = route?.query?.month;
+  if (typeof linkedMonth === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(linkedMonth) && month.value !== linkedMonth) {
+    month.value = linkedMonth;
+    changed = true;
+  }
+  const linkedCycle = Number(route?.query?.cycle_id);
+  if (Number.isSafeInteger(linkedCycle) && linkedCycle > 0 && cycleId.value !== linkedCycle) {
+    cycleId.value = linkedCycle;
+    changed = true;
+  }
+  return changed;
+}
+
+async function refreshCyclesAndCalendar() {
+  try {
+    const [active, list] = await Promise.all([getActiveTrainingCycle(), listTrainingCycles()]);
+    cycles.value = list || [];
+    if (active && cycleId.value == null) cycleId.value = active.id;
+  } catch {
+    /* Optional cycle list */
+  }
+  if (activeTab.value === "calendar") void loadCalendar();
+}
+
 watch(
   () => route?.query?.tab,
   (val) => {
@@ -288,17 +317,26 @@ watch(
   },
 );
 
+watch(
+  [() => route?.query?.cycle_id, () => route?.query?.month],
+  () => {
+    if (applyLinkedCalendarQuery()) {
+      void refreshCyclesAndCalendar();
+    }
+  },
+);
+
 onMounted(async () => {
   void loadProgress();
   void loadActivities();
-  try {
-    const [active, list] = await Promise.all([getActiveTrainingCycle(), listTrainingCycles()]);
-    cycles.value = list || [];
-    if (active && cycleId.value == null) cycleId.value = active.id;
-  } catch {
-    /* Optional cycle list */
+  await refreshCyclesAndCalendar();
+});
+
+onActivated(() => {
+  const hasLinkedQuery = route?.query?.cycle_id != null || route?.query?.month != null;
+  if (applyLinkedCalendarQuery() || hasLinkedQuery || activeTab.value === "calendar") {
+    void refreshCyclesAndCalendar();
   }
-  if (activeTab.value === "calendar") void loadCalendar();
 });
 </script>
 

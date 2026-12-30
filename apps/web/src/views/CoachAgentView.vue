@@ -163,7 +163,11 @@
                       @question="sendSuggested(item.id, $event)"
                       @proposal="router.push({ path: '/adaptive-weekly-review', query: { proposal_id: String($event) } })"
                     />
-
+                    <el-button
+                      v-if="item.role === 'assistant' && item.status === 'completed' && item.plan_job_id"
+                      type="primary" link
+                      @click="router.push({ path: '/ai-plan', query: { job_id: String(item.plan_job_id) } })"
+                    >查看训练计划草稿与进度</el-button>
                     <!-- Unified Collapsed Knowledge Evidence (deduplicated, default collapsed, smooth accordion) -->
                     <div v-if="item.role === 'assistant' && dedupedEvidence(item).length" class="gl-evidence-chain evidence-details">
                       <button

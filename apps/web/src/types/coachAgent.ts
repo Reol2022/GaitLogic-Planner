@@ -2,7 +2,8 @@ import type { CoachPresentation, FollowUpRef } from "@gaitlogic/shared";
 export type CoachAgentIntent =
   | "TODAY_RECOMMENDATION"
   | "EXPLAIN_RUNNER_STATE"
-  | "GENERAL_TRAINING_QUESTION";
+  | "GENERAL_TRAINING_QUESTION"
+  | "TRAINING_PLAN_DRAFT";
 
 export type CoachQueryStatus =
   | "SUCCEEDED"
@@ -104,6 +105,7 @@ export interface CoachKnowledgeReference {
 }
 
 export interface CoachQueryResponse {
+  plan_job_id?: number | null;
   request_id: string;
   trace_id: string;
   status: CoachQueryStatus;
@@ -182,6 +184,7 @@ export interface CoachConversationPage {
 }
 
 export interface CoachStoredMessage {
+  plan_job_id?: number | null;
   id: string;
   role: CoachConversationRole;
   content?: string | null;

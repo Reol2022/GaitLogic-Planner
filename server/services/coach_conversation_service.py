@@ -60,6 +60,7 @@ from server.services.runner_memory_extraction import eligible as memory_statemen
 from server.services.runner_memory import generation as memory_generation
 from server.services.coach_presentation import attach_proposal
 from server.services.personal_response_presentation import is_shadow_request
+from server.services import gilo_training_planner
 from planner_core.database.models import TrainingAdjustmentDraft
 
 MAX_TITLE_CHARS = 36
@@ -538,11 +539,13 @@ class CoachConversationService:
                         if local_response is None:
                             with bind_turn_io(TurnIO(native_stream=emit is not None, cancelled=cancelled, emit=send_event)):
                                 check_turn_cancelled()
-                                response = coach_service.query(
-                                    user_id=user_id,
-                                    payload=coach_payload,
-                                    progress_callback=progress_callback,
+                                response = self._try_training_plan(
+                                    user_id=user_id, message=user_message, history=history,
                                 )
+                                if response is None:
+                                    response = coach_service.query(
+                                        user_id=user_id, payload=coach_payload, progress_callback=progress_callback,
+                                    )
                                 check_turn_cancelled()
                     except TypeError as exc:
                         # Keep third-party/offline test adapters written before
@@ -596,7 +599,8 @@ class CoachConversationService:
                     raise NotFoundError("Conversation was deleted before the response could be saved.")
                 if not finalized:
                     span.set_status("FAILED", error_code="CONVERSATION_TURN_SUPERSEDED")
-                elif fresh.status=="completed" and not response.shadow_observation and schedule_summary is not None:
+                elif (fresh.status == "completed" and not response.shadow_observation and schedule_summary is not None
+                      and response.intent != AgentIntent.TRAINING_PLAN_DRAFT):
                     epoch=(user_message.response_metadata_json or {}).get("memory_generation")
                     if self.settings.runner_memory_enabled and type(epoch) is int:
                         schedule_summary(extract_after_turn,bind,user_id,user_message.public_id,
@@ -624,6 +628,50 @@ class CoachConversationService:
                 )
                 span.set_status("FAILED", error_code="CONVERSATION_EXECUTION_FAILED")
                 raise
+
+    def _try_training_plan(self, *, user_id: int, message: CoachMessage, history: list[CoachMessage]) -> CoachQueryResponse | None:
+        if not (self.settings.coach_agent_enabled and self.settings.gilo_training_planner_enabled):
+            return None
+        text = message.content or ""
+        if is_shadow_request(text):
+            return None
+        creating_plan = gilo_training_planner.is_full_plan_request(text)
+        if not creating_plan and gilo_training_planner.is_planning_action(text):
+            recent_job_id = next((
+                metadata["plan_job_id"]
+                for row in reversed(history)
+                if row.role == "assistant"
+                and (metadata := row.response_metadata_json or {}).get("intent") == AgentIntent.TRAINING_PLAN_DRAFT.value
+                and type(metadata.get("plan_job_id")) is int
+            ), None)
+            return gilo_training_planner.act_on_plan(
+                self.db, user_id, text, now=self._decision_now(),
+                coach_message_id=message.public_id, recent_job_id=recent_job_id,
+            )
+        parts = [text]
+        if not creating_plan:
+            if not gilo_training_planner.is_planning_detail(text):
+                return None
+            # A normal answer or a missing/deleted turn closes the clarification chain.
+            next_sequence = message.sequence_no
+            for index in range(len(history) - 1, 0, -2):
+                assistant, question = history[index], history[index - 1]
+                if (assistant.role != "assistant" or question.role != "user"
+                        or assistant.reply_to_message_id != question.id
+                        or assistant.sequence_no + 1 != next_sequence
+                        or question.sequence_no + 1 != assistant.sequence_no
+                        or not (assistant.response_metadata_json or {}).get("plan_needs_input")):
+                    return None
+                parts.append(question.content or "")
+                next_sequence = question.sequence_no
+                if gilo_training_planner.is_full_plan_request(parts[-1]):
+                    break
+            else:
+                return None
+        return gilo_training_planner.submit_from_conversation(
+            self.db, user_id, "。".join(reversed(parts)), now=self._decision_now(),
+            coach_message_id=message.public_id, use_memory=self.settings.runner_memory_enabled,
+        )
 
     def _local_history_response(self, user_id: int, conversation_id: str, message: str) -> CoachQueryResponse | None:
         match = _RECALL.fullmatch(message.strip())
@@ -1242,6 +1290,7 @@ class CoachConversationService:
             today_recommendation=metadata.get("today_recommendation"),
             training_fact_context=metadata.get("training_fact_context"),
             presentation=read_presentation(metadata.get("presentation")) if item.role == "assistant" else None,
+            plan_job_id=metadata.get("plan_job_id") if item.role == "assistant" else None,
             follow_up=metadata.get("follow_up") if item.role == "user" else None,
             decision_context=read_decision(metadata.get("decision_context"),datetime.now(timezone.utc)) if item.role=="assistant" else None,
             coaching_decision=read_coaching_decision(metadata.get("coaching_decision")) if item.role=="assistant" else None,

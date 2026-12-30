@@ -20,7 +20,7 @@ const api = vi.hoisted(() => ({
 
 vi.mock("@/api/coachAgent", () => api);
 const entryRoute = vi.hoisted(() => ({ query: {} as Record<string, string>, path: "/coach", hash: "" }));
-const entryRouter = vi.hoisted(() => ({ replace: vi.fn().mockResolvedValue(undefined) }));
+const entryRouter = vi.hoisted(() => ({ replace: vi.fn().mockResolvedValue(undefined), push: vi.fn() }));
 vi.mock("vue-router", () => ({ useRoute: () => entryRoute, useRouter: () => entryRouter }));
 
 const conversation = {
@@ -128,6 +128,24 @@ describe("CoachAgentView Phase 2.1 primary continuous chat", () => {
       client_turn_id: "synthetic_turn",
       progress: { stage: "COMPLETED", sequence: 4, summary: [], terminal: true },
     });
+  });
+
+  it("opens the persisted draft job from the Gilo conversation", async () => {
+    api.getCoachTimeline.mockResolvedValueOnce({
+      items: [{
+        id: "planning-message", role: "assistant", content: "已受理草稿生成。", status: "completed",
+        sequence_no: 1, evidence_refs: [], warnings: [], limitations: [], tool_calls: [],
+        created_at: "2026-12-30T08:00:00", plan_job_id: 31,
+      }],
+      next_before: null,
+    });
+    const wrapper = mountPage();
+    await flushPromises();
+    const button = wrapper.findAll("button").find((element) => element.text() === "查看训练计划草稿与进度");
+    expect(button).toBeDefined();
+    await button!.trigger("click");
+    expect(entryRouter.push).toHaveBeenCalledWith({ path: "/ai-plan", query: { job_id: "31" } });
+    wrapper.unmount();
   });
 
   it("loads only the single primary conversation without listing/managing conversations", async () => {

@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Literal
@@ -96,6 +98,20 @@ class PlanContextRead(BaseModel):
 
 class AIPlanApplyRequest(BaseModel):
     activate: bool = False
+    approval_token: str | None = Field(default=None, min_length=32, max_length=64)
+
+
+class AIPlanApplyPreview(BaseModel):
+    approval_token: str
+    expires_at: datetime
+    draft_id: int
+    version: int
+    activate: bool
+    start_date: date
+    end_date: date
+    workout_count: int
+    requires_risk_confirmation: bool
+    risk_message: str
 
 
 class AIPlanDraftWorkoutRead(BaseModel):
@@ -142,6 +158,33 @@ class AIPlanDraftDetail(AIPlanDraftRead):
     prescription_validation: dict | None = None
     knowledge_references: list[dict] = Field(default_factory=list)
     knowledge_retrieval_status: AIPlanKnowledgeStatus | None = None
+    versions: list[AIPlanDraftVersion] = Field(default_factory=list)
+    is_current_version: bool = True
+
+
+class AIPlanDraftVersion(BaseModel):
+    draft_id: int
+    number: int
+    parent_draft_id: int | None = None
+    start_date: date | None = None
+    end_date: date | None = None
+    changed_workout_count: int = 0
+
+
+class AIPlanRevisionScope(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    start_date: date
+    end_date: date
+    session_index: int | None = Field(default=None, ge=1, le=2)
+    instructions: str = Field(min_length=1, max_length=300)
+
+    @model_validator(mode="after")
+    def validate_scope(self):
+        if not 0 <= (self.end_date - self.start_date).days <= 6:
+            raise ValueError("草稿修改范围最多为连续七天")
+        if self.session_index is not None and self.start_date != self.end_date:
+            raise ValueError("单课修改须指定一天")
+        return self
 
 
 class AIPlanGenerateResponse(BaseModel):
@@ -163,6 +206,8 @@ class AIPlanApplyResponse(BaseModel):
     cycle_id: int
     cycle_status: str = 'draft'
     activated: bool = False
+    calendar_month: str | None = None
+    workout_count: int | None = None
 
 
 class AIPlanQuotaRead(BaseModel):
@@ -177,7 +222,7 @@ class AIPlanQuotaRead(BaseModel):
 
 class AIPlanJobRead(BaseModel):
     job_id: int
-    status: AIPlanJobStatus
+    status: AIPlanJobStatus | Literal["cancelled"]
     draft_id: int | None = None
     error_code: str | None = None
     error_message: str | None = None

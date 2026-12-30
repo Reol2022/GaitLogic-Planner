@@ -13,7 +13,7 @@ import {
 describe("coach display mappings", () => {
   it("covers every fixed backend enum", () => {
     expect(Object.keys(coachIntentDisplay)).toEqual([
-      "TODAY_RECOMMENDATION", "EXPLAIN_RUNNER_STATE", "GENERAL_TRAINING_QUESTION",
+      "TODAY_RECOMMENDATION", "EXPLAIN_RUNNER_STATE", "GENERAL_TRAINING_QUESTION", "TRAINING_PLAN_DRAFT",
     ]);
     expect(Object.keys(coachStatusDisplay)).toEqual([
       "SUCCEEDED", "DEGRADED", "VALIDATION_FAILED", "REJECTED", "UNAVAILABLE",

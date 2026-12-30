@@ -1,14 +1,16 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 import logging
 import re
+import secrets
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from math import isfinite
 from threading import Event, Thread
@@ -35,7 +37,10 @@ from planner_core.database.models import (
 from planner_core.enums import AIPlanDraftStatus, AIPlanJobStatus, BlockType, WorkoutStatusNormalized, TrainingCycleStatus
 from planner_core.utils.excel_parse import normalize_workout_main_type
 from server.common.exceptions import BadRequestError, ConflictError, NotFoundError, ServiceUnavailableError, TooManyRequestsError
-from server.schemas.ai_plan import AIPlanGenerateRequest, AIPlanJobRead, AIPlanQuotaRead, AIPlanDraftWorkoutRead, PlanContextRead
+from server.schemas.ai_plan import (
+    AIPlanApplyPreview, AIPlanApplyResponse, AIPlanDraftRead, AIPlanDraftVersion, AIPlanDraftWorkoutRead, AIPlanGenerateRequest, AIPlanJobRead,
+    AIPlanQuotaRead, AIPlanRevisionScope, PlanContextRead,
+)
 from server.schemas.runner_state import RiskFlagCode
 from server.domain.structured_workout import (
     PaceTarget,
@@ -68,6 +73,7 @@ from server.services.ai_plan_constraints import (
 )
 from server.services.ai_plan_calendar import plan_calendar
 from server.services.ai_plan_quality import PaceBasis, plan_pace_basis, plan_volume_warnings
+from server.services import ai_plan_revision
 from server.services.workout_compiler import WorkoutCompileError, compile_plan_weeks
 
 MAX_INPUT_JSON_CHARS = 20000
@@ -104,6 +110,10 @@ class AIPlanOutputError(BadRequestError):
             f'模型已返回课表，但{reason}。本次未保存为可应用草稿，未扣除成功生成额度。',
             error_code='AI_PLAN_' + category,
         )
+
+
+class AIPlanExecutionStopped(RuntimeError):
+    """The async worker lost its right to make further provider calls."""
 
 
 def canonical_input(payload: AIPlanGenerateRequest) -> dict[str, Any]:
@@ -192,8 +202,11 @@ def return_cached_draft_if_same_prompt(db: Session, user_id: int, prompt_hash: s
         .order_by(AIPlanJob.created_at.desc(), AIPlanJob.id.desc())
     )
     if job and job.draft:
-        job.draft.workouts.sort(key=lambda workout: workout.sort_order)
-        return job.draft
+        family = _draft_family(db, job.draft)
+        current = family[0][0] if family else job.draft
+        if current.status == AIPlanDraftStatus.draft:
+            current.workouts.sort(key=lambda workout: workout.sort_order)
+            return current
     return None
 
 
@@ -1201,11 +1214,14 @@ def _generate_batch_weeks(
     pace_basis: PaceBasis,
     batch_timeout: float,
     policy: RetryPolicy,
+    checkpoint: Callable[[], None] | None = None,
 ) -> tuple[list[dict[str, Any]], list[DeepSeekResult]]:
     results: list[DeepSeekResult] = []
     prompt = base_prompt
     batch_max_attempts = max(policy.max_attempts, 3) if policy.max_attempts > 1 else policy.max_attempts
     for attempt in range(batch_max_attempts):
+        if checkpoint is not None:
+            checkpoint()
         try:
             result = _invoke_provider(
                 system_prompt,
@@ -1292,6 +1308,7 @@ def _run_parallel_generation(
     policy: RetryPolicy,
     outline_timeout: float,
     batch_timeout: float,
+    checkpoint: Callable[[], None] | None = None,
 ) -> tuple[dict[str, Any], DeepSeekResult] | None:
     """Two-phase parallel pipeline. Returns None if outline should fall back to single-call."""
     settings = get_settings()
@@ -1300,6 +1317,8 @@ def _run_parallel_generation(
     outline_prompt = build_ai_plan_outline_prompt(
         payload, preference_json, plan_context, knowledge_bundle=knowledge_bundle
     )
+    if checkpoint is not None:
+        checkpoint()
     outline_result = _invoke_provider(
         system_prompt,
         outline_prompt,
@@ -1378,6 +1397,7 @@ def _run_parallel_generation(
                 pace_basis=pace_basis,
                 batch_timeout=batch_timeout,
                 policy=policy,
+                checkpoint=checkpoint,
             )
             futures[fut] = batch_idx
         done_count = 0
@@ -1441,6 +1461,7 @@ def generate_validated_plan(
     preference_json: dict | None = None,
     knowledge_bundle: dict | None = None,
     progress_callback: Callable[[str, int, str], None] | None = None,
+    checkpoint: Callable[[], None] | None = None,
 ):
     """At most one schema retry. Safety/constraint violations never retry here."""
     results = []
@@ -1471,11 +1492,12 @@ def generate_validated_plan(
                 policy=policy,
                 outline_timeout=min(profile.request_timeout_seconds, 45),
                 batch_timeout=min(profile.request_timeout_seconds, 60),
+                checkpoint=checkpoint,
             )
             if parallel_result is not None:
                 return parallel_result
             start_attempt = 1 if policy.max_attempts > 1 else 0
-        except AIPlanOutputError:
+        except (AIPlanOutputError, AIPlanExecutionStopped):
             raise
         except Exception as exc:
             if not policy.can_retry(attempt=0, failure=classify_provider_exception(exc)):
@@ -1486,6 +1508,8 @@ def generate_validated_plan(
     if progress_callback and start_attempt == 0:
         progress_callback("generating_weeks", 35, "正在生成完整结构化课表")
     for attempt in range(start_attempt, policy.max_attempts):
+        if checkpoint is not None:
+            checkpoint()
         try:
             result = _invoke_provider(system_prompt, prompt, payload.plan_weeks, runtime, attempt)
         except Exception as exc:
@@ -1714,6 +1738,8 @@ def _job_progress_fields(job: AIPlanJob) -> tuple[int, str, str]:
     if job.status == AIPlanJobStatus.success:
         return 100, "completed", "课表草稿已生成并完成校验"
     if job.status == AIPlanJobStatus.failed:
+        if (job.output_json or {}).get("_cancelled") is True:
+            return 0, "cancelled", "已取消，未保存新草稿"
         return 0, "failed", job.error_message or "生成未完成"
     output = job.output_json if isinstance(job.output_json, dict) else None
     progress = output.get("_progress") if output and isinstance(output.get("_progress"), dict) else None
@@ -1773,9 +1799,9 @@ def _to_job_read(db: Session, job: AIPlanJob, *, cached: bool = False) -> AIPlan
     progress_percent, progress_stage, progress_message = _job_progress_fields(job)
     return AIPlanJobRead(
         job_id=job.id,
-        status=job.status,
+        status="cancelled" if progress_stage == "cancelled" else job.status,
         draft_id=draft_id,
-        error_code=_job_error_code(job.error_message) if job.status == AIPlanJobStatus.failed else None,
+        error_code=_job_error_code(job.error_message) if progress_stage == "failed" else None,
         error_message=job.error_message if job.status == AIPlanJobStatus.failed else None,
         created_at=job.created_at,
         finished_at=job.finished_at,
@@ -2007,6 +2033,30 @@ def ai_plan_job_recovery():
         thread.join(timeout=1)
 
 
+def _generate_revision(base, revision, payload, runtime, context_json, disabled_types):
+    scope = AIPlanRevisionScope.model_validate(revision["scope"])
+    pace_basis = plan_pace_basis(payload, context_json)
+    prompt = ai_plan_revision.build_revision_prompt(base, scope, context_json, pace_basis)
+    result = _invoke_provider(
+        ai_plan_revision.SYSTEM_PROMPT, prompt, 1, runtime, 0, max_tokens_override=8192,
+    )
+    if result.finish_reason == "length":
+        raise AIPlanOutputError("OUTPUT_TRUNCATED", "局部修改的输出不完整，请缩小范围后重试。")
+    candidate = ai_plan_revision.read_revision_workouts(load_ai_json(result.content), scope)
+    normalized = load_ai_json(_normalize_raw_llm_plan_json(
+        json.dumps({"weeks": [{"workouts": candidate}]}), payload, pace_basis=pace_basis,
+    ))["weeks"][0]["workouts"]
+    calendar = plan_calendar(payload.plan_start_date, payload.plan_weeks, payload.target_race_date)
+    merged = ai_plan_revision.merge_revision(base, normalized, scope, calendar.week_ranges)
+    output = validate_generated_plan(merged, payload, disabled_types, plan_context=context_json)
+    if ai_plan_revision.unchanged_workouts(base, scope) != ai_plan_revision.unchanged_workouts(output, scope):
+        raise BadRequestError("校验发现修改范围以外的课次有变化，原草稿已保留。")
+    count = ai_plan_revision.count_changes(base, output, scope)
+    if count == 0:
+        raise BadRequestError("未生成实际调整，原草稿已保留。")
+    return output, result, count
+
+
 def execute_ai_plan_job(db: Session, job_id: int, user_id: int) -> AIPlanDraft | None:
     token = _claim_async_job(db, job_id, user_id)
     if token is None:
@@ -2050,33 +2100,53 @@ def execute_ai_plan_job(db: Session, job_id: int, user_id: int) -> AIPlanDraft |
         db.commit()  # Release the quota lock and transaction before generation.
         bind = db.get_bind()
 
+        def checkpoint() -> None:
+            with Session(bind=bind) as probe:
+                live = probe.scalar(select(AIPlanJob.id).where(
+                    AIPlanJob.id == job_id, AIPlanJob.user_id == user_id,
+                    AIPlanJob.status == AIPlanJobStatus.running, AIPlanJob.lease_token == token,
+                    AIPlanJob.lease_until > func.utc_timestamp(),
+                ))
+            if live is None:
+                raise AIPlanExecutionStopped()
+
         def _report_progress(stage: str, percent: int, message: str) -> None:
+            checkpoint()
             _update_job_progress(bind, job_id, user_id, token, stage=stage, percent=percent, message=message)
 
         _report_progress("preparing", 10, "正在读取训练基础与约束条件")
-        system_prompt = build_ai_plan_system_prompt()
-        _report_progress("retrieving_knowledge", 18, "正在检索匹配训练科学依据")
-        knowledge_bundle = _retrieve_plan_knowledge(payload, preference_json, context_json)
-        user_prompt = build_ai_plan_user_prompt(payload, preference_json, context_json, knowledge_bundle=knowledge_bundle)
-        output, result = generate_validated_plan(
-            system_prompt,
-            user_prompt,
-            payload,
-            runtime,
-            preference_json.get("disabled_workout_types", []),
-            plan_context=context_json,
-            preference_json=preference_json,
-            knowledge_bundle=knowledge_bundle,
-            progress_callback=_report_progress,
-        )
+        revision = submitted.get("_revision")
+        disabled_types = preference_json.get("disabled_workout_types", [])
+        if revision:
+            base_draft = get_draft(db, revision["base_id"], user_id)
+            base = base_draft.job.output_json
+            db.commit()
+            _report_progress("revising", 35, "正在生成局部课表并复验整份草稿")
+            output, result, changed_count = _generate_revision(base, revision, payload, runtime, context_json, disabled_types)
+        else:
+            system_prompt = build_ai_plan_system_prompt()
+            _report_progress("retrieving_knowledge", 18, "正在检索匹配训练科学依据")
+            knowledge_bundle = _retrieve_plan_knowledge(payload, preference_json, context_json)
+            user_prompt = build_ai_plan_user_prompt(payload, preference_json, context_json, knowledge_bundle=knowledge_bundle)
+            output, result = generate_validated_plan(
+                system_prompt, user_prompt, payload, runtime, disabled_types,
+                plan_context=context_json, preference_json=preference_json, knowledge_bundle=knowledge_bundle,
+                progress_callback=_report_progress, checkpoint=checkpoint,
+            )
+            output["knowledge_references"] = knowledge_bundle.get("references", [])
+            output["knowledge_retrieval_status"] = knowledge_bundle.get("status")
         _report_progress("saving", 96, "正在保存草稿并生成预览")
-        output["knowledge_references"] = knowledge_bundle.get("references", [])
-        output["knowledge_retrieval_status"] = knowledge_bundle.get("status")
         _lock_plan_account(db, user_id)
         job = _lock_claimed_job(db, job_id, user_id, token)
         if job is None:
             db.rollback()
             return None
+        if revision:
+            base_draft = get_draft(db, revision["base_id"], user_id)
+            _assert_current_draft(db, base_draft)
+            if base_draft.status != AIPlanDraftStatus.draft:
+                raise BadRequestError("原草稿状态已变更，不能保存本次改版。")
+            job.input_json = {**job.input_json, "_revision": {**revision, "changed_count": changed_count}}
         quota = check_ai_plan_quota(db, user_id, runtime)
         job.output_json = output
         job.input_tokens = result.input_tokens
@@ -2088,6 +2158,9 @@ def execute_ai_plan_job(db: Session, job_id: int, user_id: int) -> AIPlanDraft |
         quota.used_count += 1
         quota.last_generated_at = datetime.utcnow()
         return save_draft(db, job, output)
+    except AIPlanExecutionStopped:
+        db.rollback()
+        return None
     except Exception as exc:
         db.rollback()
         if isinstance(exc, AIPlanOutputError):
@@ -2104,12 +2177,23 @@ def execute_ai_plan_job(db: Session, job_id: int, user_id: int) -> AIPlanDraft |
         return None
 
 
-def submit_ai_plan_job(db: Session, user_id: int, payload: AIPlanGenerateRequest) -> tuple[AIPlanJobRead, bool]:
+def submit_ai_plan_job(
+    db: Session, user_id: int, payload: AIPlanGenerateRequest, *, coach_message_id: str | None = None
+) -> tuple[AIPlanJobRead, bool]:
     runtime = get_effective_ai_settings(db)
     # End the auth/settings read view before taking the per-account admission lock.
     db.commit()
     try:
         _lock_plan_account(db, user_id)
+        if coach_message_id is not None:
+            existing = db.scalar(select(AIPlanJob).where(
+                AIPlanJob.user_id == user_id,
+                AIPlanJob.input_json["coach_message_id"].as_string() == coach_message_id,
+            ))
+            if existing is not None:
+                read = _to_job_read(db, existing)
+                db.commit()
+                return read, False
         input_json = _build_generation_input(db, user_id, payload, runtime, async_admission=True)
         prompt_hash = prompt_hash_for_input(input_json)
         cached = return_cached_draft_if_same_prompt(db, user_id, prompt_hash)
@@ -2149,6 +2233,8 @@ def submit_ai_plan_job(db: Session, user_id: int, payload: AIPlanGenerateRequest
             raise ConflictError("当前已有正在生成的计划任务，请等待完成后再提交。")
 
         check_ai_plan_quota(db, user_id, runtime)
+        if coach_message_id is not None:
+            input_json["coach_message_id"] = coach_message_id
         job = AIPlanJob(
             user_id=user_id,
             status=AIPlanJobStatus.pending,
@@ -2183,6 +2269,32 @@ def get_ai_plan_job(db: Session, job_id: int, user_id: int) -> AIPlanJobRead:
     return _to_job_read(db, job, cached=False)
 
 
+def cancel_ai_plan_job(db: Session, job_id: int, user_id: int) -> AIPlanJobRead:
+    """Fence the worker and record cancellation in the same transaction."""
+    db.commit()
+    try:
+        _lock_plan_account(db, user_id)
+        job = db.scalar(select(AIPlanJob).where(
+            AIPlanJob.id == job_id, AIPlanJob.user_id == user_id,
+            AIPlanJob.input_json["usage_type"].as_string().is_(None),
+        ).with_for_update().execution_options(populate_existing=True))
+        if job is None:
+            raise NotFoundError("AI plan job not found.")
+        if job.status in (AIPlanJobStatus.pending, AIPlanJobStatus.running):
+            if job.status == AIPlanJobStatus.running and job.async_attempts is None:
+                raise ConflictError("这项同步任务无法取消。")
+            # Keep the existing storage enum and expose a distinct API terminal state.
+            _fail_plan_job(job, "已取消训练草稿任务。")
+            job.output_json = {"_cancelled": True}
+            db.flush()
+        result = _to_job_read(db, job)
+        db.commit()
+        return result
+    except Exception:
+        db.rollback()
+        raise
+
+
 def get_latest_ai_plan_job(db: Session, user_id: int) -> AIPlanJobRead | None:
     job = db.scalar(
         select(AIPlanJob)
@@ -2212,8 +2324,131 @@ def get_draft(db: Session, draft_id: int, user_id: int) -> AIPlanDraft:
     return draft
 
 
+def _revision_metadata(job: AIPlanJob) -> dict:
+    return (job.input_json or {}).get("_revision") or {}
+
+
+def _draft_family(db: Session, draft: AIPlanDraft) -> list[tuple[AIPlanDraft, AIPlanJob]]:
+    root = _revision_metadata(draft.job).get("root_id", draft.id)
+    return list(db.execute(
+        select(AIPlanDraft, AIPlanJob).join(AIPlanJob, AIPlanJob.id == AIPlanDraft.job_id)
+        .where(AIPlanDraft.user_id == draft.user_id, AIPlanJob.user_id == draft.user_id, or_(
+            AIPlanDraft.id == root, AIPlanJob.input_json["_revision"]["root_id"].as_integer() == root,
+        )).order_by(AIPlanDraft.id.desc())
+    ).tuples())
+
+
+def draft_versions(db: Session, draft: AIPlanDraft) -> list[AIPlanDraftVersion]:
+    versions = []
+    for member, job in _draft_family(db, draft):
+        info = _revision_metadata(job)
+        scope = info.get("scope", {})
+        versions.append(AIPlanDraftVersion(
+            draft_id=member.id, number=info.get("number", 1), parent_draft_id=info.get("base_id"),
+            start_date=scope.get("start_date"), end_date=scope.get("end_date"),
+            changed_workout_count=info.get("changed_count", 0),
+        ))
+    return versions
+
+
+def _assert_current_draft(db: Session, draft: AIPlanDraft, *, block_running_revision: bool = False) -> None:
+    family = _draft_family(db, draft)
+    if not family or family[0][0].id != draft.id:
+        raise ConflictError("已有更新的草稿版本，请先打开最新版本核对。")
+    if block_running_revision and db.scalar(select(AIPlanJob.id).where(
+        AIPlanJob.user_id == draft.user_id,
+        AIPlanJob.status.in_([AIPlanJobStatus.pending, AIPlanJobStatus.running]),
+        AIPlanJob.input_json["_revision"]["base_id"].as_integer() == draft.id,
+    ).limit(1)) is not None:
+        raise ConflictError("这个草稿正在生成新版本，请等待完成或先取消修改任务。")
+
+
+def revision_target_for_job(db: Session, user_id: int, job: AIPlanJobRead) -> int | None:
+    if job.draft_id is not None:
+        return job.draft_id
+    row = db.scalar(select(AIPlanJob).where(AIPlanJob.user_id == user_id, AIPlanJob.id == job.job_id))
+    return _revision_metadata(row).get("base_id") if row else None
+
+
+def submit_ai_plan_revision(
+    db: Session, user_id: int, draft_id: int, scope: AIPlanRevisionScope, *, coach_message_id: str
+) -> AIPlanJobRead:
+    runtime = get_effective_ai_settings(db)
+    db.commit()
+    try:
+        _lock_plan_account(db, user_id)
+        draft = get_draft(db, draft_id, user_id)
+        family = _draft_family(db, draft)
+        if not family or draft.status != AIPlanDraftStatus.draft:
+            raise ConflictError("只能修改本人待确认的草稿。")
+        current, current_job = family[0]
+        scope_data = scope.model_dump(mode="json")
+        current_revision = _revision_metadata(current_job)
+        if (current.status == AIPlanDraftStatus.draft and current_revision.get("scope") == scope_data
+                and draft.id in (current.id, current_revision.get("base_id"))):
+            result = _to_job_read(db, current_job, cached=True)
+            db.commit()
+            return result
+        _assert_current_draft(db, draft)
+        if (not draft.start_date or not draft.end_date or scope.start_date < draft.start_date or scope.end_date > draft.end_date
+                or (draft.target_race_date and scope.start_date <= draft.target_race_date <= scope.end_date)):
+            raise BadRequestError("局部修改须在草稿日期内，且不得包含比赛日。")
+        source = dict(current_job.input_json or {})
+        if not isinstance(current_job.output_json, dict) or not source.get("plan_context"):
+            raise BadRequestError("该旧草稿缺少生成快照，请先生成一份新草稿。")
+        try:
+            payload = AIPlanGenerateRequest.model_validate(source)
+        except ValidationError:
+            raise BadRequestError("该旧草稿的生成约束无法读取，请先生成一份新草稿。") from None
+        source.pop("coach_message_id", None)
+        source.pop("_apply_preview", None)
+        source.pop("_apply_receipt", None)
+        source.update(
+            _revision={
+                "root_id": current_revision.get("root_id", draft.id), "base_id": draft.id,
+                "number": current_revision.get("number", 1) + 1, "scope": scope_data,
+            },
+            ai_plan_output_contract=AI_PLAN_OUTPUT_CONTRACT,
+            ai_runtime_settings=_generation_settings_snapshot(runtime, payload.plan_weeks),
+        )
+        prompt_hash = prompt_hash_for_input({
+            "base": current_job.prompt_hash,
+            "revision": source["_revision"],
+            "runtime": source["ai_runtime_settings"],
+        })
+        jobs = db.scalars(select(AIPlanJob).where(
+            AIPlanJob.user_id == user_id, AIPlanJob.input_json["usage_type"].as_string().is_(None),
+            or_(AIPlanJob.input_json["coach_message_id"].as_string() == coach_message_id,
+                AIPlanJob.status.in_([AIPlanJobStatus.pending, AIPlanJobStatus.running])),
+        ).with_for_update().execution_options(populate_existing=True)).all()
+        for job in jobs:
+            if ((job.input_json or {}).get("coach_message_id") == coach_message_id or job.prompt_hash == prompt_hash):
+                result = _to_job_read(db, job)
+                db.commit()
+                return result
+        if jobs:
+            raise ConflictError("已有训练草稿生成任务，请先等待完成或取消该任务。")
+        check_ai_plan_quota(db, user_id, runtime)
+        job = AIPlanJob(
+            user_id=user_id, model_name=runtime.ai_model, status=AIPlanJobStatus.pending, async_attempts=0,
+            input_json={**source, "coach_message_id": coach_message_id}, prompt_hash=prompt_hash,
+        )
+        db.add(job)
+        db.flush()
+        result = _to_job_read(db, job)
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    _dispatch_async_job(result.job_id, user_id)
+    return result
+
+
 def reject_draft(db: Session, draft_id: int, user_id: int) -> AIPlanDraft:
+    db.commit()
+    _lock_plan_account(db, user_id)
     draft = get_draft(db, draft_id, user_id)
+    _assert_current_draft(db, draft, block_running_revision=True)
     if draft.status == AIPlanDraftStatus.accepted:
         raise BadRequestError("已应用的草稿不能再拒绝。")
     draft.status = AIPlanDraftStatus.rejected
@@ -2224,12 +2459,14 @@ def reject_draft(db: Session, draft_id: int, user_id: int) -> AIPlanDraft:
 
 def apply_draft_to_training_plan(db: Session, draft_id: int, user_id: int, *, activate: bool = False, confirm_high: bool = False) -> TrainingCycle:
     from server.services.training_rule_loop_service import validate_ai_plan_draft
+    _assert_current_draft(db, get_draft(db, draft_id, user_id), block_running_revision=True)
     # Rule evaluation may commit its own audit record. Do it before any business mutation.
     validation = validate_ai_plan_draft(db, user_id, draft_id)
     if validation.evaluation.final_action == 'block_auto_apply':
         raise BadRequestError('规则校验阻止应用，请先修改草稿。')
     if validation.evaluation.final_action == 'require_user_review' and not confirm_high:
         raise BadRequestError('规则校验要求明确确认后再应用。')
+    db.commit()  # End the rule read snapshot before locking and rechecking the draft head.
     try:
         return _apply_draft_transaction(db, draft_id, user_id, activate=activate)
     except Exception:
@@ -2237,11 +2474,149 @@ def apply_draft_to_training_plan(db: Session, draft_id: int, user_id: int, *, ac
         raise
 
 
-def _apply_draft_transaction(db: Session, draft_id: int, user_id: int, *, activate: bool) -> TrainingCycle:
+def _application_digest(draft: AIPlanDraft, validation) -> str:
+    details, _ = draft_prescriptions(draft)
+    snapshot = {
+        "user_id": draft.user_id,
+        "draft_id": draft.id,
+        "version": _revision_metadata(draft.job).get("number", 1),
+        "draft": AIPlanDraftRead.model_validate(draft).model_dump(mode="json", exclude={"updated_at"}),
+        "workouts": [detail.model_dump(mode="json") for detail in details],
+        "rules": validation.evaluation.model_dump(mode="json", exclude={"evaluation_id"}),
+        "facts_hash": validation.facts_hash,
+    }
+    return hashlib.sha256(json.dumps(snapshot, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
+
+
+def _application_validation(db: Session, draft: AIPlanDraft):
+    from server.services.training_rule_loop_service import validate_ai_plan_draft
+
+    return validate_ai_plan_draft(db, draft.user_id, draft.id, persist=False)
+
+
+def _current_application_draft(db: Session, draft_id: int, user_id: int) -> AIPlanDraft:
+    _lock_plan_account(db, user_id)
+    db.scalar(select(AIPlanDraft.id).where(
+        AIPlanDraft.id == draft_id, AIPlanDraft.user_id == user_id,
+    ).with_for_update())
+    draft = get_draft(db, draft_id, user_id)
+    db.refresh(draft.job)
+    return draft
+
+
+def preview_draft_application(db: Session, draft_id: int, user_id: int, *, activate: bool) -> AIPlanApplyPreview:
+    db.commit()
+    try:
+        draft = _current_application_draft(db, draft_id, user_id)
+        _assert_current_draft(db, draft, block_running_revision=True)
+        if draft.status != AIPlanDraftStatus.draft or not draft.start_date or not draft.end_date or not draft.workouts:
+            raise BadRequestError("只有完整、待确认的草稿可以预览应用。")
+        validation = _application_validation(db, draft)
+        if validation.evaluation.final_action == "block_auto_apply":
+            raise BadRequestError("规则校验阻止应用，请先修改草稿。")
+        token = secrets.token_urlsafe(32)
+        expires = datetime.now(timezone.utc) + timedelta(minutes=15)
+        version = _revision_metadata(draft.job).get("number", 1)
+        requires_risk = validation.evaluation.final_action == "require_user_review"
+        draft.job.input_json = {
+            **(draft.job.input_json or {}),
+            "_apply_preview": {
+                "user_id": user_id,
+                "draft_id": draft.id,
+                "version": version,
+                "token_hash": hashlib.sha256(token.encode()).hexdigest(),
+                "digest": _application_digest(draft, validation),
+                "activate": activate,
+                "expires_at": expires.isoformat(),
+            },
+        }
+        result = AIPlanApplyPreview(
+            approval_token=token, expires_at=expires, draft_id=draft.id, activate=activate,
+            version=version, start_date=draft.start_date,
+            end_date=draft.end_date, workout_count=len(draft.workouts),
+            requires_risk_confirmation=requires_risk, risk_message=validation.message,
+        )
+        db.commit()
+        return result
+    except Exception:
+        db.rollback()
+        raise
+
+
+def confirm_draft_application(
+    db: Session, draft_id: int, user_id: int, *, activate: bool, confirm_high: bool, token: str,
+) -> AIPlanApplyResponse:
+    db.commit()
+    try:
+        draft = _current_application_draft(db, draft_id, user_id)
+        metadata = draft.job.input_json or {}
+        token_hash = hashlib.sha256(token.encode()).hexdigest()
+        receipt = metadata.get("_apply_receipt")
+        if receipt:
+            if (not hmac.compare_digest(str(receipt.get("token_hash", "")), token_hash)
+                    or receipt.get("activate") != activate
+                    or receipt.get("user_id", user_id) != user_id
+                    or receipt.get("draft_id", draft.id) != draft.id):
+                raise ConflictError("草稿已应用，请查看既有应用结果。")
+            result = AIPlanApplyResponse.model_validate(receipt["response"])
+            db.commit()
+            return result
+        _assert_current_draft(db, draft, block_running_revision=True)
+        preview = metadata.get("_apply_preview")
+        current_version = _revision_metadata(draft.job).get("number", 1)
+        if (not preview
+                or preview.get("user_id") != user_id
+                or preview.get("draft_id") != draft.id
+                or preview.get("version") != current_version
+                or not hmac.compare_digest(str(preview.get("token_hash", "")), token_hash)
+                or preview.get("activate") != activate
+                or datetime.fromisoformat(preview["expires_at"]) <= datetime.now(timezone.utc)):
+            raise ConflictError("应用确认已失效，请重新预览草稿。")
+        validation = _application_validation(db, draft)
+        if preview["digest"] != _application_digest(draft, validation):
+            raise ConflictError("草稿或规则检查结果已有变化，请重新预览。")
+        if validation.evaluation.final_action == "block_auto_apply":
+            raise BadRequestError("规则校验阻止应用，请先修改草稿。")
+        if validation.evaluation.final_action == "require_user_review" and not confirm_high:
+            raise BadRequestError("规则校验要求明确确认后再应用。")
+        cycle = _apply_draft_transaction(db, draft_id, user_id, activate=activate, confirmed=True, commit=False)
+        db.flush()
+        rows = db.scalars(select(PlannedWorkout).where(
+            PlannedWorkout.user_id == user_id, PlannedWorkout.cycle_id == cycle.id,
+        ).order_by(PlannedWorkout.sort_order)).all()
+        if len(rows) != len(draft.workouts) or any(
+            row.workout_date != source.workout_date or row.planned_content != source.planned_content
+            or row.sort_order != source.sort_order or row.planned_distance_km != source.planned_distance_km
+            or row.main_type_raw != source.main_type_raw for row, source in zip(rows, draft.workouts)
+        ):
+            raise ConflictError("日历回读与草稿不一致，应用已回滚。")
+        result = AIPlanApplyResponse(
+            message="计划已保存并启用" if activate else "计划已保存，暂未启用",
+            cycle_id=cycle.id, cycle_status=cycle.status.value, activated=cycle.status == TrainingCycleStatus.active,
+            calendar_month=min(row.workout_date for row in rows).strftime("%Y-%m"), workout_count=len(rows),
+        )
+        draft.job.input_json = {
+            **metadata, "_apply_preview": None,
+            "_apply_receipt": {
+                "user_id": user_id, "draft_id": draft.id, "token_hash": token_hash,
+                "activate": activate, "response": result.model_dump(mode="json"),
+            },
+        }
+        db.commit()
+        return result
+    except Exception:
+        db.rollback()
+        raise
+
+
+def _apply_draft_transaction(
+    db: Session, draft_id: int, user_id: int, *, activate: bool, confirmed: bool = False, commit: bool = True,
+) -> TrainingCycle:
     if db.scalar(select(UserAccount).where(UserAccount.id == user_id).with_for_update()) is None:
         raise NotFoundError('User not found.')
     db.scalar(select(AIPlanDraft).where(AIPlanDraft.id == draft_id, AIPlanDraft.user_id == user_id).with_for_update().execution_options(populate_existing=True))
     draft = get_draft(db, draft_id, user_id)
+    _assert_current_draft(db, draft, block_running_revision=True)
     if draft.status != AIPlanDraftStatus.draft:
         raise BadRequestError("仅待确认草稿可以应用，不能应用已拒绝或已采用的草稿。")
     if not draft.start_date or not draft.end_date or draft.start_date > draft.end_date or not draft.workouts:
@@ -2249,6 +2624,8 @@ def _apply_draft_transaction(db: Session, draft_id: int, user_id: int, *, activa
     if any(not item.workout_date or not draft.start_date <= item.workout_date <= draft.end_date for item in draft.workouts):
         raise BadRequestError('草稿课程超出周期日期范围。')
     job = db.scalar(select(AIPlanJob).where(AIPlanJob.id == draft.job_id, AIPlanJob.user_id == user_id))
+    if not confirmed and job and any((job.input_json or {}).get(key) for key in ("coach_message_id", "_revision", "_apply_preview")):
+        raise ConflictError("请先在训练中心预览并确认这版草稿。")
     if job and job.input_json and job.input_json.get('plan_context'):
         request = AIPlanGenerateRequest.model_validate(job.input_json)
         if draft.start_date != request.plan_start_date or draft.end_date != plan_calendar(request.plan_start_date, request.plan_weeks, request.target_race_date).end or draft.target_race_date != request.target_race_date or draft.target_result != job.output_json.get('target_result'):
@@ -2366,6 +2743,7 @@ def _apply_draft_transaction(db: Session, draft_id: int, user_id: int, *, activa
         from server.schemas.training_cycle import TrainingCycleActivateRequest
         db.flush()
         activate_cycle(db, user_id, cycle.id, TrainingCycleActivateRequest(effective_start_date=cycle.start_date, complete_current_cycle=False), commit=False)
-    db.commit()
-    db.refresh(cycle)
+    if commit:
+        db.commit()
+        db.refresh(cycle)
     return cycle

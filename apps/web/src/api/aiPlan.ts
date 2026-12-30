@@ -40,6 +40,10 @@ export function getLatestAIPlanJob() {
   });
 }
 
+export function cancelAIPlanJob(jobId: number) {
+  return request.post<AIPlanJobRead>(`/ai-plan/jobs/${jobId}/cancel`, {}, { skipErrorMessage: true });
+}
+
 export function getAIPlanDrafts() {
   return request.get<AIPlanDraft[]>("/ai-plan/drafts");
 }
@@ -48,8 +52,28 @@ export function getAIPlanDraftDetail(id: number) {
   return request.get<AIPlanDraft>(`/ai-plan/drafts/${id}`);
 }
 
-export function applyAIPlanDraft(id: number, confirmHigh = false, activate = false) {
-  return request.post<{ message: string; cycle_id: number; cycle_status:string; activated:boolean }>(`/ai-plan/drafts/${id}/apply`, {activate}, {
+export interface AIPlanApplication {
+  message: string;
+  cycle_id: number;
+  cycle_status: string;
+  activated: boolean;
+  calendar_month?: string | null;
+  workout_count?: number | null;
+}
+
+export function previewAIPlanApplication(id: number, activate: boolean) {
+  return request.post<{
+    approval_token: string; version: number; start_date: string; end_date: string;
+    workout_count: number; requires_risk_confirmation: boolean; risk_message: string;
+  }>(`/ai-plan/drafts/${id}/apply-preview`, { activate });
+}
+
+export function getAIPlanApplicationReceipt(id: number) {
+  return request.get<AIPlanApplication | null>(`/ai-plan/drafts/${id}/apply-receipt`);
+}
+
+export function applyAIPlanDraft(id: number, confirmHigh = false, activate = false, approvalToken?: string) {
+  return request.post<AIPlanApplication>(`/ai-plan/drafts/${id}/apply`, { activate, approval_token: approvalToken }, {
     params: { confirm_high: confirmHigh },
   });
 }
