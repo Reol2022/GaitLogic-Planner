@@ -41,7 +41,7 @@ describe("AI plan date and failure feedback", () => {
       global: {
         plugins: [ElementPlus],
         renderStubDefaultSlot: true,
-        stubs: { RouterLink: true, PageHeader: true, ElTable: { template: "<div/>" } },
+        stubs: { RouterLink: true, PageHeader: true, ElTable: { template: "<div/>" }, AIPlanSchedulePreview: false },
       },
     });
   }
@@ -289,6 +289,108 @@ describe("AI plan date and failure feedback", () => {
     expect(bar.attributes("aria-valuenow")).toBe("49");
     expect(wrapper.text()).toContain("正在并发生成结构化课表（已完成 1 / 4 批）");
     expect(wrapper.text()).not.toContain("本接口暂不返回逐阶段进度");
+    wrapper.unmount();
+  });
+
+  it("renders unified natural weeks in full-width preview without fake progress percentage and preserves form on back", async () => {
+    const wrapper = render();
+    await flushPromises();
+    const vm = wrapper.vm as unknown as {
+      form: AIPlanGeneratePayload;
+      currentDraft: unknown;
+      generate(): Promise<void>;
+    };
+    vm.form.plan_weeks = 10;
+    // Job without progress_percent must NOT invent a percentage
+    mock.submitJob.mockResolvedValueOnce({
+      job_id: 77,
+      status: "running",
+      draft_id: null,
+      error_code: null,
+      error_message: null,
+      created_at: new Date().toISOString(),
+      finished_at: null,
+      progress_percent: null,
+      progress_stage: "generating_weeks",
+      progress_message: "正在生成课表",
+    });
+    await vm.generate();
+    await flushPromises();
+    expect(wrapper.find('[role="progressbar"]').exists()).toBe(false);
+    expect(wrapper.find(".gl-refresh-bar").exists()).toBe(true);
+
+    vm.currentDraft = {
+      id: 88,
+      job_id: 88,
+      title: "跨年测试计划",
+      start_date: "2026-12-30",
+      end_date: "2027-01-10",
+      status: "draft",
+      created_at: "2026-12-30",
+      updated_at: "2026-12-30",
+      workouts: [
+        {
+          workout_date: "2026-12-30",
+          weekday: "周三",
+          phase_name: "基础期",
+          main_type_raw: "I",
+          main_type_normalized: "interval_speed",
+          planned_distance_km: 6.4,
+          planned_content: "热身 2000 米",
+          focus_note: "目的：速度耐力；降级：改轻松跑",
+          sort_order: 1,
+          structured_workout: {
+            name: "短间歇",
+            steps: [
+              { kind: "WARMUP", end: { kind: "DISTANCE", meters: 2000 }, intensity_zone: "E" },
+              {
+                kind: "REPEAT",
+                iterations: 4,
+                steps: [
+                  { kind: "RUN", end: { kind: "DISTANCE", meters: 400 }, intensity_zone: "I" },
+                  { kind: "RECOVERY", end: { kind: "DISTANCE", meters: 200 }, intensity_zone: "REC" },
+                ],
+              },
+              { kind: "COOLDOWN", end: { kind: "DISTANCE", meters: 2000 }, intensity_zone: "E" },
+            ],
+          },
+        },
+        {
+          workout_date: "2027-01-04",
+          weekday: "周一",
+          phase_name: "基础期",
+          main_type_raw: "E",
+          main_type_normalized: "easy",
+          planned_distance_km: 8,
+          planned_content: "轻松跑",
+          focus_note: "目的：恢复有氧",
+          sort_order: 2,
+        },
+      ],
+    };
+    await flushPromises();
+    const text = wrapper.text();
+    expect(text).not.toContain("第一周完整预览");
+    expect(text).toContain("第 1 周");
+    expect(text).toContain("第 2 周");
+    expect(text).toContain("非完整首周");
+    expect(text).toContain("不在计划范围内");
+    expect(text).toContain("0.4 km（400 m）");
+    expect(wrapper.find(".ai-wizard-section").exists()).toBe(false);
+
+    // Expand single-day detail and verify structured breakdown
+    await wrapper.find(".day-expand-btn").trigger("click");
+    await flushPromises();
+    expect(wrapper.text()).toContain("间歇组数与距离");
+    expect(wrapper.text()).toContain("0.2 km（200 m）慢跑恢复");
+
+    // Back to edit preserves form state
+    const backBtn = wrapper.findAllComponents({ name: "ElButton" }).find((b) => b.text().includes("返回修改"));
+    expect(backBtn).toBeTruthy();
+    await backBtn!.trigger("click");
+    await flushPromises();
+    expect(vm.form.plan_weeks).toBe(10);
+    expect(wrapper.find(".ai-wizard-section").exists()).toBe(true);
     wrapper.unmount();
   });
 });

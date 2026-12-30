@@ -4,13 +4,61 @@ from datetime import date, timedelta
 from math import isfinite
 import re
 
+from planner_core.enums import WorkoutMainTypeNormalized
 from planner_core.utils.excel_parse import normalize_workout_main_type
 from server.common.exceptions import BadRequestError
-from server.schemas.ai_plan import AIPlanGenerateRequest, WEEKDAYS
+from server.schemas.ai_plan import AIPlanGenerateRequest, PLAN_TYPES, WEEKDAYS
 from server.domain.structured_workout import TimeEnd, WorkoutSpecification, validate_prescription_totals
 from pydantic import ValidationError
 from server.services.ai_plan_context_service import _seconds
 from server.services.ai_plan_calendar import plan_calendar
+
+
+_EXACT_RAW_PLAN_TYPES = {item.upper() for item in PLAN_TYPES}
+
+
+def split_disabled_workout_types(raw_values) -> tuple[set[str], set[WorkoutMainTypeNormalized]]:
+    """Split disabled entries into exact raw PLAN_TYPES vs legacy normalized buckets.
+
+    Prevents e.g. excluding `M` from blocking `Mixed`, `R` from blocking `I`,
+    or `T2` from blocking `T1`, while preserving compatibility with legacy
+    normalized bucket names in saved coach preferences.
+    """
+    raw_exact: set[str] = set()
+    legacy_normalized: set[WorkoutMainTypeNormalized] = set()
+    for value in raw_values or ():
+        if not isinstance(value, str):
+            continue
+        cleaned = value.strip()
+        if not cleaned:
+            continue
+        upper = cleaned.upper()
+        if upper in _EXACT_RAW_PLAN_TYPES:
+            raw_exact.add(upper)
+        else:
+            norm = normalize_workout_main_type(cleaned)
+            if norm != WorkoutMainTypeNormalized.unknown:
+                legacy_normalized.add(norm)
+            else:
+                try:
+                    legacy_normalized.add(WorkoutMainTypeNormalized(cleaned.lower()))
+                except ValueError:
+                    pass
+    return raw_exact, legacy_normalized
+
+
+def is_disabled_workout_type(
+    kind: str,
+    disabled_raw: set[str],
+    disabled_legacy: set[WorkoutMainTypeNormalized],
+) -> bool:
+    if not kind:
+        return False
+    if kind.strip().upper() in disabled_raw:
+        return True
+    if disabled_legacy and normalize_workout_main_type(kind) in disabled_legacy:
+        return True
+    return False
 
 
 def validate_plan_constraints(output: dict, request: AIPlanGenerateRequest, disabled_types=()) -> None:
@@ -38,7 +86,7 @@ def validate_plan_constraints(output: dict, request: AIPlanGenerateRequest, disa
         reject('模型改变了目标距离。')
     if expected_distance is None and output.get('target_distance') not in (None, '', 'regular_training'):
         reject('无比赛目标的规律训练计划不应擅自设定比赛距离。')
-    disabled = {normalize_workout_main_type(value) for value in [*request.excluded_workout_types, *disabled_types]}
+    disabled_raw, disabled_legacy = split_disabled_workout_types([*request.excluded_workout_types, *disabled_types])
     by_day = defaultdict(list)
     high_dates = set()
     threshold_sessions = defaultdict(int)
@@ -120,7 +168,7 @@ def validate_plan_constraints(output: dict, request: AIPlanGenerateRequest, disa
                 training_days.add(day)
                 if WEEKDAYS[day.weekday()] in request.fixed_rest_days:
                     reject('训练与固定休息日冲突。')
-                if normalize_workout_main_type(kind) in disabled:
+                if is_disabled_workout_type(kind, disabled_raw, disabled_legacy):
                     reject('包含用户禁用的训练类型。')
                 if not request.can_double_run and re.search(r'双跑|早晚各|上午.*下午|两次跑', workout['planned_content']):
                     reject('用户不允许双跑。')

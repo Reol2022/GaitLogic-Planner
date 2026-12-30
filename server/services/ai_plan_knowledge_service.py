@@ -16,6 +16,7 @@ import logging
 from pathlib import Path
 from typing import Any
 
+from planner_core.config import PROJECT_ROOT
 from server.knowledge_retrieval.context_retriever import (
     ContextAwareHybridRetriever,
     RetrievalContext,
@@ -80,8 +81,8 @@ def retrieve_ai_plan_knowledge(
     recovery_risk_flags: list[str] | None = None,
     top_k: int = 4,
     retriever: ContextAwareHybridRetriever | None = None,
-    corpus_manifest_path: Path = Path("knowledge/manifests/corpus-v2.json"),
-    cards_dir: Path = Path("knowledge/cards"),
+    corpus_manifest_path: Path | None = None,
+    cards_dir: Path | None = None,
 ) -> dict[str, Any]:
     """Return bounded, traceable knowledge evidence bundle for AI plan draft generation."""
     query = build_safe_ai_plan_query(
@@ -93,11 +94,23 @@ def retrieve_ai_plan_knowledge(
     try:
         active_retriever = retriever
         if active_retriever is None:
-            if not corpus_manifest_path.exists():
+            resolved_manifest = (
+                corpus_manifest_path
+                if corpus_manifest_path is not None
+                else PROJECT_ROOT / "knowledge" / "manifests" / "corpus-v2.json"
+            )
+            resolved_cards = (
+                cards_dir
+                if cards_dir is not None
+                else PROJECT_ROOT / "knowledge" / "cards"
+            )
+            if not resolved_manifest.exists():
                 return {"status": "UNAVAILABLE", "query": query, "references": [], "knowledge_cards": [], "applicability": None, "conflicts": [], "limitations": ["RAG v2 corpus manifest not available."]}
+            retriever_root = PROJECT_ROOT if corpus_manifest_path is None else resolved_manifest.parent
             active_retriever = ContextAwareHybridRetriever(
-                corpus_manifest_path=corpus_manifest_path,
-                cards_dir=cards_dir if cards_dir.exists() else None,
+                corpus_manifest_path=resolved_manifest,
+                cards_dir=resolved_cards if resolved_cards.exists() else None,
+                repository_root=retriever_root,
             )
         context = RetrievalContext(
             intent="AI_PLAN_GENERATION",

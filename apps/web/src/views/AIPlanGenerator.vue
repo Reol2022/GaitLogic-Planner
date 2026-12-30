@@ -8,18 +8,20 @@
               <h3>正在生成课表草稿</h3>
               <p class="generation-elapsed">已用时 {{ elapsedSeconds }} 秒</p>
             </div>
-            <strong class="generation-percent">{{ displayProgress }}%</strong>
+            <span class="generation-badge">{{ currentStageLabel }}</span>
           </div>
           <div
+            v-if="serverProgressPercent !== null"
             class="generation-progress-track"
             role="progressbar"
-            :aria-valuenow="displayProgress"
+            :aria-valuenow="serverProgressPercent"
             aria-valuemin="0"
             aria-valuemax="100"
             :aria-label="generationStatusText"
           >
-            <div class="generation-progress-fill" :style="{ width: `${displayProgress}%` }" />
+            <div class="generation-progress-fill" :style="{ width: `${serverProgressPercent}%` }" />
           </div>
+          <div v-else class="gl-refresh-bar" role="status" :aria-label="generationStatusText" />
           <p class="generation-stage-text">{{ generationStatusText }}</p>
           <div class="generation-steps" aria-label="生成阶段">
             <div
@@ -33,7 +35,7 @@
             </div>
           </div>
           <div class="generation-meta">
-            <span>任务在服务端异步执行，完成后自动打开草稿预览</span>
+            <span>任务在服务端异步执行，完成后自动打开完整课表预览</span>
           </div>
         </div>
       </div>
@@ -126,7 +128,34 @@
       <div v-if="assessment" class="context-assessment"><h4>生成前检查</h4><p v-for="issue in assessment.feasibility" :key="issue.code" :class="{'context-warning':issue.severity==='error'}">{{ issue.message }}</p></div>
     </section>
 
-    <section class="ai-grid">
+    <!-- Draft Detail Loading Skeleton -->
+    <section v-if="loadingDraftDetail" class="panel preview-skeleton-card" aria-label="正在加载课表">
+      <div class="gl-skeleton preview-skel-title" />
+      <div class="gl-skeleton preview-skel-line" />
+      <div class="preview-skel-kpis">
+        <div v-for="n in 4" :key="n" class="gl-skeleton preview-skel-kpi" />
+      </div>
+      <div class="gl-skeleton preview-skel-week" />
+      <div class="gl-skeleton preview-skel-week" />
+    </section>
+
+    <!-- Full-Width Draft Schedule Preview Workspace -->
+    <AIPlanSchedulePreview
+      v-else-if="currentDraft"
+      :draft="currentDraft"
+      :intensity-style-label="intensityStyleLabel"
+      :applying="applying"
+      :generating="generating"
+      :export-options="exportOptions"
+      @apply="apply"
+      @back-to-edit="currentDraft = null"
+      @regenerate="generate"
+      @reject="reject"
+      @export="downloadCurrentDraft"
+    />
+
+    <!-- Wizard Form (shown cleanly when not previewing a draft) -->
+    <section v-else class="ai-wizard-section">
       <article class="panel ai-form-card">
         <div class="panel-head">
           <div>
@@ -373,100 +402,6 @@
         </el-form>
       </article>
 
-      <article class="panel draft-card">
-        <div class="panel-head">
-          <div>
-            <h3>草稿预览</h3>
-            <p>确认后再应用为正式训练计划。</p>
-          </div>
-        </div>
-        <template v-if="currentDraft">
-          <div class="draft-summary-card">
-            <h4>{{ currentDraft.title }}</h4>
-            <p>{{ currentDraft.summary }}</p>
-            <div class="draft-metrics">
-              <span><b>目标</b>{{ currentDraft.target_race_name || currentDraft.goal || "-" }} {{ currentDraft.target_result || "" }}</span>
-              <span><b>周期</b>{{ currentDraft.start_date || "-" }} 至 {{ currentDraft.end_date || "-" }}</span>
-              <span><b>总周期</b>{{ groupedWorkouts.length }} 周</span>
-              <span><b>第一周跑量</b>{{ firstWeekDistance }}</span>
-              <span><b>关键课</b>{{ firstWeekKeyWorkoutCount }} 次/首周</span>
-              <span><b>风格</b>{{ intensityStyleLabel }}</span>
-            </div>
-            <el-alert
-              v-if="currentDraft.knowledge_retrieval_status === 'UNAVAILABLE' || currentDraft.knowledge_retrieval_status === 'EMPTY'"
-              type="info"
-              :closable="false"
-              :title="currentDraft.knowledge_retrieval_status === 'UNAVAILABLE'
-                ? '训练知识暂时不可用，本次草稿仍按计划规则生成。'
-                : '本次检索未找到适用的训练知识，草稿仍按计划规则生成。'"
-            />
-            <el-alert
-              v-if="currentDraft.risk_notes?.length"
-              type="warning"
-              :closable="false"
-              :title="currentDraft.risk_notes.join('；')"
-            />
-          </div>
-          <details v-if="currentDraft.plan_context" class="context-assessment"><summary>本次生成依据与约束</summary><p>生成时快照：{{ currentDraft.plan_context.as_of_date }}，不是最新恢复结论。</p><template v-if="currentDraft.plan_context.hard_constraints"><p>每周最多 {{ currentDraft.plan_context.hard_constraints.available_training_days_per_week }} 天；固定休息日：{{ currentDraft.plan_context.hard_constraints.fixed_rest_days.join('、') || '未指定' }}；双跑：{{ currentDraft.plan_context.hard_constraints.can_double_run ? '允许' : '不允许' }}。</p><p>每日时间上限：{{ formatDailyAvailableMinutes(currentDraft.plan_context.hard_constraints.daily_available_minutes) }}；禁用课型：{{ currentDraft.plan_context.hard_constraints.excluded_workout_types.join('、') || '未指定' }}。</p></template><p v-for="issue in currentDraft.plan_context.feasibility" :key="issue.code">{{ issue.message }}</p></details>
-          <details v-if="currentDraft.prescription_validation" class="context-assessment" open>
-            <summary>训练处方校验</summary>
-            <p>{{ currentDraft.prescription_validation.status === 'STRUCTURED_CHECKED'
-              ? '已校验结构化分段和数值，强度为计划区间。'
-              : '部分训练只有文字处方，分段和强度分布尚无法完整核对。' }}</p>
-            <p v-for="(week,index) in currentDraft.prescription_validation.weeks" :key="index">
-              {{ week.block_name || '第 ' + (index + 1) + ' 周' }} · {{ week.planned_distance_km == null ? '距离未估算' : week.planned_distance_km + ' km' }}
-              {{ week.distance_kind === 'ESTIMATED' ? '（估算区间 ' + week.distance_bounds_km?.join('–') + ' km）' : week.distance_kind === 'UNKNOWN' && week.planned_distance_km != null ? '（分段待核对）' : '' }} ·
-              {{ week.training_days }} 天 / {{ week.training_sessions }} 次 ·
-              质量课分段 {{ week.planned_quality_distance_km === null ? '待核对' : week.planned_quality_distance_km + ' km' }}
-            </p>
-          </details>
-          <div class="draft-actions">
-            <el-button type="primary" :disabled="currentDraft.status !== 'draft' || applying" :loading="applying" @click="apply(currentDraft.id)">
-              保存并启用
-            </el-button>
-            <el-button :disabled="currentDraft.status !== 'draft' || applying" @click="apply(currentDraft.id,false)">仅保存，暂不启用</el-button>
-            <el-button :disabled="generating" @click="currentDraft = null">返回修改</el-button>
-            <el-button :disabled="generating" @click="generate">重新生成</el-button>
-            <el-button :disabled="currentDraft.status !== 'draft'" @click="reject(currentDraft.id)">拒绝草稿</el-button>
-            <el-dropdown trigger="click" @command="(format) => downloadCurrentDraft(String(format))">
-              <el-button :icon="Download">导出</el-button>
-              <template #dropdown>
-                <el-dropdown-menu>
-                  <el-dropdown-item v-for="item in exportOptions" :key="item.value" :command="item.value">
-                    {{ item.label }}
-                  </el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
-          </div>
-          <p class="export-note">
-            Garmin / 高驰参考 CSV 仅用于手动录入或二次转换，不会直连设备账号。
-          </p>
-          <div v-if="firstWeekGroup" class="week-block">
-            <h4>第一周完整预览：{{ firstWeekGroup.name }}</h4>
-            <el-table :data="firstWeekGroup.items" size="small">
-              <el-table-column prop="workout_date" label="日期" width="110" />
-              <el-table-column prop="weekday" label="星期" width="70" />
-              <el-table-column prop="planned_content" label="训练内容" min-width="220" show-overflow-tooltip />
-              <el-table-column prop="focus_note" label="训练目的 / 执行提示" min-width="220" show-overflow-tooltip />
-              <el-table-column label="km" width="110" align="right"><template #default="{ row }">{{ row.planned_distance_km ?? '—' }}{{ row.prescription_totals?.distance_m.kind === 'ESTIMATED' ? '（估算）' : '' }}</template></el-table-column>
-              <el-table-column prop="main_type_raw" label="类型" width="80" />
-              <el-table-column prop="target_pace_text" label="目标配速" width="130" show-overflow-tooltip />
-            </el-table>
-          </div>
-          <el-collapse v-if="restWeekGroups.length">
-            <el-collapse-item v-for="group in restWeekGroups" :key="group.name" :title="group.name" :name="group.name">
-              <el-table :data="group.items" size="small">
-                <el-table-column prop="workout_date" label="日期" width="110" />
-                <el-table-column prop="planned_content" label="训练内容" min-width="260" show-overflow-tooltip />
-                <el-table-column label="km" width="110" align="right"><template #default="{ row }">{{ row.planned_distance_km ?? '—' }}{{ row.prescription_totals?.distance_m.kind === 'ESTIMATED' ? '（估算）' : '' }}</template></el-table-column>
-                <el-table-column prop="main_type_raw" label="类型" width="80" />
-              </el-table>
-            </el-collapse-item>
-          </el-collapse>
-        </template>
-        <el-empty v-else description="暂无草稿，先生成一份训练计划草稿" />
-      </article>
     </section>
 
     <section class="panel">
@@ -476,7 +411,31 @@
           <p>只显示当前账号生成的 AI 课表草稿。</p>
         </div>
       </div>
-      <el-table :data="drafts" v-loading="loadingDrafts" class="history-table mobile-friendly-table">
+      <div v-if="drafts.length" class="history-mobile-list">
+        <article v-for="row in drafts" :key="row.id" class="history-mobile-card">
+          <div class="history-mobile-head">
+            <strong class="history-mobile-title">{{ row.title }}</strong>
+            <span class="history-mobile-status">{{ statusLabel(row.status) }}</span>
+          </div>
+          <p class="history-mobile-time">{{ formatDateTime(row.created_at) }}</p>
+          <div class="history-mobile-actions">
+            <el-button size="small" @click="viewDraft(row.id)">查看草稿</el-button>
+            <el-button size="small" type="primary" :disabled="row.status !== 'draft' || applying" @click="viewDraft(row.id)">预览与应用</el-button>
+            <el-button size="small" :disabled="row.status !== 'draft'" @click="reject(row.id)">拒绝</el-button>
+            <el-dropdown trigger="click" @command="(format) => downloadDraft(row, String(format))">
+              <el-button size="small" :icon="Download">导出</el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                  <el-dropdown-item v-for="item in exportOptions" :key="item.value" :command="item.value">
+                    {{ item.label }}
+                  </el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
+          </div>
+        </article>
+      </div>
+      <el-table :data="drafts" v-loading="loadingDrafts" class="history-table history-desktop-table">
         <el-table-column prop="title" label="标题" min-width="220" />
         <el-table-column label="状态" width="100">
           <template #default="{ row }">{{ statusLabel(row.status) }}</template>
@@ -513,6 +472,7 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue"
 import { useRouter } from "vue-router";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { Download } from "@element-plus/icons-vue";
+import AIPlanSchedulePreview from "@/components/AIPlanSchedulePreview.vue";
 import { formatSecondsToInput, parseFlexibleDuration } from "@/utils/durationFormat";
 
 import {
@@ -681,17 +641,16 @@ const generationError = ref("");
 const assessing = ref(false);
 const applying = ref(false);
 const loadingDrafts = ref(false);
-const displayProgress = ref(0);
+const loadingDraftDetail = ref(false);
+const serverProgressPercent = ref<number | null>(null);
 const elapsedSeconds = ref(0);
 const currentJobStage = ref("queued");
 const currentJobMessage = ref("正在准备训练基础与约束条件");
 let generationStartedAt = 0;
 let pollTimer: number | null = null;
 let elapsedTimer: number | null = null;
-let smoothTimer: number | null = null;
 let activeJobId: number | null = null;
 let consecutivePollErrors = 0;
-let serverProgressCap = 20;
 let disposed = false;
 
 const generationStages = [
@@ -700,6 +659,19 @@ const generationStages = [
   { key: "weeks", label: "生成课表" },
   { key: "validate", label: "校验保存" },
 ] as const;
+
+const currentStageLabel = computed(() => {
+  const s = currentJobStage.value;
+  if (s === "queued") return "排队中";
+  if (s === "preparing") return "准备基础";
+  if (s === "retrieving_knowledge") return "检索知识";
+  if (s === "designing_outline") return "规划骨架";
+  if (s === "generating_weeks") return "生成课表";
+  if (s === "validating") return "校验约束";
+  if (s === "saving") return "保存草稿";
+  if (s === "completed") return "已完成";
+  return "处理中";
+});
 
 function stageOrderForKey(stage: string): number {
   if (stage === "queued" || stage === "preparing" || stage === "retrieving_knowledge") return 0;
@@ -815,10 +787,6 @@ function clearGenerationTimers() {
     window.clearInterval(elapsedTimer);
     elapsedTimer = null;
   }
-  if (smoothTimer !== null) {
-    window.clearInterval(smoothTimer);
-    smoothTimer = null;
-  }
 }
 
 function startProgressTimers(initialStartedAt: number) {
@@ -828,12 +796,6 @@ function startProgressTimers(initialStartedAt: number) {
   elapsedTimer = window.setInterval(() => {
     elapsedSeconds.value = Math.max(0, Math.floor((Date.now() - generationStartedAt) / 1000));
   }, 1000);
-  smoothTimer = window.setInterval(() => {
-    if (!generating.value) return;
-    if (displayProgress.value < Math.min(95, serverProgressCap)) {
-      displayProgress.value = Math.min(95, displayProgress.value + 1);
-    }
-  }, 850);
 }
 
 function applyJobProgress(job: AIPlanJobRead) {
@@ -842,16 +804,13 @@ function applyJobProgress(job: AIPlanJobRead) {
   if (job.progress_message) {
     currentJobMessage.value = job.progress_message;
   }
-  const serverPct = typeof job.progress_percent === "number" ? Math.max(0, Math.min(100, Math.round(job.progress_percent))) : null;
-  if (job.status === "success") {
-    displayProgress.value = 100;
-    serverProgressCap = 100;
-    return;
+  if (typeof job.progress_percent === "number" && Number.isFinite(job.progress_percent)) {
+    serverProgressPercent.value = Math.max(0, Math.min(100, Math.round(job.progress_percent)));
+  } else if (job.status === "success") {
+    serverProgressPercent.value = 100;
+  } else {
+    serverProgressPercent.value = null;
   }
-  if (serverPct !== null && serverPct > displayProgress.value) {
-    displayProgress.value = serverPct;
-  }
-  serverProgressCap = Math.min(95, Math.max(serverProgressCap, (serverPct ?? displayProgress.value) + 12));
 }
 
 function scheduleJobPoll(jobId: number, delayMs = 1000) {
@@ -868,7 +827,12 @@ async function finishSucceededJob(job: AIPlanJobRead) {
   activeJobId = null;
   applyJobProgress(job);
   if (job.draft_id !== null) {
-    currentDraft.value = await getAIPlanDraftDetail(job.draft_id);
+    loadingDraftDetail.value = true;
+    try {
+      currentDraft.value = await getAIPlanDraftDetail(job.draft_id);
+    } finally {
+      loadingDraftDetail.value = false;
+    }
   }
   trackUsageEvent("ai_plan_generate_succeeded", { draft_id: job.draft_id, cached: Boolean(job.cached) });
   ElMessage.success(job.cached ? "已复用 24 小时内相同条件的草稿" : "AI 课表草稿已生成");
@@ -926,8 +890,6 @@ async function resumeActiveJobIfAny() {
       activeJobId = latest.job_id;
       consecutivePollErrors = 0;
       generating.value = true;
-      displayProgress.value = Math.max(8, latest.progress_percent ?? 10);
-      serverProgressCap = Math.min(95, displayProgress.value + 12);
       applyJobProgress(latest);
       const parsedStart = new Date(latest.created_at).getTime();
       startProgressTimers(Number.isFinite(parsedStart) && parsedStart <= Date.now() ? parsedStart : Date.now());
@@ -973,8 +935,7 @@ async function generate() {
   }
 
   generating.value = true;
-  displayProgress.value = 6;
-  serverProgressCap = 24;
+  serverProgressPercent.value = null;
   currentJobStage.value = "queued";
   currentJobMessage.value = "正在提交任务并校验配额";
   consecutivePollErrors = 0;
@@ -1028,7 +989,14 @@ function getGenerateErrorMessage(error: unknown) {
 }
 
 async function viewDraft(id: number) {
-  currentDraft.value = await getAIPlanDraftDetail(id);
+  loadingDraftDetail.value = true;
+  try {
+    currentDraft.value = await getAIPlanDraftDetail(id);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    document.querySelector(".gl-scroll-stage")?.scrollTo({ top: 0, behavior: "smooth" });
+  } finally {
+    loadingDraftDetail.value = false;
+  }
 }
 
 async function apply(id: number,activate=true) {
@@ -1354,17 +1322,9 @@ onBeforeUnmount(() => {
   font-variant-numeric: tabular-nums;
 }
 
-.generation-percent {
-  color: var(--vivid);
-  font-size: 24px;
-  font-weight: 760;
-  line-height: 1.1;
-  font-variant-numeric: tabular-nums;
-}
-
 .generation-progress-track {
   position: relative;
-  height: 10px;
+  height: 8px;
   border-radius: 999px;
   background: var(--wash);
   overflow: hidden;
@@ -1374,7 +1334,54 @@ onBeforeUnmount(() => {
   height: 100%;
   border-radius: 999px;
   background: linear-gradient(90deg, var(--vivid), color-mix(in srgb, var(--vivid) 72%, var(--a)));
-  transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: width 0.35s var(--curve);
+}
+
+.generation-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--soft);
+  color: var(--a);
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.ai-wizard-section {
+  width: 100%;
+  max-width: 860px;
+  margin: 0 auto;
+}
+
+.preview-skeleton-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 24px;
+}
+.preview-skel-title {
+  width: 48%;
+  height: 28px;
+}
+.preview-skel-line {
+  width: 72%;
+  height: 16px;
+}
+.ai-plan-page .preview-skel-kpis {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+@media (max-width: 720px) {
+  .ai-plan-page .preview-skel-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.preview-skel-kpi {
+  height: 76px;
+}
+.preview-skel-week {
+  height: 68px;
 }
 
 .generation-stage-text {
@@ -1776,6 +1783,58 @@ onBeforeUnmount(() => {
   width: 100%;
 }
 
+.history-mobile-list {
+  display: none;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.history-mobile-card {
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--edge);
+  background: var(--subtle);
+}
+
+.history-mobile-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.history-mobile-title {
+  font-size: 14px;
+  color: var(--ink);
+  line-height: 1.4;
+}
+
+.history-mobile-status {
+  flex-shrink: 0;
+  font-size: 11.5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--soft);
+  color: var(--a);
+  font-weight: 600;
+}
+
+.history-mobile-time {
+  margin: 4px 0 10px;
+  font-size: 12px;
+  color: var(--mut);
+}
+
+.history-mobile-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.history-mobile-actions .el-button {
+  margin-left: 0;
+}
+
 @media (max-width: 1180px) {
   .ai-grid,
   .form-row {
@@ -1784,6 +1843,14 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 720px) {
+  .history-desktop-table {
+    display: none;
+  }
+
+  .history-mobile-list {
+    display: flex;
+  }
+
   .ai-plan-page {
     gap: 12px;
   }

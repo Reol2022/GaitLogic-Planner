@@ -298,11 +298,49 @@ def _compact_context_summary(
         }
         ability = facts.get("runner_ability")
         if isinstance(ability, dict):
-            summary["runner_ability"] = {
-                k: ability.get(k)
-                for k in ("status", "vdot", "basis", "reference_pace_seconds")
-                if ability.get(k) is not None
-            }
+            current_ab = ability.get("current_ability") or {}
+            estimated_ab = ability.get("estimated_ability") or {}
+            training_ab = ability.get("training_ability") or {}
+            compact_ability: dict[str, Any] = {}
+            if ability.get("as_of"):
+                compact_ability["as_of"] = ability.get("as_of")
+            if isinstance(current_ab, dict):
+                cur_out: dict[str, Any] = {}
+                if current_ab.get("status"):
+                    cur_out["status"] = current_ab.get("status")
+                if current_ab.get("verified_current_vdot") is not None:
+                    cur_out["verified_current_vdot"] = current_ab.get("verified_current_vdot")
+                candidates = current_ab.get("recent_observed_candidates") or []
+                if isinstance(candidates, list) and candidates:
+                    cur_out["recent_observed_candidates"] = [
+                        {
+                            ck: c.get(ck)
+                            for ck in ("observed_date", "nominal_distance_candidate", "recorded_distance_m", "recorded_elapsed_seconds", "approx_vdot")
+                            if c.get(ck) is not None
+                        }
+                        for c in candidates[:5]
+                        if isinstance(c, dict)
+                    ]
+                if cur_out:
+                    compact_ability["current_ability"] = cur_out
+            if isinstance(estimated_ab, dict):
+                est_out = {
+                    ek: estimated_ab.get(ek)
+                    for ek in ("status", "observed_candidate_range", "sample_count")
+                    if estimated_ab.get(ek) is not None
+                }
+                if est_out:
+                    compact_ability["estimated_ability"] = est_out
+            if isinstance(training_ab, dict) and training_ab.get("configured_pace") is not None:
+                cfg_pace = training_ab.get("configured_pace")
+                if isinstance(cfg_pace, dict):
+                    compact_ability["configured_pace"] = {
+                        pk: cfg_pace.get(pk)
+                        for pk in ("vdot", "basis")
+                        if cfg_pace.get(pk) is not None
+                    }
+            if compact_ability:
+                summary["runner_ability"] = compact_ability
         risk_flags = (facts.get("runner_state") or {}).get("risk_flags") or []
         if risk_flags:
             summary["risk_flags"] = [

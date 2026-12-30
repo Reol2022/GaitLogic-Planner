@@ -937,7 +937,8 @@ export interface AIPlanDraftWorkout {
   main_type_normalized: WorkoutMainTypeNormalized;
   target_pace_text?: string | null;
   sort_order: number;
-  prescription_totals?: { distance_m: {kind: string; lower: number|null; upper: number|null} } | null;
+  structured_workout?: import("@gaitlogic/shared").StructuredWorkoutSpec | null;
+  prescription_totals?: import("@gaitlogic/shared").PrescriptionTotals | null;
 }
 
 export interface AIPlanDraft {
@@ -958,6 +959,7 @@ export interface AIPlanDraft {
   workouts?: AIPlanDraftWorkout[];
   plan_context?:import('./planContext').PlanContext|null;
   prescription_validation?: AIPlanPrescriptionValidation | null;
+  knowledge_references?: Array<Record<string, unknown>>;
   knowledge_retrieval_status?: AIPlanKnowledgeStatus | null;
 }
 

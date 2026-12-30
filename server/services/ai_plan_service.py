@@ -61,7 +61,11 @@ from server.services.ai_plan_prompt import (
 from server.model_tasks import generation_profile
 from server.provider_reliability import RetryPolicy, classify_provider_exception
 from server.services.ai_plan_context_service import build_plan_context
-from server.services.ai_plan_constraints import validate_plan_constraints
+from server.services.ai_plan_constraints import (
+    is_disabled_workout_type,
+    split_disabled_workout_types,
+    validate_plan_constraints,
+)
 from server.services.ai_plan_calendar import plan_calendar
 from server.services.ai_plan_quality import PaceBasis, plan_pace_basis, plan_volume_warnings
 from server.services.workout_compiler import WorkoutCompileError, compile_plan_weeks
@@ -366,6 +370,7 @@ def validate_ai_output(
     parse_json_date(data.get("end_date"), "end_date")
     parse_json_date(data.get("target_race_date"), "target_race_date")
 
+    high_intensity_dates: set[date] = set()
     for week_index, week in enumerate(data["weeks"], start=1):
         if not isinstance(week, dict):
             raise BadRequestError(f"Week {week_index} must be an object.")
@@ -375,8 +380,6 @@ def validate_ai_output(
         if not (allow_unestimated_distance and planned_week_km is None) and not isinstance(planned_week_km, (int, float)):
             raise BadRequestError("planned_distance_km must be numeric.")
 
-        previous_high_intensity = False
-        previous_date: date | None = None
         for workout_index, workout in enumerate(week["workouts"], start=1):
             if not isinstance(workout, dict):
                 raise BadRequestError(f"Workout {workout_index} must be an object.")
@@ -395,17 +398,11 @@ def validate_ai_output(
             if main_type != "Rest" and not workout.get("focus_note"):
                 raise BadRequestError("workout focus_note is required for non-rest workouts.")
 
-            is_high_intensity = main_type in HIGH_INTENSITY_TYPES
-            if (
-                is_high_intensity
-                and previous_high_intensity
-                and previous_date is not None
-                and workout_date is not None
-                and (workout_date - previous_date).days == 1
-            ):
-                raise BadRequestError("AI output has consecutive high-intensity workouts.")
-            previous_high_intensity = is_high_intensity
-            previous_date = workout_date
+            if main_type in HIGH_INTENSITY_TYPES and workout_date is not None:
+                high_intensity_dates.add(workout_date)
+
+    if any(day + timedelta(days=1) in high_intensity_dates for day in high_intensity_dates):
+        raise BadRequestError("AI output has consecutive high-intensity workouts.")
 
     return data
 
@@ -1063,7 +1060,7 @@ def _validate_batch_weeks(
         raise AIPlanOutputError("OUTPUT_SCHEMA_INVALID", exc.message) from None
 
     calendar = plan_calendar(payload.plan_start_date, payload.plan_weeks, payload.target_race_date)
-    disabled = {normalize_workout_main_type(value) for value in [*payload.excluded_workout_types, *disabled_types]}
+    disabled_raw, disabled_legacy = split_disabled_workout_types([*payload.excluded_workout_types, *disabled_types])
     numeric_pace_allowed = pace_basis in {"VERIFIED", "OBSERVED"}
     first_batch_date = date.fromisoformat(calendar.week_ranges[week_indices[0]]["start_date"])
     last_batch_date = date.fromisoformat(calendar.week_ranges[week_indices[-1]]["end_date"])
@@ -1147,7 +1144,7 @@ def _validate_batch_weeks(
                 weekday_label = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"][day.weekday()]
                 if weekday_label in payload.fixed_rest_days:
                     raise AIPlanOutputError("OUTPUT_SCHEMA_INVALID", f"{day.isoformat()} 为固定休息日，不能安排训练")
-                if normalize_workout_main_type(kind) in disabled:
+                if is_disabled_workout_type(kind, disabled_raw, disabled_legacy):
                     raise AIPlanOutputError("OUTPUT_SCHEMA_INVALID", f"包含用户禁用课型 {kind}")
                 if kind in HIGH_INTENSITY_TYPES:
                     if forbid_first_high and day == first_batch_date:

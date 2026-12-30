@@ -29,3 +29,37 @@ def plan_calendar(start: date, weeks: int, race: date | None = None) -> PlanCale
         return PlanCalendar(start, race, weeks,
                             f'从 {start} 到比赛日 {race} 共 {days} 天，最多可安排 {maximum} 个训练周（最后一周可不足7天），当前填写 {weeks} 周，请调整计划周数。')
     return PlanCalendar(start, race, weeks)
+
+
+def natural_week_ranges(start: date, end: date) -> list[dict]:
+    """Read-only Monday–Sunday natural week breakdown for a civil-date range.
+
+    Preserves PlanCalendar.week_ranges (rolling 7-day) untouched while giving
+    diagnostics, validators, and future planners one authoritative natural-week view.
+    """
+    if start > end:
+        return []
+    first_monday = start - timedelta(days=start.weekday())
+    last_sunday = end + timedelta(days=6 - end.weekday())
+    result: list[dict] = []
+    week = 1
+    current_monday = first_monday
+    while current_monday <= last_sunday:
+        current_sunday = current_monday + timedelta(days=6)
+        cov_start = max(current_monday, start)
+        cov_end = min(current_sunday, end)
+        covered_days = (cov_end - cov_start).days + 1
+        result.append(
+            {
+                "week": week,
+                "calendar_start": current_monday.isoformat(),
+                "calendar_end": current_sunday.isoformat(),
+                "coverage_start": cov_start.isoformat(),
+                "coverage_end": cov_end.isoformat(),
+                "covered_days": covered_days,
+                "is_partial": covered_days < 7,
+            }
+        )
+        current_monday += timedelta(days=7)
+        week += 1
+    return result

@@ -136,6 +136,7 @@ $Directories = @(
     "scripts",
     "sql",
     "docs",
+    "knowledge",
     "web-dist"
 )
 
@@ -218,13 +219,13 @@ rm -rf "${WORK_DIR}"
 mkdir -p "${WORK_DIR}" "${BACKUP_DIR}"
 unzip -q -o "${REMOTE_ARCHIVE}" -d "${WORK_DIR}"
 
-for item in server planner_core scripts sql docs pyproject.toml README.md README-EN.md .env.example vite.web.config.mjs web-dist; do
+for item in server planner_core scripts sql docs knowledge pyproject.toml README.md README-EN.md .env.example vite.web.config.mjs web-dist; do
     if [ -e "${REMOTE_PATH}/${item}" ]; then
         cp -a "${REMOTE_PATH}/${item}" "${BACKUP_DIR}/"
     fi
 done
 
-for dir in server planner_core scripts sql docs; do
+for dir in server planner_core scripts sql docs knowledge; do
     if [ -d "${WORK_DIR}/${dir}" ]; then
         mkdir -p "${REMOTE_PATH}/${dir}"
         rsync -a --delete "${WORK_DIR}/${dir}/" "${REMOTE_PATH}/${dir}/"
