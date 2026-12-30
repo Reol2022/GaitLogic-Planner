@@ -46,6 +46,10 @@ class TrainingCalendarDayRead(BaseModel):
     has_plan: bool = False
     has_confirmed_rest: bool = False
     actual_activity_count: int = 0
+    activity_summary: str | None = None
+    total_duration_seconds: int | None = None
+    moving_time_seconds: int | None = None
+    pace_basis: Literal["timer", "moving", "log", "mixed", "unknown"] | None = None
     sessions: list[TrainingCalendarSessionRead] = Field(default_factory=list)
 
 
@@ -55,6 +59,10 @@ class TrainingCalendarSummaryRead(BaseModel):
     completion_rate: Decimal
     completed_days: int
     missed_days: int
+    training_days: int = 0
+    total_activities: int = 0
+    planned_days: int = 0
+    planned_completed_days: int = 0
 
 
 class TrainingCalendarRead(BaseModel):

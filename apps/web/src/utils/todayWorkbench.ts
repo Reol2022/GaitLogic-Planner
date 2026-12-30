@@ -112,7 +112,11 @@ export function localizeCoachEvaluationSummary(params: {
   const { ruleEvaluation, workouts, hasActualWorkout, todayActivities } = params;
 
   const rawMessage = ruleEvaluation?.message?.trim() || "";
-  if (workouts.length === 0 && todayActivities.length > 0 && (!rawMessage || !ruleEvaluation?.evaluation?.matched_rules?.length)) {
+  const finalAction = ruleEvaluation?.evaluation?.final_action;
+  const isLowValueInfo =
+    (finalAction === "show_info" || finalAction === "no_action") &&
+    !(ruleEvaluation?.evaluation?.matched_rules?.length);
+  if (workouts.length === 0 && todayActivities.length > 0 && (!rawMessage || isLowValueInfo)) {
     const sumKm = todayActivities.reduce(
       (sum, item) => sum + (typeof item.distance_km === "number" && Number.isFinite(item.distance_km) ? item.distance_km : 0),
       0,
@@ -122,22 +126,23 @@ export function localizeCoachEvaluationSummary(params: {
     return `今日无正式课表，但已记录 ${todayActivities.length} 条实际跑步活动${distPart}。可以问 Gilo 这组活动对本周负荷与恢复的影响。`;
   }
 
-  if (rawMessage) {
+  if (rawMessage && !isLowValueInfo) {
     const hasChinese = /[\u4e00-\u9fff]/.test(rawMessage);
     if (hasChinese) {
       return sanitizeCoachText(rawMessage);
     }
-    const actionLabel = ruleActionLabelZh(ruleEvaluation?.evaluation?.final_action);
+    const actionLabel = ruleActionLabelZh(finalAction);
     const dataNote = ruleEvaluation?.data_limited ? "当前可用数据有限，请结合体感综合判断。" : "该结果仅作训练管理参考。";
     return `今日评估结论：${actionLabel}。${dataNote}`;
   }
 
+  const limitSuffix = ruleEvaluation?.data_limited ? "当前可用数据有限，请结合体感综合判断。" : "";
   if (workouts.length > 0 && hasActualWorkout) {
-    return "今日训练已记录。可以进入 Gilo 对话复盘执行偏差，并结合近期负荷讨论恢复策略。";
+    return `今日训练已记录。可以进入 Gilo 对话复盘执行偏差，并结合近期负荷讨论恢复策略。${limitSuffix}`;
   }
   if (workouts.length > 0) {
     const firstTitle = workouts[0].planned_content || "今日课表";
-    return `今日正式课表为「${firstTitle}」。如需结合近期疲劳微调配速或课表，可携带今日事实去问 Gilo。`;
+    return `今日正式课表为「${firstTitle}」。如需结合近期疲劳微调配速或课表，可携带今日事实去问 Gilo。${limitSuffix}`;
   }
   if (todayActivities.length > 0) {
     const sumKm = todayActivities.reduce(
@@ -146,9 +151,9 @@ export function localizeCoachEvaluationSummary(params: {
     );
     const hasDist = todayActivities.some((item) => typeof item.distance_km === "number" && Number.isFinite(item.distance_km));
     const distPart = hasDist ? `，合计 ${sumKm.toFixed(2)} km` : "";
-    return `今日无正式课表，但已记录 ${todayActivities.length} 条实际跑步活动${distPart}。可以问 Gilo 这组活动对本周负荷与恢复的影响。`;
+    return `今日无正式课表，但已记录 ${todayActivities.length} 条实际跑步活动${distPart}。可以问 Gilo 这组活动对本周负荷与恢复的影响。${limitSuffix}`;
   }
-  return "当前日期暂无正式课表与已记录活动。你可以向 Gilo 询问近期跑量趋势、恢复安排或下一堂课的准备建议。";
+  return `当前日期暂无正式课表与已记录活动。你可以向 Gilo 询问近期跑量趋势、恢复安排或下一堂课的准备建议。${limitSuffix}`;
 }
 
 export function buildLoadKpiCard(

@@ -251,6 +251,8 @@ def read_activities(
                         planned_training_type=planned_type,
                         distance_km=dist_km,
                         duration_seconds=act.duration_seconds,
+                        moving_time_seconds=act.moving_time_seconds,
+                        elapsed_time_seconds=act.elapsed_time_seconds,
                         average_pace_seconds_per_km=act.average_pace_seconds_per_km,
                         average_heart_rate=act.average_heart_rate_bpm,
                         rpe=eff_rpe if eff_rpe is not None and 0 <= eff_rpe <= 10 else None,
@@ -278,6 +280,8 @@ def read_activities(
                     planned_training_type=planned_type,
                     distance_km=round(dist_km, 2) if dist_km is not None else None,
                     duration_seconds=log.actual_duration_seconds,
+                    moving_time_seconds=log.moving_time_seconds,
+                    elapsed_time_seconds=log.elapsed_time_seconds,
                     average_pace_seconds_per_km=log.avg_pace_seconds_per_km,
                     average_heart_rate=log.avg_heart_rate,
                     rpe=raw_rpe if raw_rpe is not None and 0 <= raw_rpe <= 10 else None,
@@ -310,6 +314,8 @@ def read_activities(
                 planned_training_type=None,
                 distance_km=dist_km,
                 duration_seconds=act.duration_seconds,
+                moving_time_seconds=act.moving_time_seconds,
+                elapsed_time_seconds=act.elapsed_time_seconds,
                 average_pace_seconds_per_km=act.average_pace_seconds_per_km,
                 average_heart_rate=act.average_heart_rate_bpm,
                 rpe=act_rpe_val if isinstance(act_rpe_val, int) and 0 <= act_rpe_val <= 10 else None,
@@ -332,11 +338,17 @@ def read_activities(
 
     distances = [item.distance_km for item in items if item.distance_km is not None]
     unresolved = count_unresolved_activities(db, user_id, resolved_start, resolved_end)
+    training_days = len({item.date for item in items})
+    planned_completed_sessions = sum(1 for log, plan in log_rows if not (log.is_unplanned or plan is None))
+    unplanned_sessions = len(log_rows) - planned_completed_sessions
     summary = MobileActivitiesSummary(
         total_activities=len(items),
         completed_workout_logs=len(log_rows),
         total_distance_km=round(sum(distances), 2) if distances else None,
         unresolved_activity_count=unresolved,
+        training_days=training_days,
+        planned_completed_sessions=planned_completed_sessions,
+        unplanned_sessions=unplanned_sessions,
     )
     return MobileActivitiesRead(
         as_of=today,

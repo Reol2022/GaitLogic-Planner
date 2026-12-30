@@ -757,6 +757,10 @@ export interface TrainingCalendarDay {
   has_plan?: boolean;
   has_confirmed_rest?: boolean;
   actual_activity_count?: number;
+  activity_summary?: string | null;
+  total_duration_seconds?: number | null;
+  moving_time_seconds?: number | null;
+  pace_basis?: "timer" | "moving" | "log" | "mixed" | "unknown" | null;
 }
 
 export interface TrainingCalendarSummary {
@@ -765,6 +769,10 @@ export interface TrainingCalendarSummary {
   completion_rate: number | string;
   completed_days: number;
   missed_days: number;
+  training_days?: number;
+  total_activities?: number;
+  planned_days?: number;
+  planned_completed_days?: number;
 }
 
 export interface TrainingCalendarResult {
@@ -863,6 +871,7 @@ export interface FeedbackItem extends FeedbackPayload {
 
 export type AIPlanIntensityStyle = "conservative" | "standard" | "aggressive";
 export type AIPlanDraftStatus = "draft" | "accepted" | "rejected";
+export type AIPlanKnowledgeStatus = "USED" | "EMPTY" | "UNAVAILABLE";
 export type AIPlanExportFormat =
   | "xlsx"
   | "csv"
@@ -904,7 +913,7 @@ export interface AIPlanPrescriptionValidation {
   basis: string;
   weeks: Array<{
     block_name: string | null;
-    planned_distance_km: number;
+    planned_distance_km: number | null;
     training_days: number;
     training_sessions: number;
     structured_coverage: number;
@@ -949,6 +958,7 @@ export interface AIPlanDraft {
   workouts?: AIPlanDraftWorkout[];
   plan_context?:import('./planContext').PlanContext|null;
   prescription_validation?: AIPlanPrescriptionValidation | null;
+  knowledge_retrieval_status?: AIPlanKnowledgeStatus | null;
 }
 
 export interface AIPlanGenerateResult {
@@ -956,10 +966,12 @@ export interface AIPlanGenerateResult {
   draft_id: number;
   title: string;
   goal?: string | null;
+  target_race_name?: string | null;
   summary?: string | null;
   risk_notes?: string[] | null;
   workouts: AIPlanDraftWorkout[];
   prescription_validation?: AIPlanPrescriptionValidation | null;
+  knowledge_retrieval_status?: AIPlanKnowledgeStatus | null;
 }
 
 export interface AIPlanQuota {

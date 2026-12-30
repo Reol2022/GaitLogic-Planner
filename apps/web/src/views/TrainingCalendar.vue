@@ -38,6 +38,7 @@
         key="overview"
         :days="days"
         :training="training"
+        :activities-summary="activities?.summary ?? null"
         :series="series"
         :srpe-items="srpeItems"
         :native-items="nativeItems"

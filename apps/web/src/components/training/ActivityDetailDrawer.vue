@@ -24,8 +24,8 @@
           <span>km</span>
         </div>
         <div class="gl-ad-sub">
-          <span>用时 {{ fmtDuration(activeDuration) }}</span>
-          <span>配速 {{ fmtPace(activePace) }}</span>
+          <span>计时用时 {{ fmtDuration(activeDuration) }}</span>
+          <span>均配 {{ fmtPace(activePace) }}</span>
           <span v-if="activeHr != null">心率 {{ activeHr }} bpm</span>
         </div>
       </div>
@@ -33,11 +33,14 @@
       <section v-if="detail.selected_activity" class="gl-ad-section">
         <h4>活动指标</h4>
         <dl class="gl-ad-grid">
+          <div><dt>计时用时</dt><dd>{{ fmtDuration(activeDuration) }}</dd></div>
+          <div v-if="detail.selected_activity.moving_time_seconds != null"><dt>移动时间</dt><dd>{{ fmtDuration(detail.selected_activity.moving_time_seconds) }}</dd></div>
+          <div v-if="movingPaceSeconds != null"><dt>移动均配</dt><dd>{{ fmtPace(movingPaceSeconds) }}</dd></div>
+          <div><dt>暂停时长</dt><dd>{{ fmtDuration(detail.selected_activity.pause_total_seconds) }}</dd></div>
           <div><dt>最高心率</dt><dd>{{ detail.selected_activity.max_heart_rate_bpm ?? '—' }}<span v-if="detail.selected_activity.max_heart_rate_bpm"> bpm</span></dd></div>
           <div><dt>平均步频</dt><dd>{{ detail.selected_activity.average_cadence_spm ?? '—' }}<span v-if="detail.selected_activity.average_cadence_spm"> spm</span></dd></div>
           <div><dt>累计爬升</dt><dd>{{ detail.selected_activity.elevation_gain_m ?? '—' }}<span v-if="detail.selected_activity.elevation_gain_m != null"> m</span></dd></div>
           <div><dt>平均功率</dt><dd>{{ detail.selected_activity.average_running_power_w ?? '—' }}<span v-if="detail.selected_activity.average_running_power_w"> W</span></dd></div>
-          <div><dt>暂停时长</dt><dd>{{ fmtDuration(detail.selected_activity.pause_total_seconds) }}</dd></div>
           <div><dt>活动来源</dt><dd>{{ srcLabel(detail.selected_activity.source) }}</dd></div>
         </dl>
       </section>
@@ -94,8 +97,8 @@
           <span>km</span>
         </div>
         <div class="gl-ad-sub">
-          <span>用时 {{ fmtDuration(activeDuration) }}</span>
-          <span>配速 {{ fmtPace(activePace) }}</span>
+          <span>计时用时 {{ fmtDuration(activeDuration) }}</span>
+          <span>均配 {{ fmtPace(activePace) }}</span>
           <span v-if="activeHr != null">心率 {{ activeHr }} bpm</span>
         </div>
       </div>
@@ -103,11 +106,14 @@
       <section v-if="detail.selected_activity" class="gl-ad-section">
         <h4>活动指标</h4>
         <dl class="gl-ad-grid">
+          <div><dt>计时用时</dt><dd>{{ fmtDuration(activeDuration) }}</dd></div>
+          <div v-if="detail.selected_activity.moving_time_seconds != null"><dt>移动时间</dt><dd>{{ fmtDuration(detail.selected_activity.moving_time_seconds) }}</dd></div>
+          <div v-if="movingPaceSeconds != null"><dt>移动均配</dt><dd>{{ fmtPace(movingPaceSeconds) }}</dd></div>
+          <div><dt>暂停时长</dt><dd>{{ fmtDuration(detail.selected_activity.pause_total_seconds) }}</dd></div>
           <div><dt>最高心率</dt><dd>{{ detail.selected_activity.max_heart_rate_bpm ?? '—' }}<span v-if="detail.selected_activity.max_heart_rate_bpm"> bpm</span></dd></div>
           <div><dt>平均步频</dt><dd>{{ detail.selected_activity.average_cadence_spm ?? '—' }}<span v-if="detail.selected_activity.average_cadence_spm"> spm</span></dd></div>
           <div><dt>累计爬升</dt><dd>{{ detail.selected_activity.elevation_gain_m ?? '—' }}<span v-if="detail.selected_activity.elevation_gain_m != null"> m</span></dd></div>
           <div><dt>平均功率</dt><dd>{{ detail.selected_activity.average_running_power_w ?? '—' }}<span v-if="detail.selected_activity.average_running_power_w"> W</span></dd></div>
-          <div><dt>暂停时长</dt><dd>{{ fmtDuration(detail.selected_activity.pause_total_seconds) }}</dd></div>
           <div><dt>活动来源</dt><dd>{{ srcLabel(detail.selected_activity.source) }}</dd></div>
         </dl>
       </section>
@@ -168,6 +174,13 @@ const activeDistance = computed(() => detail.value?.selected_activity?.distance_
 const activeDuration = computed(() => detail.value?.selected_activity?.duration_seconds ?? detail.value?.record?.duration_seconds ?? null);
 const activePace = computed(() => detail.value?.selected_activity?.average_pace_seconds_per_km ?? detail.value?.record?.average_pace_seconds_per_km ?? null);
 const activeHr = computed(() => detail.value?.selected_activity?.average_heart_rate_bpm ?? detail.value?.record?.average_heart_rate ?? null);
+const movingPaceSeconds = computed(() => {
+  const act = detail.value?.selected_activity;
+  if (!act || act.moving_time_seconds == null || act.moving_time_seconds <= 0) return null;
+  if (act.distance_km == null || act.distance_km <= 0) return null;
+  if (act.duration_seconds != null && act.moving_time_seconds === act.duration_seconds) return null;
+  return Math.round(act.moving_time_seconds / act.distance_km);
+});
 
 function fmtKm(v: number | null) {
   return v == null || !Number.isFinite(v) ? "—" : v.toFixed(2);
@@ -181,8 +194,9 @@ function fmtDuration(sec?: number | null) {
 }
 function fmtPace(sec?: number | null) {
   if (sec == null || !Number.isFinite(sec) || sec <= 0) return "—";
-  const m = Math.floor(sec / 60);
-  const s = Math.round(sec % 60);
+  const rounded = Math.round(sec);
+  const m = Math.floor(rounded / 60);
+  const s = rounded % 60;
   return `${m}:${String(s).padStart(2, "0")}/km`;
 }
 function srcLabel(src?: string) {

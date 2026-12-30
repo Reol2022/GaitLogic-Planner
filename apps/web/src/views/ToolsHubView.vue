@@ -2,13 +2,12 @@
   <div class="page-stack gl-tools-hub gl-page-enter">
     <PageHeader
       title="训练工具箱"
-      subtitle="高频训练工具集中入口，按使用频率分层展示。"
+      subtitle="高频训练工具集中入口。"
     />
 
     <section aria-label="核心工具">
       <div class="gl-tools-section-head">
         <h2>核心工具</h2>
-        <span>常用 4 项</span>
       </div>
       <div class="gl-core-grid">
         <router-link
@@ -17,18 +16,14 @@
           :to="item.path"
           class="gl-core-link"
         >
-          <TrainingCard interactive class="gl-core-card">
-            <div class="gl-core-card__top">
-              <span class="gl-core-icon">
-                <AppIcon :name="item.icon" :size="20" color="var(--a)" />
-              </span>
-              <span class="gl-core-tag">{{ item.tag }}</span>
-            </div>
-            <h3>{{ item.title }}</h3>
-            <p>{{ item.desc }}</p>
-            <span class="gl-core-cta">
-              打开工具 <AppIcon name="right" :size="13" />
+          <TrainingCard clickable class="gl-core-card">
+            <span class="gl-core-icon">
+              <AppIcon :name="item.icon" :size="20" color="var(--a)" />
             </span>
+            <div class="gl-core-copy">
+              <h3>{{ item.title }}</h3>
+              <p>{{ item.desc }}</p>
+            </div>
           </TrainingCard>
         </router-link>
       </div>
@@ -37,7 +32,6 @@
     <section class="gl-more-section" aria-label="更多工具与配置">
       <div class="gl-tools-section-head">
         <h2>更多工具与配置</h2>
-        <span>按需使用</span>
       </div>
       <div class="gl-more-grid">
         <router-link
@@ -66,7 +60,6 @@ import { AppIcon, TrainingCard, type IconName } from '@/design-system'
 interface CoreToolItem {
   path: string
   title: string
-  tag: string
   desc: string
   icon: IconName
 }
@@ -82,29 +75,25 @@ const coreTools: CoreToolItem[] = [
   {
     path: '/ai-plan',
     title: 'AI 制定计划',
-    tag: '智能规划',
-    desc: '按目标赛事与近期跑量生成个性化周期课表草稿，预览确认后再启用。',
+    desc: '智能生成周期课表草稿',
     icon: 'spark',
   },
   {
     path: '/training-readiness',
     title: '负荷与恢复',
-    tag: '每日状态',
-    desc: '查看 sRPE 负荷变化、30 秒恢复打卡与当前训练准备度评估。',
+    desc: '负荷变化与恢复打卡',
     icon: 'pulse',
   },
   {
     path: '/pace-calculator',
     title: '配速计算器',
-    tag: 'VDOT',
-    desc: '输入比赛成绩实时推算 REC / E / M / T1 / T2 / I / R 七档配速区间。',
+    desc: 'VDOT 与七档配速换算',
     icon: 'gauge',
   },
   {
     path: '/data-management',
-    title: '数据与导入导出',
-    tag: '表格导入',
-    desc: 'Excel / CSV 标准课表导入、训练记录补录与历史导入记录查看。',
+    title: '数据管理',
+    desc: '课表导入与记录管理',
     icon: 'file',
   },
 ]
@@ -127,25 +116,20 @@ const moreTools: SecondaryToolItem[] = [
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  margin-bottom: 12px;
+  margin-bottom: 10px;
   padding: 0 2px;
 }
 
 .gl-tools-section-head h2 {
   margin: 0;
-  font-size: 15px;
+  font-size: 14.5px;
   font-weight: 720;
   color: var(--ink);
 }
 
-.gl-tools-section-head span {
-  font-size: 12px;
-  color: var(--dim);
-}
-
 .gl-core-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 14px;
 }
 
@@ -154,15 +138,16 @@ const moreTools: SecondaryToolItem[] = [
   text-decoration: none;
   color: inherit;
   min-width: 0;
+  border-radius: var(--radius-lg);
 }
 
 .gl-core-card {
   height: 100%;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 20px;
-  transition: transform var(--dur-fast) var(--curve), border-color var(--dur-fast) ease;
+  gap: 12px;
+  padding: 18px;
+  transition: transform var(--dur-fast) var(--curve), border-color var(--dur-fast) ease, box-shadow var(--dur-fast) var(--curve);
 }
 
 .gl-core-link:hover .gl-core-card {
@@ -170,55 +155,41 @@ const moreTools: SecondaryToolItem[] = [
   border-color: color-mix(in srgb, var(--vivid) 36%, var(--edge));
 }
 
-.gl-core-card__top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+.gl-core-link:active .gl-core-card {
+  transform: scale(var(--press-scale-card, 0.985));
 }
 
 .gl-core-icon {
   display: grid;
-  width: 40px;
-  height: 40px;
+  width: 38px;
+  height: 38px;
   place-items: center;
-  border-radius: 12px;
+  border-radius: 11px;
   background: var(--soft);
   border: 1px solid color-mix(in srgb, var(--vivid) 22%, var(--edge));
+  flex-shrink: 0;
 }
 
-.gl-core-tag {
-  padding: 3px 9px;
-  border-radius: var(--radius-xs);
-  background: var(--wash);
-  color: var(--mut);
-  font-size: 11.5px;
-  font-weight: 650;
+.gl-core-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
 }
 
 .gl-core-card h3 {
-  margin: 4px 0 0;
-  font-size: 17px;
+  margin: 0;
+  font-size: 15.5px;
   font-weight: 720;
+  line-height: 1.3;
   color: var(--ink);
 }
 
 .gl-core-card p {
   margin: 0;
-  font-size: 13px;
-  line-height: 1.6;
-  color: var(--mut);
-  flex: 1;
-}
-
-.gl-core-cta {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  margin-top: 4px;
   font-size: 12.5px;
-  font-weight: 680;
-  color: var(--a);
+  line-height: 1.45;
+  color: var(--mut);
 }
 
 .gl-more-grid {
@@ -231,19 +202,23 @@ const moreTools: SecondaryToolItem[] = [
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 13px 15px;
+  padding: 12px 14px;
   border-radius: var(--radius-md);
   border: 1px solid var(--edge);
   background: var(--paper);
   box-shadow: var(--sh);
   text-decoration: none;
   color: var(--ink);
-  transition: border-color var(--dur-fast) ease, background-color var(--dur-fast) ease;
+  transition: border-color var(--dur-fast) ease, background-color var(--dur-fast) ease, transform var(--dur-instant) var(--curve);
 }
 
 .gl-more-item:hover {
   border-color: color-mix(in srgb, var(--vivid) 30%, var(--edge));
   background: var(--subtle);
+}
+
+.gl-more-item:active {
+  transform: scale(0.99);
 }
 
 .gl-more-icon {
@@ -282,14 +257,55 @@ const moreTools: SecondaryToolItem[] = [
   flex-shrink: 0;
 }
 
+@media (max-width: 1023px) {
+  .gl-core-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+}
+
 @media (max-width: 768px) {
-  .gl-core-grid,
-  .gl-more-grid {
-    grid-template-columns: 1fr;
+  .gl-core-grid {
+    gap: 10px;
   }
 
   .gl-core-card {
-    padding: 16px;
+    padding: 14px;
+    gap: 10px;
+    border-radius: var(--radius-md);
+  }
+
+  .gl-core-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+  }
+
+  .gl-core-card h3 {
+    font-size: 14.5px;
+  }
+
+  .gl-core-card p {
+    font-size: 12px;
+  }
+
+  .gl-more-grid {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+}
+
+@media (max-width: 359px) {
+  .gl-core-card {
+    padding: 12px 11px;
+  }
+
+  .gl-core-card h3 {
+    font-size: 13.5px;
+  }
+
+  .gl-core-card p {
+    font-size: 11px;
   }
 }
 </style>

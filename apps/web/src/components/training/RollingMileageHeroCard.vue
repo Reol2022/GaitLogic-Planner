@@ -5,22 +5,48 @@
         <AppIcon name="chart" :size="17" color="var(--mileage-hero-bar-active)" />
         <h2>滚动 {{ days }} 天跑量</h2>
       </div>
-      <div class="gl-mh-seg" role="tablist" aria-label="统计周期" :style="{ '--seg-i': days === 28 ? '1' : '0' }">
-        <span class="gl-mh-seg__thumb" aria-hidden="true" />
-        <button
-          type="button"
-          role="tab"
-          :aria-selected="days === 7"
-          :class="{ 'is-active': days === 7 }"
-          @click="$emit('changeDays', 7)"
-        >7天</button>
-        <button
-          type="button"
-          role="tab"
-          :aria-selected="days === 28"
-          :class="{ 'is-active': days === 28 }"
-          @click="$emit('changeDays', 28)"
-        >28天</button>
+      <div class="gl-mh-controls">
+        <div
+          v-if="allowChartTypeToggle"
+          class="gl-mh-seg gl-mh-seg--mode"
+          role="tablist"
+          aria-label="图表类型"
+          :style="{ '--seg-i': chartType === 'line' ? '1' : '0' }"
+        >
+          <span class="gl-mh-seg__thumb gl-mh-seg__thumb--subtle" aria-hidden="true" />
+          <button
+            type="button"
+            role="tab"
+            :aria-selected="chartType === 'bar'"
+            :class="{ 'is-active': chartType === 'bar' }"
+            @click="chartType = 'bar'"
+          >柱状</button>
+          <button
+            type="button"
+            role="tab"
+            :aria-selected="chartType === 'line'"
+            :class="{ 'is-active': chartType === 'line' }"
+            @click="chartType = 'line'"
+          >折线</button>
+        </div>
+
+        <div class="gl-mh-seg" role="tablist" aria-label="统计周期" :style="{ '--seg-i': days === 28 ? '1' : '0' }">
+          <span class="gl-mh-seg__thumb" aria-hidden="true" />
+          <button
+            type="button"
+            role="tab"
+            :aria-selected="days === 7"
+            :class="{ 'is-active': days === 7 }"
+            @click="$emit('changeDays', 7)"
+          >7天</button>
+          <button
+            type="button"
+            role="tab"
+            :aria-selected="days === 28"
+            :class="{ 'is-active': days === 28 }"
+            @click="$emit('changeDays', 28)"
+          >28天</button>
+        </div>
       </div>
     </div>
 
@@ -39,7 +65,7 @@
           <span class="gl-mh-unit">km</span>
         </div>
       </div>
-      <span class="gl-mh-badge">{{ days }} 天累计</span>
+      <span class="gl-mh-badge">{{ chartType === 'line' ? '缺失日断线' : `${days} 天累计` }}</span>
     </div>
 
     <div class="gl-mh-chart-wrap">
@@ -66,6 +92,7 @@ const props = defineProps<{
   series: MobileSeriesDay[];
   loading: boolean;
   error: string;
+  allowChartTypeToggle?: boolean;
 }>();
 
 defineEmits<{
@@ -73,9 +100,26 @@ defineEmits<{
 }>();
 
 const { preference } = useTheme();
+const chartType = ref<"bar" | "line">("bar");
 const chartEl = ref<HTMLElement | null>(null);
 let chart: echarts.ECharts | null = null;
 let resizeObserver: ResizeObserver | null = null;
+let lastWidthBucket = -1;
+
+function widthBucket(w: number): number {
+  if (w < 300) return 0;
+  if (w < 420) return 1;
+  if (w < 640) return 2;
+  return 3;
+}
+
+function xLabelInterval(count: number, width: number): number {
+  if (count <= 1) return 0;
+  const labelW = width < 340 ? 44 : 46;
+  const maxLabels = Math.max(2, Math.floor((width - 44) / labelW));
+  if (count <= maxLabels) return 0;
+  return Math.ceil(count / maxLabels) - 1;
+}
 
 function cssVar(name: string, fallback: string): string {
   if (typeof window === "undefined") return fallback;
@@ -101,7 +145,13 @@ function renderChart() {
   const peak = Math.max(0, ...values.filter((v): v is number => v !== null));
   const step = peak > 20 ? 10 : peak > 10 ? 5 : peak > 4 ? 5 : 2;
   const yMax = Math.max(step * 2, Math.ceil(peak / step) * step);
+  const width = chartEl.value.clientWidth || 320;
+  lastWidthBucket = widthBucket(width);
+  const labelInterval = xLabelInterval(props.series.length, width);
+  const labelFontSize = width < 340 ? 10 : 11;
   const allowAnim = !preference.value.reducedMotion;
+
+  const isLine = chartType.value === "line";
 
   chart.setOption(
     {
@@ -110,11 +160,13 @@ function renderChart() {
       animationDurationUpdate: allowAnim ? 260 : 0,
       animationEasing: "cubicOut",
       animationEasingUpdate: "cubicOut",
-      grid: { left: 36, right: 10, top: 18, bottom: 26 },
+      grid: { left: 32, right: 12, top: 18, bottom: 26 },
       tooltip: {
         trigger: "axis",
         transitionDuration: allowAnim ? 0.18 : 0,
-        axisPointer: { type: "shadow", shadowStyle: { color: "rgba(238, 106, 36, 0.08)" } },
+        axisPointer: isLine
+          ? { type: "line", lineStyle: { color: activeColor, width: 1, type: "dashed" } }
+          : { type: "shadow", shadowStyle: { color: "rgba(238, 106, 36, 0.08)" } },
         backgroundColor: cssVar("--paper", "#ffffff"),
         borderColor: cssVar("--mileage-hero-border", "rgba(238, 106, 36, 0.2)"),
         textStyle: { color: inkColor, fontSize: 12 },
@@ -139,8 +191,10 @@ function renderChart() {
         axisTick: { show: false },
         axisLabel: {
           color: axisColor,
-          fontSize: 11,
-          interval: props.series.length > 14 ? 3 : 0,
+          fontSize: labelFontSize,
+          interval: labelInterval,
+          hideOverlap: true,
+          showMaxLabel: true,
         },
       },
       yAxis: {
@@ -151,30 +205,44 @@ function renderChart() {
         axisLabel: { color: axisColor, fontSize: 11 },
         splitLine: { lineStyle: { color: gridColor, type: "dashed" } },
       },
-      series: [
-        {
-          name: "每日跑量",
-          type: "bar",
-          barMaxWidth: props.days === 7 ? 32 : 14,
-          data: props.series.map((d, i) => ({
-            value: values[i],
-            itemStyle: {
-              color: i === props.series.length - 1 ? activeColor : barColor,
-              borderRadius: [5, 5, 2, 2],
+      series: isLine
+        ? [
+            {
+              name: "每日跑量",
+              type: "line",
+              connectNulls: false,
+              smooth: false,
+              symbol: "circle",
+              symbolSize: props.days === 7 ? 7 : 5,
+              lineStyle: { color: activeColor, width: 2.3 },
+              itemStyle: { color: activeColor, borderColor: cssVar("--paper", "#ffffff"), borderWidth: 1.5 },
+              data: values,
             },
-          })),
-          emphasis: {
-            itemStyle: { color: activeColor },
-          },
-        },
-      ],
+          ]
+        : [
+            {
+              name: "每日跑量",
+              type: "bar",
+              barMaxWidth: props.days === 7 ? 32 : 14,
+              data: props.series.map((d, i) => ({
+                value: values[i],
+                itemStyle: {
+                  color: i === props.series.length - 1 ? activeColor : barColor,
+                  borderRadius: [5, 5, 2, 2],
+                },
+              })),
+              emphasis: {
+                itemStyle: { color: activeColor },
+              },
+            },
+          ],
     },
-    { notMerge: false },
+    true,
   );
 }
 
 watch(
-  () => [props.series, props.days, props.loading],
+  () => [props.series, props.days, props.loading, chartType.value],
   async () => {
     if (props.series.length) {
       await nextTick();
@@ -201,11 +269,21 @@ onMounted(() => {
   if (props.series.length) {
     renderChart();
     if (typeof window !== "undefined") {
-      window.requestAnimationFrame(() => chart?.resize());
+      window.requestAnimationFrame(() => {
+        if (chartEl.value) renderChart();
+        chart?.resize();
+      });
     }
   }
   if (typeof ResizeObserver !== "undefined") {
-    resizeObserver = new ResizeObserver(() => chart?.resize());
+    resizeObserver = new ResizeObserver(() => {
+      if (!chart || !chartEl.value) return;
+      chart.resize();
+      const nextBucket = widthBucket(chartEl.value.clientWidth || 320);
+      if (nextBucket !== lastWidthBucket && props.series.length) {
+        renderChart();
+      }
+    });
     if (chartEl.value) resizeObserver.observe(chartEl.value);
   }
 });
@@ -219,6 +297,8 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .gl-mileage-hero {
+  width: 100%;
+  min-width: 0;
   background-color: var(--mileage-hero-bg-start);
   background-image: linear-gradient(148deg, var(--mileage-hero-bg-start) 0%, var(--mileage-hero-bg-end) 100%);
   border: 1px solid var(--mileage-hero-border);
@@ -233,7 +313,15 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+}
+
+.gl-mh-controls {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 .gl-mh-title-wrap {
@@ -295,6 +383,15 @@ onBeforeUnmount(() => {
 
 .gl-mh-seg button.is-active {
   color: var(--on);
+}
+
+.gl-mh-seg__thumb.gl-mh-seg__thumb--subtle {
+  background: var(--paper);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+}
+
+.gl-mh-seg--mode button.is-active {
+  color: var(--ink);
 }
 
 .gl-mh-meta {

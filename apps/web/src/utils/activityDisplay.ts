@@ -58,7 +58,8 @@ export function formatActivityDuration(sec?: number | null): string {
 
 export function formatActivityPace(sec?: number | null): string {
   if (sec == null || !Number.isFinite(sec) || sec <= 0) return "—";
-  return `${Math.floor(sec / 60)}:${String(Math.round(sec % 60)).padStart(2, "0")}/km`;
+  const rounded = Math.round(sec);
+  return `${Math.floor(rounded / 60)}:${String(rounded % 60).padStart(2, "0")}/km`;
 }
 
 export function formatActivityShortDate(isoDate: string): string {

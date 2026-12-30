@@ -2,8 +2,21 @@
   <div class="gl-cal-tab">
     <div class="gl-cal-toolbar">
       <div class="gl-cal-filters">
-        <el-date-picker v-model="monthModel" type="month" value-format="YYYY-MM" placeholder="选择月份" @change="emit('reload')" />
-        <el-select v-model="cycleModel" placeholder="当前训练周期" style="width: 210px" clearable @change="emit('reload')">
+        <el-date-picker
+          v-model="monthModel"
+          type="month"
+          value-format="YYYY-MM"
+          placeholder="选择月份"
+          class="gl-cal-month-picker"
+          @change="emit('reload')"
+        />
+        <el-select
+          v-model="cycleModel"
+          placeholder="当前训练周期"
+          class="gl-cal-cycle-select"
+          clearable
+          @change="emit('reload')"
+        >
           <el-option v-for="cycle in cycles" :key="cycle.id" :label="cycle.name" :value="cycle.id" />
         </el-select>
       </div>
@@ -13,16 +26,31 @@
           <button type="button" :class="{ 'is-active': calMode === 'month' }" @click="calMode = 'month'">月历</button>
           <button type="button" :class="{ 'is-active': calMode === 'week' }" @click="calMode = 'week'">所选周</button>
         </div>
-        <el-button :icon="Refresh" :loading="loading" @click="emit('reload')">刷新</el-button>
+        <el-button class="gl-cal-refresh" :icon="Refresh" :loading="loading" @click="emit('reload')">刷新</el-button>
       </div>
     </div>
 
     <section class="gl-cal-summary">
-      <div class="gl-cs-card"><span>计划跑量</span><strong class="gl-num">{{ fmtKm(calendar?.summary.planned_distance_km) }}</strong></div>
-      <div class="gl-cs-card"><span>实际跑量</span><strong class="gl-num gl-accent">{{ fmtKm(calendar?.summary.actual_distance_km) }}</strong></div>
-      <div class="gl-cs-card"><span>完成率</span><strong class="gl-num">{{ fmtPct(calendar?.summary.completion_rate) }}</strong></div>
-      <div class="gl-cs-card"><span>完成天数</span><strong class="gl-num">{{ calendar?.summary.completed_days ?? 0 }}</strong></div>
-      <div class="gl-cs-card"><span>未完成天数</span><strong class="gl-num">{{ calendar?.summary.missed_days ?? 0 }}</strong></div>
+      <div class="gl-cs-card">
+        <span>实际跑量</span>
+        <strong class="gl-num gl-accent">{{ fmtKm(calendar?.summary.actual_distance_km) }}</strong>
+        <small>计划 {{ fmtKm(calendar?.summary.planned_distance_km) }}</small>
+      </div>
+      <div class="gl-cs-card">
+        <span>训练天数</span>
+        <strong class="gl-num">{{ summaryTrainingDays }} 天</strong>
+        <small>{{ summaryTotalActivities }} 条独立活动</small>
+      </div>
+      <div class="gl-cs-card">
+        <span>课表完成</span>
+        <strong class="gl-num">{{ summaryPlannedCompletedLabel }}</strong>
+        <small>{{ summaryMissedSubtext }}</small>
+      </div>
+      <div class="gl-cs-card">
+        <span>里程完成率</span>
+        <strong class="gl-num">{{ fmtPct(calendar?.summary.completion_rate) }}</strong>
+        <small>按计划里程计算</small>
+      </div>
     </section>
 
     <section class="gl-cal-layout">
@@ -91,10 +119,21 @@
               </dd>
               <dd v-else>{{ detailPlanText(selectedDay) }}</dd>
             </div>
+            <div v-if="!selectedDay.has_plan && !selectedDay.planned_workout_id && hasActivity(selectedDay)" class="full">
+              <dt>计划外活动摘要</dt>
+              <dd>{{ selectedDay.activity_summary || `已记录 ${selectedDay.actual_activity_count ?? 1} 条计划外活动` }}</dd>
+            </div>
             <div><dt>实际距离</dt><dd class="gl-num">{{ selectedDay.actual_distance_km != null ? `${selectedDay.actual_distance_km} km` : '—' }}</dd></div>
-            <div><dt>均配</dt><dd class="gl-num">{{ fmtPace(selectedDay.avg_pace_seconds_per_km) }}</dd></div>
+            <div>
+              <dt>{{ paceLabel(selectedDay) }}</dt>
+              <dd class="gl-num">{{ fmtPace(selectedDay.avg_pace_seconds_per_km) }}</dd>
+            </div>
             <div><dt>均心率</dt><dd class="gl-num">{{ selectedDay.avg_heart_rate != null ? `${selectedDay.avg_heart_rate} bpm` : '—' }}</dd></div>
             <div><dt>RPE</dt><dd class="gl-num">{{ selectedDay.rpe ?? '—' }}</dd></div>
+            <div v-if="showDurationBasisNote(selectedDay)" class="full">
+              <dt>时间口径说明</dt>
+              <dd class="gl-cd-duration-note">计时 {{ fmtDuration(selectedDay.total_duration_seconds) }} · 移动 {{ fmtDuration(selectedDay.moving_time_seconds) }}</dd>
+            </div>
           </dl>
 
           <el-button
@@ -262,11 +301,53 @@ function detailBadgeClass(day: TrainingCalendarDay) {
   if (day.day_state === "planned_missed") return "gl-badge--err";
   return "";
 }
+const summaryTrainingDays = computed(() => {
+  const s = props.calendar?.summary;
+  if (s?.training_days != null) return s.training_days;
+  return allDays.value.filter((d) => hasActivity(d)).length;
+});
+const summaryTotalActivities = computed(() => {
+  const s = props.calendar?.summary;
+  if (s?.total_activities != null) return s.total_activities;
+  return allDays.value.reduce((acc, d) => acc + (d.actual_activity_count ?? (hasActivity(d) ? 1 : 0)), 0);
+});
+const summaryPlannedDays = computed(() => {
+  const s = props.calendar?.summary;
+  if (s?.planned_days != null) return s.planned_days;
+  return allDays.value.filter((d) => d.planned_workout_id != null && !isConfirmedRest(d)).length;
+});
+const summaryPlannedCompletedLabel = computed(() => {
+  const s = props.calendar?.summary;
+  const done =
+    s?.planned_completed_days ??
+    allDays.value.filter(
+      (d) => d.day_state === "planned_completed" || d.day_state === "planned_partial",
+    ).length;
+  return summaryPlannedDays.value > 0 ? `${done}/${summaryPlannedDays.value} 天` : `${done} 天`;
+});
+const summaryMissedSubtext = computed(() => {
+  if (summaryPlannedDays.value === 0) return "本月无正式排课";
+  return `未完成 ${props.calendar?.summary.missed_days ?? 0} 天`;
+});
+
 function detailPlanText(day: TrainingCalendarDay) {
-  if (day.planned_workout_id) return day.planned_content || "计划内容暂无";
+  if (day.has_plan || day.planned_workout_id) return day.planned_content || "计划内容暂无";
   if (isConfirmedRest(day)) return "已确认休息日";
-  if (hasActivity(day)) return day.planned_content || "无训练计划 · 有实际活动";
-  return "无训练计划与记录";
+  return "当日无正式训练计划";
+}
+
+function paceLabel(day: TrainingCalendarDay) {
+  if ((day.actual_activity_count ?? 0) > 1) return "汇总均配";
+  if (day.pace_basis === "timer") return "均配（计时）";
+  return "均配";
+}
+
+function showDurationBasisNote(day: TrainingCalendarDay) {
+  return (
+    day.total_duration_seconds != null &&
+    day.moving_time_seconds != null &&
+    day.total_duration_seconds !== day.moving_time_seconds
+  );
 }
 
 function shortType(type?: string | null) {
@@ -286,13 +367,15 @@ function fmtPct(v?: number | string | null) {
 }
 function fmtPace(sec?: number | null) {
   if (!sec || sec <= 0) return "—";
-  return `${Math.floor(sec / 60)}:${String(Math.round(sec % 60)).padStart(2, "0")}/km`;
+  const rounded = Math.round(sec);
+  return `${Math.floor(rounded / 60)}:${String(rounded % 60).padStart(2, "0")}/km`;
 }
 function fmtDuration(sec?: number | null) {
   if (sec == null || sec < 0) return "—";
-  const m = Math.floor(sec / 60);
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
   const s = Math.round(sec % 60);
-  return `${m}:${String(s).padStart(2, "0")}`;
+  return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}` : `${m}:${String(s).padStart(2, "0")}`;
 }
 function timeLabel(raw?: string | null) {
   const m = raw ? /T(\d{2}:\d{2})/.exec(raw) : null;
@@ -344,6 +427,21 @@ watch(
 .gl-cal-tab { display: flex; flex-direction: column; gap: 14px; }
 .gl-cal-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
 .gl-cal-filters, .gl-cal-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.gl-cal-cycle-select { width: 210px; }
+@media (max-width: 767px) {
+  .gl-cal-toolbar { flex-direction: column; align-items: stretch; gap: 8px; }
+  .gl-cal-filters {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+    gap: 8px;
+    width: 100%;
+  }
+  .gl-cal-filters :deep(.el-date-editor),
+  .gl-cal-cycle-select { width: 100% !important; min-width: 0; }
+  .gl-cal-actions { display: flex; flex-wrap: nowrap; width: 100%; gap: 8px; }
+  .gl-cal-mode { flex: 1; }
+  .gl-cal-refresh { flex-shrink: 0; width: auto !important; }
+}
 .gl-cal-mode {
   position: relative;
   display: inline-grid;
@@ -377,12 +475,14 @@ watch(
 }
 .gl-cal-mode button.is-active { color: var(--ink); }
 
-.gl-cal-summary { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
-@media (max-width: 767px) { .gl-cal-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-.gl-cs-card { background: var(--paper); border: 1px solid var(--edge); border-radius: var(--radius-md); padding: 12px 14px; box-shadow: var(--sh); }
+.gl-cal-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 767px) { .gl-cal-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } }
+.gl-cs-card { background: var(--paper); border: 1px solid var(--edge); border-radius: var(--radius-md); padding: 12px 14px; box-shadow: var(--sh); min-width: 0; }
 .gl-cs-card span { display: block; font-size: 11.5px; color: var(--dim); }
 .gl-cs-card strong { display: block; margin-top: 3px; font-size: 18px; font-weight: 800; color: var(--ink); }
+.gl-cs-card small { display: block; margin-top: 3px; font-size: 11px; color: var(--dim); }
 .gl-cs-card .gl-accent { color: var(--a); }
+.gl-cd-duration-note { font-size: 12.5px !important; font-weight: 550 !important; color: var(--mut) !important; }
 
 .gl-cal-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 @media (min-width: 1024px) {

@@ -388,7 +388,7 @@ onBeforeUnmount(() => {
   overflow-x: hidden;
   overscroll-behavior-y: contain;
   padding-top: calc(var(--mobile-topbar-h) + var(--safe-top) + 6px);
-  padding-bottom: calc(96px + var(--safe-bottom));
+  padding-bottom: calc(var(--mobile-dock-h) + var(--safe-bottom) + 34px);
   padding-left: 0;
   transition: padding-left var(--dur-base) var(--curve);
 }

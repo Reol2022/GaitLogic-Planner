@@ -432,23 +432,15 @@
               <AppIcon name="gilo" :size="19" color="var(--icon-accent)" />
               <strong>Gilo 洛教练</strong>
             </span>
-            <button type="button" class="gl-link-btn" @click="router.push(coachEntry('today', today))">
+            <span v-if="coachHeaderBadge" class="gl-badge" :class="coachHeaderBadge.cls">
+              {{ coachHeaderBadge.label }}
+            </span>
+            <button v-else type="button" class="gl-link-btn" @click="router.push(coachEntry('today', today))">
               进入对话 <AppIcon name="right" :size="13" />
             </button>
           </div>
 
           <p class="gl-coach-copy">{{ coachSummaryCopy }}</p>
-
-          <div class="gl-kv-list">
-            <div class="gl-kv-row">
-              <span>评估依据</span>
-              <strong>{{ todayRuleEvaluation ? ruleActionLabelZh(todayRuleEvaluation.evaluation.final_action) : '待评估' }}</strong>
-            </div>
-            <div class="gl-kv-row">
-              <span>数据完整度</span>
-              <strong>{{ coachDataCompletenessLabel }}</strong>
-            </div>
-          </div>
 
           <button
             type="button"
@@ -825,31 +817,56 @@ const heroStatusBadge = computed(() => {
   return { label: '待训练', cls: '' }
 })
 
-/* Top 4 KPI strip items */
+/* Top 4 KPI strip items (no duplicate rolling 7d mileage; distinguish days vs activities vs logs) */
 const kpiItems = computed<WorkbenchKpiItem[]>(() => {
   const natKm = weekActualKm.value
   const natSub =
     weekPlannedKm.value > 0
       ? `${weekRangeLabel.value} · 计划 ${weekPlannedKm.value.toFixed(1)} km${weekCompletionPct.value != null ? ` (${weekCompletionPct.value}%)` : ''}`
-      : `${weekRangeLabel.value} · 本周暂无排定里程`
+      : `${weekRangeLabel.value} · 自然周累计`
 
-  const r7Km = rolling7Training.value?.summary.total_distance_km ?? null
-  const r7Range =
-    rolling7Training.value?.range_start && rolling7Training.value?.range_end
-      ? `${rolling7Training.value.range_start.slice(5).replace('-', '.')}–${rolling7Training.value.range_end.slice(5).replace('-', '.')}`
-      : '滚动 7 天'
+  const anchor = computeRollingAnchorDate(today.value, serverToday.value)
+  const r7Start = rolling7Training.value?.range_start || isoDateOffset(anchor, -6)
+  const r7End = rolling7Training.value?.range_end || anchor
+  const r7Range = `${r7Start.slice(5).replace('-', '.')}–${r7End.slice(5).replace('-', '.')}`
 
+  const r7Acts = allRecentActivities.value.filter(
+    (item) => item.date >= r7Start && item.date <= r7End,
+  )
   const r7Sessions = rolling7Training.value?.summary.total_sessions ?? null
   const unresolved = rolling7Training.value?.summary.unresolved_activity_count ?? 0
-  const r7SessSub =
-    unresolved > 0 ? `已完成 · 另有 ${unresolved} 条待核对` : `${r7Range} · 已完成次数`
+
+  const actDays = new Set(r7Acts.map((item) => item.date))
+  for (const d of rolling7Series.value) {
+    if (d.status === 'RECORDED_TRAINING' || d.session_count > 0) {
+      actDays.add(d.date)
+    }
+  }
+  const hasR7Data = rolling7Training.value != null || allRecentActivities.value.length > 0 || rolling7Series.value.length > 0
+  const r7ActivityCount = hasR7Data ? (r7Acts.length > 0 ? r7Acts.length : (r7Sessions ?? 0)) : null
+  const r7TrainingDays = hasR7Data ? actDays.size : null
+  const r7PlannedDone = r7Acts.filter((item) => item.association_status === 'linked_to_plan').length
+
+  const r7ActSub =
+    unresolved > 0
+      ? `含 ${unresolved} 条待核对`
+      : r7Sessions != null && r7ActivityCount != null && r7Sessions !== r7ActivityCount
+        ? `对应 ${r7Sessions} 条训练日志`
+        : `${r7Range} · 独立活动`
+
+  const r7DaysSub =
+    r7PlannedDone > 0
+      ? `课表完成 ${r7PlannedDone} 次`
+      : r7Sessions != null
+        ? `已归档 ${r7Sessions} 条日志`
+        : `${r7Range} · 有记录日`
 
   const loadCard = buildLoadKpiCard(todayReadiness.value, runnerSnapshot.value, isSelectedToday.value)
 
   return [
     {
       key: 'natural_week_km',
-      label: '本自然周实际跑量',
+      label: '本自然周跑量',
       value: natKm,
       decimals: 1,
       unit: 'km',
@@ -859,22 +876,22 @@ const kpiItems = computed<WorkbenchKpiItem[]>(() => {
       to: '/training-calendar?tab=calendar',
     },
     {
-      key: 'rolling_7d_km',
-      label: '近 7 天跑量',
-      value: r7Km,
-      decimals: 1,
-      unit: 'km',
-      subtext: `${r7Range} · 滚动累计`,
-      to: '/training-calendar?tab=overview',
+      key: 'rolling_7d_activities',
+      label: '近 7 天活动',
+      value: r7ActivityCount,
+      decimals: 0,
+      unit: '条',
+      subtext: r7ActSub,
+      to: '/training-calendar?tab=records',
     },
     {
-      key: 'rolling_7d_sessions',
-      label: '近 7 天训练次数',
-      value: r7Sessions,
+      key: 'rolling_7d_days',
+      label: '近 7 天训练天数',
+      value: r7TrainingDays,
       decimals: 0,
-      unit: '次',
-      subtext: r7SessSub,
-      to: '/training-calendar?tab=records',
+      unit: '天',
+      subtext: r7DaysSub,
+      to: '/training-calendar?tab=overview',
     },
     {
       key: 'load_change',
@@ -919,21 +936,16 @@ const coachSummaryCopy = computed(() =>
   }),
 )
 
-const coachDataCompletenessLabel = computed(() => {
+const coachHeaderBadge = computed<{ label: string; cls: string } | null>(() => {
   const ev = todayRuleEvaluation.value
-  if (ev) {
-    if (ev.decision_readiness === 'BLOCKED' || ev.data_limited) return '数据有限'
-    if (ev.decision_readiness === 'PARTIAL') return '部分可用'
-    if (!runnerSnapshot.value || runnerSnapshot.value.data_quality?.data_quality_level === 'LOW' || runnerSnapshot.value.data_quality?.data_quality_level === 'NONE') {
-      return '部分可用'
-    }
-    return '可评估'
+  const action = ev?.evaluation.final_action
+  if (action && ['adjust_recommended', 'downgrade_recommended', 'rest_recommended', 'require_user_review', 'block_auto_apply'].includes(action)) {
+    return { label: ruleActionLabelZh(action), cls: 'gl-badge--warn' }
   }
-  const lvl = runnerSnapshot.value?.data_quality?.data_quality_level
-  if (lvl === 'HIGH') return '完整'
-  if (lvl === 'MEDIUM') return '中等'
-  if (lvl === 'LOW' || lvl === 'NONE') return '数据有限'
-  return '—'
+  if (ev && (ev.decision_readiness === 'BLOCKED' || ev.data_limited)) {
+    return { label: '数据有限', cls: 'gl-badge--warn' }
+  }
+  return null
 })
 
 /* Quick Check-in duration helpers */
@@ -2051,7 +2063,7 @@ onBeforeUnmount(() => {
 
 @media (max-width: 879px) {
   .gl-workbench {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -2060,13 +2072,39 @@ onBeforeUnmount(() => {
     font-size: 18px;
   }
 
+  .gl-today-head__controls {
+    width: 100%;
+    justify-content: space-between;
+    flex-wrap: wrap;
+  }
+
+  .gl-date-group {
+    min-width: 0;
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .gl-date-pill {
+    min-width: 0;
+    max-width: 100%;
+  }
+
   /* Strict Mobile Web priority order:
      1. Today Training -> 2. Gilo Advice -> 3. Recovery State
      4. Core KPIs -> 5. Rolling Mileage -> 6. Recent Activities -> 7. Upcoming & Review */
   .gl-workbench {
     display: flex;
     flex-direction: column;
+    align-items: stretch;
+    width: 100%;
     gap: 12px;
+  }
+
+  .gl-workbench > *,
+  .gl-wb-col > * {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
   }
 
   .gl-wb-col {
@@ -2106,6 +2144,15 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 359px) {
+  .gl-date-pill {
+    padding: 0 8px;
+  }
+
+  .gl-date-input {
+    font-size: 12px;
+    max-width: 112px;
+  }
+
   .gl-stats-3 strong {
     font-size: 14.5px;
   }

@@ -343,22 +343,32 @@ describe("Phase 2.4 TodayView workbench", () => {
 
     const kpis = wrapper.findAll(".gl-wb-kpi-card");
     expect(kpis).toHaveLength(4);
-    expect(kpis[1].text()).toContain("38.4");
-    expect(kpis[2].text()).toContain("4");
+    expect(kpis[0].text()).toContain("本自然周跑量");
+    expect(kpis[1].text()).toContain("近 7 天活动");
+    expect(kpis[2].text()).toContain("近 7 天训练天数");
     expect(kpis[3].text()).toContain("低质量");
 
-    // Gilo coach copy must be Chinese
+    // Gilo coach copy must be Chinese and omit duplicate 评估依据 / 信息提示 rows
+    const coachCard = wrapper.find(".gl-area-coach");
     const coachText = wrapper.find(".gl-coach-copy").text();
     expect(coachText).toContain("按计划执行");
     expect(coachText).not.toMatch(/\bKEEP_PLAN\b/);
+    expect(coachCard.text()).not.toContain("评估依据");
+    expect(coachCard.text()).not.toContain("信息提示");
 
-    // Switch chart to 28d -> KPI 7d stays 38.4, switching back to 7d hits cache
+    // Recovery summary preserves uncertainty notice and moves details into button entry
+    const recCard = wrapper.find(".gl-area-recovery");
+    expect(recCard.text()).toContain("数据不足");
+    expect(recCard.find(".gl-rs-detail-btn").exists()).toBe(true);
+
+    // Switch chart to 28d -> KPI 7d activity stays intact, switching back to 7d hits cache
+    const kpi7Before = kpis[1].text();
     const callsBefore28 = getMobileTrainingMock.mock.calls.length;
     await wrapper.find(".switch-28").trigger("click");
     await flushPromises();
     expect(wrapper.find(".rolling-stub").attributes("data-days")).toBe("28");
     expect(wrapper.find(".rolling-stub").attributes("data-total")).toBe("120.5");
-    expect(wrapper.findAll(".gl-wb-kpi-card")[1].text()).toContain("38.4");
+    expect(wrapper.findAll(".gl-wb-kpi-card")[1].text()).toBe(kpi7Before);
     const callsAfter28 = getMobileTrainingMock.mock.calls.length;
     expect(callsAfter28).toBe(callsBefore28 + 1);
 

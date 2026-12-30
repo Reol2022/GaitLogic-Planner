@@ -51,6 +51,8 @@ class MobileActivityItem(BaseModel):
     planned_training_type: str | None = None
     distance_km: float | None = None
     duration_seconds: int | None = None
+    moving_time_seconds: int | None = None
+    elapsed_time_seconds: int | None = None
     average_pace_seconds_per_km: int | None = None
     average_heart_rate: int | None = None
     rpe: int | None = None
@@ -65,6 +67,9 @@ class MobileActivitiesSummary(BaseModel):
     completed_workout_logs: int = Field(ge=0)
     total_distance_km: float | None = None
     unresolved_activity_count: int = Field(ge=0)
+    training_days: int = Field(default=0, ge=0)
+    planned_completed_sessions: int = Field(default=0, ge=0)
+    unplanned_sessions: int = Field(default=0, ge=0)
 
 
 class MobileActivitiesRead(BaseModel):

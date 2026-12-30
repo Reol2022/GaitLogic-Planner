@@ -51,6 +51,21 @@ const mode = ref<"srpe" | "garmin">("srpe");
 const chartEl = ref<HTMLElement | null>(null);
 let chart: echarts.ECharts | null = null;
 let ro: ResizeObserver | null = null;
+let lastWidthBucket = -1;
+
+function widthBucket(w: number): number {
+  if (w < 300) return 0;
+  if (w < 420) return 1;
+  if (w < 640) return 2;
+  return 3;
+}
+
+function xLabelInterval(count: number, width: number): number {
+  if (count <= 1) return 0;
+  const maxLabels = Math.max(2, Math.floor((width - 48) / 46));
+  if (count <= maxLabels) return 0;
+  return Math.ceil(count / maxLabels) - 1;
+}
 
 const hasData = computed(() =>
   mode.value === "srpe"
@@ -72,6 +87,9 @@ function render() {
   const inkColor = cssVar("--ink", "#141921");
   const accentColor = cssVar("--vivid", "#ee6a24");
   const infoColor = cssVar("--info", "#2563eb");
+  const width = chartEl.value.clientWidth || 320;
+  lastWidthBucket = widthBucket(width);
+  const labelFontSize = width < 340 ? 10 : 11;
   const allowAnim = !preference.value.reducedMotion;
 
   if (mode.value === "srpe") {
@@ -81,7 +99,7 @@ function render() {
         animationDuration: allowAnim ? 300 : 0,
         animationDurationUpdate: allowAnim ? 240 : 0,
         animationEasing: "cubicOut",
-        grid: { left: 42, right: 14, top: 18, bottom: 26 },
+        grid: { left: 38, right: 12, top: 18, bottom: 26 },
         tooltip: {
           trigger: "axis",
           transitionDuration: allowAnim ? 0.18 : 0,
@@ -95,7 +113,13 @@ function render() {
           data: props.srpeItems.map((d) => d.load_date.slice(5).replace("-", "/")),
           axisLine: { lineStyle: { color: gridColor } },
           axisTick: { show: false },
-          axisLabel: { color: axisColor, fontSize: 11, interval: props.srpeItems.length > 14 ? 3 : 0 },
+          axisLabel: {
+            color: axisColor,
+            fontSize: labelFontSize,
+            interval: xLabelInterval(props.srpeItems.length, width),
+            hideOverlap: true,
+            showMaxLabel: true,
+          },
         },
         yAxis: {
           type: "value",
@@ -139,7 +163,13 @@ function render() {
           data: props.nativeItems.map((d) => d.date.slice(5).replace("-", "/")),
           axisLine: { lineStyle: { color: gridColor } },
           axisTick: { show: false },
-          axisLabel: { color: axisColor, fontSize: 11, interval: props.nativeItems.length > 14 ? 3 : 0 },
+          axisLabel: {
+            color: axisColor,
+            fontSize: labelFontSize,
+            interval: xLabelInterval(props.nativeItems.length, width),
+            hideOverlap: true,
+            showMaxLabel: true,
+          },
         },
         yAxis: {
           type: "value",
@@ -191,7 +221,12 @@ watch([isDarkTheme, activeSeedHex, () => preference.value.reducedMotion], () => 
 onMounted(() => {
   if (hasData.value) render();
   if (typeof ResizeObserver !== "undefined") {
-    ro = new ResizeObserver(() => chart?.resize());
+    ro = new ResizeObserver(() => {
+      if (!chart || !chartEl.value) return;
+      chart.resize();
+      const nextBucket = widthBucket(chartEl.value.clientWidth || 320);
+      if (nextBucket !== lastWidthBucket && hasData.value) render();
+    });
     if (chartEl.value) ro.observe(chartEl.value);
   }
 });
@@ -205,6 +240,8 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .gl-chart-card {
+  width: 100%;
+  min-width: 0;
   background: var(--paper);
   border: 1px solid var(--edge);
   border-radius: var(--radius-lg);

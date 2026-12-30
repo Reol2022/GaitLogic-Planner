@@ -6,6 +6,8 @@ export interface MobileTrainingItem {
   date: string;
   distance_km: number | null;
   duration_seconds: number | null;
+  moving_time_seconds?: number | null;
+  elapsed_time_seconds?: number | null;
   average_pace_seconds_per_km: number | null;
   average_heart_rate: number | null;
   rpe: number | null;
@@ -62,6 +64,8 @@ export interface MobileActivityItem {
   planned_training_type: string | null;
   distance_km: number | null;
   duration_seconds: number | null;
+  moving_time_seconds?: number | null;
+  elapsed_time_seconds?: number | null;
   average_pace_seconds_per_km: number | null;
   average_heart_rate: number | null;
   rpe: number | null;
@@ -81,6 +85,9 @@ export interface MobileActivitiesResponse {
     completed_workout_logs: number;
     total_distance_km: number | null;
     unresolved_activity_count: number;
+    training_days?: number;
+    planned_completed_sessions?: number;
+    unplanned_sessions?: number;
   };
 }
 
@@ -93,6 +100,9 @@ export interface MobileTrainingDetailResponse {
     start_time_local: string;
     distance_km: number | null;
     duration_seconds: number | null;
+    timer_time_seconds?: number | null;
+    moving_time_seconds?: number | null;
+    elapsed_time_seconds?: number | null;
     average_pace_seconds_per_km: number | null;
     average_heart_rate_bpm: number | null;
   }>;
@@ -103,6 +113,9 @@ export interface MobileTrainingDetailResponse {
     start_time_local: string;
     distance_km: number | null;
     duration_seconds: number | null;
+    timer_time_seconds?: number | null;
+    moving_time_seconds?: number | null;
+    elapsed_time_seconds?: number | null;
     average_pace_seconds_per_km: number | null;
     average_heart_rate_bpm: number | null;
     max_heart_rate_bpm: number | null;
@@ -391,6 +404,9 @@ function buildFallbackActivitiesResponse(
         ? Math.round(validDistances.reduce((sum, d) => sum + d, 0) * 100) / 100
         : firstPage.summary.total_distance_km,
       unresolved_activity_count: firstPage.summary.unresolved_activity_count ?? 0,
+      training_days: new Set(items.map((item) => item.date)).size,
+      planned_completed_sessions: items.filter((item) => item.association_status === "linked_to_plan").length,
+      unplanned_sessions: items.filter((item) => item.is_unplanned).length,
     },
   };
 }

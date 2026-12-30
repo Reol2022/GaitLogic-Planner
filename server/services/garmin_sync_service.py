@@ -1276,7 +1276,7 @@ def _recalculate_log_from_linked_activities(db: Session, log: WorkoutLog) -> Non
     if not activities:
         return
     total_distance_m = sum((item.distance_m or Decimal("0")) for item in activities)
-    total_duration = sum((item.timer_time_seconds or item.duration_seconds or 0) for item in activities)
+    total_duration = sum((item.duration_seconds or item.timer_time_seconds or 0) for item in activities)
     moving_time = sum((item.moving_time_seconds or 0) for item in activities) or None
     elapsed_time = sum((item.elapsed_time_seconds or 0) for item in activities) or None
     elevation_gain = sum((item.elevation_gain_m or 0) for item in activities) or None
@@ -1285,14 +1285,20 @@ def _recalculate_log_from_linked_activities(db: Session, log: WorkoutLog) -> Non
     max_cadence_values = [item.max_cadence_spm for item in activities if item.max_cadence_spm is not None]
     max_hr_values = [item.max_heart_rate_bpm for item in activities if item.max_heart_rate_bpm is not None]
     avg_hr = _weighted_average(
-        [(item.average_heart_rate_bpm, item.timer_time_seconds or item.duration_seconds) for item in activities]
+        [(item.average_heart_rate_bpm, item.duration_seconds or item.timer_time_seconds) for item in activities]
     )
+    if len(activities) == 1 and activities[0].average_pace_seconds_per_km and activities[0].average_pace_seconds_per_km > 0:
+        avg_pace = activities[0].average_pace_seconds_per_km
+    elif total_distance_m > 0 and total_duration > 0:
+        avg_pace = int((Decimal(total_duration) / (total_distance_m / Decimal("1000"))).to_integral_value())
+    else:
+        avg_pace = None
     mapping = {
         "actual_distance_km": (total_distance_m / Decimal("1000")) if total_distance_m > 0 else None,
         "actual_duration_seconds": total_duration or None,
         "moving_time_seconds": moving_time,
         "elapsed_time_seconds": elapsed_time,
-        "avg_pace_seconds_per_km": int((Decimal(total_duration) / (total_distance_m / Decimal("1000"))).to_integral_value()) if total_distance_m > 0 and total_duration else None,
+        "avg_pace_seconds_per_km": avg_pace,
         "avg_heart_rate": avg_hr,
         "max_heart_rate": max(max_hr_values) if max_hr_values else None,
         "average_cadence_spm": int(sum(cadence_values) / len(cadence_values)) if cadence_values else None,
@@ -1405,7 +1411,7 @@ def _set_activity_state(activity: ExternalActivity, resolution_status: str, appl
 def _fill_objective_log_fields(log: WorkoutLog, activity: ExternalActivity) -> None:
     mapping = {
         "actual_distance_km": (activity.distance_m / Decimal("1000")) if activity.distance_m is not None else None,
-        "actual_duration_seconds": activity.timer_time_seconds or activity.duration_seconds,
+        "actual_duration_seconds": activity.duration_seconds or activity.timer_time_seconds,
         "moving_time_seconds": activity.moving_time_seconds,
         "elapsed_time_seconds": activity.elapsed_time_seconds,
         "avg_pace_seconds_per_km": activity.average_pace_seconds_per_km,

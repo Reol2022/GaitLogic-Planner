@@ -224,6 +224,9 @@ describe('Phase 2.3 Motion Tokens & policies', () => {
       completed_workout_logs: 2,
       total_distance_km: 22.2,
       unresolved_activity_count: 1,
+      training_days: 2,
+      planned_completed_sessions: 2,
+      unplanned_sessions: 2,
     })
 
     // Non-blocking fallback when /data-sync/activities fails

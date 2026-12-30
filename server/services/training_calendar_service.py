@@ -94,29 +94,25 @@ def get_training_calendar(
         )
         workouts = list(db.scalars(stmt))
 
-    # Load ALL unplanned completed/recorded logs belonging to this cycle or unattached (cycle_id IS NULL),
-    # or ALL logs when no cycle is selected so real training runs are never hidden as "rest days".
+    # Load ALL recorded logs in the month so actual runs from another cycle or unattached logs
+    # are never hidden when a cycle filter is active. Exclude logs already covered by `workouts`.
     log_stmt = (
         select(WorkoutLog)
         .options(selectinload(WorkoutLog.external_activity_links))
         .where(
             WorkoutLog.user_id == user_id,
-            WorkoutLog.planned_workout_id.is_(None),
             WorkoutLog.activity_date >= start_date,
             WorkoutLog.activity_date <= end_date,
         )
         .order_by(WorkoutLog.activity_date, WorkoutLog.id)
     )
-    if cycle_id is not None and not is_default_cycle:
-        log_stmt = log_stmt.where(
-            (WorkoutLog.cycle_id == cycle_id) | (WorkoutLog.cycle_id.is_(None))
-        )
-    unplanned_logs = list(db.scalars(log_stmt))
+    month_logs = list(db.scalars(log_stmt))
 
     # Also load non-deleted, non-ignored external activities to surface unlinked runs accurately.
-    ext_activities, log_to_acts, linked_act_ids = _load_external_activities_and_links(
+    ext_activities, log_to_acts, _all_linked_act_ids = _load_external_activities_and_links(
         db, user_id, start_date, end_date
     )
+    ext_by_id: dict[int, ExternalActivity] = {int(act.id): act for act in ext_activities}
     linked_ext_ids_by_log_ext_id: dict[str, int] = {
         act.external_activity_id: int(act.id)
         for act in ext_activities
@@ -125,19 +121,28 @@ def get_training_calendar(
 
     workouts_by_day: dict[date, list[PlannedWorkout]] = defaultdict(list)
     covered_log_ids: set[int] = set()
-    covered_ext_ids: set[int] = set(linked_act_ids)
+    covered_ext_ids: set[int] = set()
     for workout in workouts:
         workouts_by_day[workout.workout_date].append(workout)
         if workout.workout_log is not None:
-            covered_log_ids.add(int(workout.workout_log.id))
+            lid = int(workout.workout_log.id)
+            covered_log_ids.add(lid)
+            covered_ext_ids.update(log_to_acts.get(lid, set()))
             if workout.workout_log.external_activity_id in linked_ext_ids_by_log_ext_id:
                 covered_ext_ids.add(linked_ext_ids_by_log_ext_id[workout.workout_log.external_activity_id])
 
     unplanned_by_day: dict[date, list[WorkoutLog]] = defaultdict(list)
-    for log in unplanned_logs:
-        if log.activity_date is None or int(log.id) in covered_log_ids:
+    for log in month_logs:
+        lid = int(log.id)
+        if log.activity_date is None or lid in covered_log_ids:
+            continue
+        # Only surface cross-cycle or unattached logs that represent actual activity or unplanned logs.
+        is_cross_cycle_planned = log.planned_workout_id is not None
+        if is_cross_cycle_planned and log.status_normalized not in COMPLETED_STATUSES:
             continue
         unplanned_by_day[log.activity_date].append(log)
+        covered_log_ids.add(lid)
+        covered_ext_ids.update(log_to_acts.get(lid, set()))
         if log.external_activity_id in linked_ext_ids_by_log_ext_id:
             covered_ext_ids.add(linked_ext_ids_by_log_ext_id[log.external_activity_id])
 
@@ -160,6 +165,7 @@ def get_training_calendar(
             extra_unplanned_logs=day_unplanned,
             unlinked_activities=day_unlinked_acts,
             log_to_acts=log_to_acts,
+            ext_by_id=ext_by_id,
             all_sessions=sessions,
             today=today,
         )
@@ -209,6 +215,84 @@ def _count_log_activities(log: WorkoutLog | None, log_to_acts: dict[int, set[int
     return 1
 
 
+def _resolve_day_pace_and_durations(
+    day_logs: list[WorkoutLog],
+    unlinked_acts: list[ExternalActivity],
+    log_to_acts: dict[int, set[int]] | None,
+    ext_by_id: dict[int, ExternalActivity] | None,
+) -> tuple[int | None, int | None, int | None, str | None]:
+    """Return (avg_pace_s_per_km, total_duration_s, moving_time_s, pace_basis).
+
+    Uses canonical timer duration from linked ExternalActivity rows so day-level
+    pace matches /api/mobile/activities even when legacy WorkoutLog rows stored
+    movingDuration-based pace.
+    """
+    ext_map = ext_by_id or {}
+    links_map = log_to_acts or {}
+    entries: list[tuple[float | None, int | None, int | None, int | None, bool]] = []
+    seen_ext_ids: set[int] = set()
+
+    for log in day_logs:
+        if log.status_normalized not in COMPLETED_STATUSES:
+            continue
+        lid = int(log.id) if log.id is not None else -1
+        linked_ids = sorted(links_map.get(lid, set()))
+        linked_rows = [ext_map[aid] for aid in linked_ids if aid in ext_map and aid not in seen_ext_ids]
+        if linked_rows:
+            for act in linked_rows:
+                seen_ext_ids.add(int(act.id))
+                dist_km = float(act.distance_m) / 1000.0 if act.distance_m is not None else None
+                dur_s = act.duration_seconds if act.duration_seconds is not None else act.timer_time_seconds
+                mov_s = act.moving_time_seconds
+                pace_s = act.average_pace_seconds_per_km
+                if pace_s is None and dist_km and dist_km > 0 and dur_s and dur_s > 0:
+                    pace_s = int(round(dur_s / dist_km))
+                entries.append((dist_km, dur_s, mov_s, pace_s, True))
+        else:
+            dist_km = float(log.actual_distance_km) if log.actual_distance_km is not None else None
+            dur_s = log.actual_duration_seconds
+            mov_s = log.moving_time_seconds
+            pace_s = log.avg_pace_seconds_per_km
+            if pace_s is None and dist_km and dist_km > 0 and dur_s and dur_s > 0:
+                pace_s = int(round(dur_s / dist_km))
+            entries.append((dist_km, dur_s, mov_s, pace_s, False))
+
+    for act in unlinked_acts:
+        if int(act.id) in seen_ext_ids:
+            continue
+        seen_ext_ids.add(int(act.id))
+        dist_km = float(act.distance_m) / 1000.0 if act.distance_m is not None else None
+        dur_s = act.duration_seconds if act.duration_seconds is not None else act.timer_time_seconds
+        mov_s = act.moving_time_seconds
+        pace_s = act.average_pace_seconds_per_km
+        if pace_s is None and dist_km and dist_km > 0 and dur_s and dur_s > 0:
+            pace_s = int(round(dur_s / dist_km))
+        entries.append((dist_km, dur_s, mov_s, pace_s, True))
+
+    if not entries:
+        return None, None, None, None
+
+    dur_vals = [e[1] for e in entries if e[1] is not None and e[1] >= 0]
+    mov_vals = [e[2] for e in entries if e[2] is not None and e[2] >= 0]
+    total_dur = sum(dur_vals) if dur_vals else None
+    total_mov = sum(mov_vals) if mov_vals else None
+    has_ext = any(e[4] for e in entries)
+    has_log = any(not e[4] for e in entries)
+    basis = "mixed" if (has_ext and has_log) else ("timer" if has_ext else "log")
+
+    if len(entries) == 1:
+        return entries[0][3], total_dur, total_mov, basis
+
+    weighted = [(e[0], e[1]) for e in entries if e[0] is not None and e[0] > 0 and e[1] is not None and e[1] > 0]
+    if weighted:
+        dist_sum = sum(d for d, _ in weighted)
+        dur_sum = sum(t for _, t in weighted)
+        return int(round(dur_sum / dist_sum)), total_dur, total_mov, basis
+
+    first_pace = next((e[3] for e in entries if e[3] is not None and e[3] > 0), None)
+    return first_pace, total_dur, total_mov, basis if first_pace is not None else "unknown"
+
+
 def build_day(
     current_date: date,
     workout: PlannedWorkout | None,
@@ -217,6 +301,7 @@ def build_day(
     extra_unplanned_logs: list[WorkoutLog] | None = None,
     unlinked_activities: list[ExternalActivity] | None = None,
     log_to_acts: dict[int, set[int]] | None = None,
+    ext_by_id: dict[int, ExternalActivity] | None = None,
     all_sessions: list[PlannedWorkout] | None = None,
     today: date | None = None,
 ) -> TrainingCalendarDayRead:
@@ -237,6 +322,9 @@ def build_day(
             total_distance = _sum_optional_decimals(dist_values)
             act_count = sum(_count_log_activities(l, log_to_acts) for l in unplanned_list) + len(unlinked_list)
             has_garmin = any(has_garmin_activity(l) for l in unplanned_list) or bool(unlinked_list)
+            avg_pace, total_dur, total_mov, pace_basis = _resolve_day_pace_and_durations(
+                unplanned_list, unlinked_list, log_to_acts, ext_by_id
+            )
 
             if primary_log is not None:
                 title = primary_log.title or primary_log.main_session_data or "计划外训练"
@@ -245,12 +333,12 @@ def build_day(
                 return TrainingCalendarDayRead(
                     date=current_date,
                     weekday=WEEKDAY_LABELS[current_date.weekday()],
-                    planned_content=title,
+                    planned_content=None,
                     planned_distance_km=None,
                     main_type=WorkoutMainTypeNormalized.unknown,
                     status_normalized=primary_log.status_normalized,
                     actual_distance_km=total_distance,
-                    avg_pace_seconds_per_km=primary_log.avg_pace_seconds_per_km,
+                    avg_pace_seconds_per_km=avg_pace if avg_pace is not None else primary_log.avg_pace_seconds_per_km,
                     avg_heart_rate=primary_log.avg_heart_rate,
                     rpe=effective_log_rpe(primary_log),
                     review_note=primary_log.review_note,
@@ -262,17 +350,24 @@ def build_day(
                     has_plan=False,
                     has_confirmed_rest=False,
                     actual_activity_count=act_count,
+                    activity_summary=title,
+                    total_duration_seconds=total_dur,
+                    moving_time_seconds=total_mov,
+                    pace_basis=pace_basis,
                 )
             first_act = unlinked_list[0]
+            act_title = first_act.activity_name or "计划外设备活动"
+            if len(unlinked_list) > 1:
+                act_title = f"{act_title}（共 {len(unlinked_list)} 条活动）"
             return TrainingCalendarDayRead(
                 date=current_date,
                 weekday=WEEKDAY_LABELS[current_date.weekday()],
-                planned_content=first_act.activity_name or "计划外设备活动",
+                planned_content=None,
                 planned_distance_km=None,
                 main_type=WorkoutMainTypeNormalized.unknown,
                 status_normalized=WorkoutStatusNormalized.completed_normal,
                 actual_distance_km=total_distance,
-                avg_pace_seconds_per_km=first_act.average_pace_seconds_per_km,
+                avg_pace_seconds_per_km=avg_pace if avg_pace is not None else first_act.average_pace_seconds_per_km,
                 avg_heart_rate=first_act.average_heart_rate_bpm,
                 rpe=None,
                 review_note=None,
@@ -284,6 +379,10 @@ def build_day(
                 has_plan=False,
                 has_confirmed_rest=False,
                 actual_activity_count=len(unlinked_list),
+                activity_summary=act_title,
+                total_duration_seconds=total_dur,
+                moving_time_seconds=total_mov,
+                pace_basis=pace_basis,
             )
         # Keep status_normalized=rest for backward compatibility with existing tests/clients,
         # while explicitly marking has_plan=False, has_confirmed_rest=False, day_state=no_plan_no_record.
@@ -306,6 +405,7 @@ def build_day(
     actual_distance = log.actual_distance_km if log else None
     sessions_list = all_sessions or [workout]
     session_logs = [w.workout_log for w in sessions_list if w.workout_log is not None]
+    all_day_logs = session_logs + unplanned_list
     act_count = (
         sum(_count_log_activities(l, log_to_acts) for l in session_logs)
         + sum(_count_log_activities(l, log_to_acts) for l in unplanned_list)
@@ -315,6 +415,9 @@ def build_day(
         has_garmin_activity(log)
         or any(has_garmin_activity(l) for l in unplanned_list)
         or bool(unlinked_list)
+    )
+    avg_pace, total_dur, total_mov, pace_basis = _resolve_day_pace_and_durations(
+        all_day_logs, unlinked_list, log_to_acts, ext_by_id
     )
 
     # Aggregate unplanned/unlinked distance when present alongside a planned workout
@@ -359,7 +462,7 @@ def build_day(
         main_type=workout.main_type_normalized,
         status_normalized=status,
         actual_distance_km=actual_distance,
-        avg_pace_seconds_per_km=log.avg_pace_seconds_per_km if log else None,
+        avg_pace_seconds_per_km=avg_pace if avg_pace is not None else (log.avg_pace_seconds_per_km if log else None),
         avg_heart_rate=log.avg_heart_rate if log else None,
         rpe=effective_log_rpe(log) if log else None,
         review_note=log.review_note if log else None,
@@ -371,6 +474,9 @@ def build_day(
         has_plan=True,
         has_confirmed_rest=is_confirmed_rest,
         actual_activity_count=act_count,
+        total_duration_seconds=total_dur,
+        moving_time_seconds=total_mov,
+        pace_basis=pace_basis,
     )
 
 
@@ -389,6 +495,12 @@ def build_summary(days: list[TrainingCalendarDayRead]) -> TrainingCalendarSummar
         for day in days
         if day.status_normalized in {WorkoutStatusNormalized.missed, WorkoutStatusNormalized.skipped}
     )
+    training_days = sum(1 for day in days if day.actual_activity_count > 0)
+    total_activities = sum(day.actual_activity_count for day in days)
+    planned_days = sum(1 for day in days if day.has_plan and not day.has_confirmed_rest)
+    planned_completed_days = sum(
+        1 for day in days if day.day_state in {"planned_completed", "planned_partial"}
+    )
     completion_rate = Decimal("0")
     if planned_total > 0:
         completion_rate = (actual_total / planned_total).quantize(Decimal("0.01"))
@@ -399,4 +511,8 @@ def build_summary(days: list[TrainingCalendarDayRead]) -> TrainingCalendarSummar
         completion_rate=completion_rate,
         completed_days=completed_days,
         missed_days=missed_days,
+        training_days=training_days,
+        total_activities=total_activities,
+        planned_days=planned_days,
+        planned_completed_days=planned_completed_days,
     )

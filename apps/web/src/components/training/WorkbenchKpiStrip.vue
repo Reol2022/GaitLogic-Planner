@@ -86,12 +86,15 @@ function navigate(path: string) {
 <style scoped>
 .gl-wb-kpi-strip {
   display: grid;
+  width: 100%;
+  min-width: 0;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 14px;
 }
 
 .gl-wb-kpi-card {
   width: 100%;
+  height: 100%;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -238,6 +241,28 @@ function navigate(path: string) {
   .gl-wb-kpi-sub {
     white-space: normal;
     line-height: 1.35;
+  }
+}
+
+@media (max-width: 359px) {
+  .gl-wb-kpi-strip {
+    gap: 8px;
+  }
+
+  .gl-wb-kpi-card {
+    padding: 11px 10px;
+  }
+
+  .gl-wb-kpi-label {
+    font-size: 11px;
+  }
+
+  .gl-wb-kpi-metric {
+    font-size: 19px;
+  }
+
+  .gl-wb-kpi-sub {
+    font-size: 10.5px;
   }
 }
 </style>

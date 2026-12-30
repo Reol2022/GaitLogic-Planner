@@ -33,19 +33,20 @@ withDefaults(
   gap: 14px;
   flex-wrap: wrap;
   padding: 14px 18px;
-  color: #667085;
+  color: var(--dim, #667085);
   font-size: 12px;
-  line-height: 1.6;
+  line-height: 1.5;
   text-align: center;
 }
 
 .site-filing-footer a {
   color: inherit;
   text-decoration: none;
+  white-space: nowrap;
 }
 
 .site-filing-footer a:hover {
-  color: #1976d2;
+  color: var(--a, #1976d2);
   text-decoration: underline;
 }
 
@@ -59,11 +60,15 @@ withDefaults(
   color: #d7ebff;
 }
 
-@media (max-width: 560px) {
+@media (max-width: 767px) {
   .site-filing-footer {
-    align-items: center;
-    flex-direction: column;
-    gap: 4px;
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: center;
+    padding: 8px 8px 6px;
+    gap: 4px 10px;
+    font-size: 11px;
+    line-height: 1.45;
   }
 }
 </style>

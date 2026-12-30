@@ -8,93 +8,104 @@
       <span v-if="readinessAvailable" class="gl-badge" :class="readinessBadgeClass">
         {{ readinessBadgeLabel }}
       </span>
-      <button
-        v-else-if="isToday"
-        type="button"
-        class="gl-link-btn gl-accent"
-        @click="router.push('/training-readiness')"
-      >
-        去记录 <AppIcon name="right" :size="12" />
-      </button>
-      <span v-else class="gl-badge">历史日期</span>
+      <span v-else-if="!isToday" class="gl-badge">历史日期</span>
+      <span v-else class="gl-badge gl-badge--warn">数据不足</span>
     </div>
 
-    <!-- Recovery Readiness Block -->
-    <template v-if="readinessAvailable && todayReadiness">
-      <div class="gl-rs-grid-3">
-        <div>
-          <small>数据质量</small>
-          <strong :class="{ 'is-warn': isLowQuality }">{{ qualityText }}</strong>
-        </div>
-        <div>
-          <small>7日负荷变化</small>
-          <strong class="gl-num">{{ loadChangeText }}</strong>
-        </div>
-        <div>
-          <small>恢复打卡</small>
-          <strong>{{ todayReadiness.recovery_checkin_completed ? '已完成' : '未完成' }}</strong>
-        </div>
+    <!-- Core Metrics Row (concise, zero duplication with KPI #4 load change) -->
+    <div class="gl-rs-grid-3">
+      <div>
+        <small>疲劳信号</small>
+        <strong :class="fatigueToneClass">{{ stateFatigueLabel }}</strong>
       </div>
+      <div>
+        <small>跑量趋势</small>
+        <strong>{{ volumeTrendLabel }}</strong>
+      </div>
+      <div v-if="readinessAvailable && todayReadiness">
+        <small>恢复打卡</small>
+        <strong>{{ todayReadiness.recovery_checkin_completed ? '已完成' : '未完成' }}</strong>
+      </div>
+      <div v-else>
+        <small>7日均 RPE</small>
+        <strong class="gl-num">{{ avgRpe7dText }}</strong>
+      </div>
+    </div>
 
-      <p v-if="isLowQuality" class="gl-rs-note is-caution">
-        当前恢复或历史负荷数据质量偏低，以下提示仅供参考，不足以形成确定的恢复结论。
-      </p>
-      <p v-else class="gl-rs-note">{{ readinessReasonText }}</p>
-    </template>
+    <!-- Uncertainty notice preserved whenever data is missing or low quality -->
+    <p v-if="showUncertaintyCaution" class="gl-rs-note is-caution">
+      {{ uncertaintyText }}
+    </p>
+    <p v-else class="gl-rs-note">{{ conciseStatusText }}</p>
 
-    <template v-else-if="isToday">
-      <p class="gl-rs-note is-caution">
-        {{ readinessMessage || '今日暂未记录睡眠、静息心率或主观疲劳状态。系统不会根据缺失数据推测恢复结论。' }}
-      </p>
-      <div class="gl-rs-cta-row">
-        <button type="button" class="gl-btn-secondary gl-btn-sm" @click="router.push('/training-readiness')">
-          填写恢复打卡
+    <div v-if="isToday && !checkinCompleted" class="gl-rs-cta-row">
+      <button type="button" class="gl-btn-secondary gl-btn-sm" @click="router.push('/training-readiness')">
+        填写恢复打卡
+      </button>
+    </div>
+
+    <div class="gl-rs-foot">
+      <button
+        type="button"
+        class="gl-link-btn gl-rs-detail-btn"
+        @click="detailOpen = true"
+      >
+        评估与规则详情 <AppIcon name="right" :size="12" />
+      </button>
+      <div class="gl-rs-foot-links">
+        <button type="button" class="gl-link-btn" @click="router.push('/training-readiness')">
+          负荷与恢复 <AppIcon name="right" :size="12" />
+        </button>
+        <button type="button" class="gl-link-btn" @click="router.push('/runner-state')">
+          训练状态 <AppIcon name="right" :size="12" />
         </button>
       </div>
-    </template>
-
-    <template v-else>
-      <p class="gl-rs-note">恢复准备度仅针对今日计算，下方展示当前最新训练状态摘要。</p>
-    </template>
-
-    <!-- Runner State Summary (reused from RunnerState) -->
-    <div v-if="snapshot" class="gl-rs-state-box">
-      <div class="gl-rs-state-head">
-        <strong>{{ runnerSummary?.title }}</strong>
-        <span class="gl-rs-state-tag" :class="`tone-${runnerSummary?.tone || 'neutral'}`">
-          {{ stateFatigueLabel }}
-        </span>
-      </div>
-      <div class="gl-rs-state-metrics">
-        <div>
-          <small>跑量趋势</small>
-          <span>{{ volumeTrendLabel }}</span>
-        </div>
-        <div>
-          <small>执行稳定性</small>
-          <span>{{ consistencyLabel }}</span>
-        </div>
-        <div>
-          <small>7日均 RPE</small>
-          <span class="gl-num">{{ avgRpe7dText }}</span>
-        </div>
-      </div>
     </div>
 
-    <!-- Collapsible Scientific Rule Evaluation -->
-    <div v-if="todayRuleEvaluation && !showOnboarding" class="gl-rule-accordion">
-      <button
-        type="button"
-        class="gl-acc-trigger"
-        :aria-expanded="rulesExpanded"
-        @click="rulesExpanded = !rulesExpanded"
-      >
-        <span>科学规则评估 · {{ ruleActionLabelZh(todayRuleEvaluation.evaluation.final_action) }}</span>
-        <AppIcon name="down" :size="14" class="gl-chev" :class="{ 'is-open': rulesExpanded }" />
-      </button>
-      <div class="gl-accordion-body" :class="{ 'is-open': rulesExpanded }">
-        <div class="gl-accordion-inner">
-          <p class="gl-rs-note gl-mt-1">{{ ruleEvaluationCopy }}</p>
+    <!-- Detailed Assessment, Data Quality & Scientific Rules Entry -->
+    <component
+      :is="isDesktop ? Dialog : BottomSheet"
+      v-model="detailOpen"
+      title="评估依据与科学规则详情"
+    >
+      <div class="gl-rs-detail">
+        <section class="gl-rs-detail-sec">
+          <h4>恢复准备度与数据质量</h4>
+          <dl class="gl-rs-detail-grid">
+            <div>
+              <dt>当前状态</dt>
+              <dd>{{ readinessAvailable ? readinessBadgeLabel : (isToday ? '数据不足' : '仅今日计算') }}</dd>
+            </div>
+            <div>
+              <dt>数据质量</dt>
+              <dd :class="{ 'is-warn': isLowQuality }">{{ readinessAvailable ? qualityText : '待补充' }}</dd>
+            </div>
+            <div>
+              <dt>7日负荷变化</dt>
+              <dd class="gl-num">{{ loadChangeText }}</dd>
+            </div>
+            <div>
+              <dt>执行稳定性</dt>
+              <dd>{{ consistencyLabel }}</dd>
+            </div>
+            <div>
+              <dt>7日均 RPE</dt>
+              <dd class="gl-num">{{ avgRpe7dText }}</dd>
+            </div>
+            <div>
+              <dt>恢复打卡</dt>
+              <dd>{{ checkinCompleted ? '已完成' : '未完成' }}</dd>
+            </div>
+          </dl>
+          <p class="gl-rs-note gl-mt-2">{{ readinessDetailNote }}</p>
+        </section>
+
+        <section v-if="todayRuleEvaluation && !showOnboarding" class="gl-rs-detail-sec">
+          <div class="gl-rs-detail-head">
+            <h4>科学规则评估</h4>
+            <span class="gl-badge">{{ ruleActionLabelZh(todayRuleEvaluation.evaluation.final_action) }}</span>
+          </div>
+          <p class="gl-rs-note">{{ ruleEvaluationCopy }}</p>
           <small class="gl-rs-meta">
             {{ ruleDataLimitedText }} · 命中规则 {{ todayRuleEvaluation.evaluation.matched_rules.length }} 条
           </small>
@@ -109,36 +120,26 @@
           <div class="gl-rs-cta-row">
             <button
               type="button"
-              class="gl-btn-ghost gl-btn-sm"
+              class="gl-btn-secondary gl-btn-sm"
               :disabled="ruleEvaluationLoading"
               @click="$emit('recalculateRule')"
             >
-              重新评估
+              重新评估规则
             </button>
           </div>
-        </div>
+        </section>
       </div>
-    </div>
-
-    <div class="gl-rs-foot">
-      <button type="button" class="gl-link-btn" @click="router.push('/training-readiness')">
-        负荷与恢复 <AppIcon name="right" :size="12" />
-      </button>
-      <button type="button" class="gl-link-btn" @click="router.push('/runner-state')">
-        训练状态 <AppIcon name="right" :size="12" />
-      </button>
-    </div>
+    </component>
   </TrainingCard>
 </template>
 
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { useRouter } from "vue-router";
-import { AppIcon, TrainingCard } from "@/design-system";
+import { AppIcon, BottomSheet, Dialog, TrainingCard, useBreakpoints } from "@/design-system";
 import type { RuleLoopEvaluation, TrainingReadinessToday } from "@/types/models";
 import type { RunnerStateSnapshot } from "@/types/runnerState";
 import { consistencyDisplay, volumeTrendDisplay } from "@/utils/runnerStateDisplay";
-import { buildRunnerStateSummary } from "@/utils/runnerStateSummary";
 import { localizeCoachEvaluationSummary, ruleActionLabelZh, ruleCodeLabel } from "@/utils/todayWorkbench";
 
 const props = defineProps<{
@@ -156,15 +157,47 @@ defineEmits<{
 }>();
 
 const router = useRouter();
-const rulesExpanded = ref(false);
+const { isDesktop } = useBreakpoints();
+const detailOpen = ref(false);
 
 const readinessAvailable = computed(
   () => props.isToday && !!props.todayReadiness && !props.readinessMessage,
 );
 
+const checkinCompleted = computed(
+  () => Boolean(props.todayReadiness?.recovery_checkin_completed),
+);
+
 const isLowQuality = computed(() => {
   const a = props.todayReadiness?.assessment;
   return !a || a.data_quality === "low" || a.status === "insufficient_data";
+});
+
+const showUncertaintyCaution = computed(
+  () => props.isToday && (!readinessAvailable.value || isLowQuality.value),
+);
+
+const uncertaintyText = computed(() => {
+  if (!readinessAvailable.value) {
+    return props.readinessMessage || "数据不足，暂无法确认恢复充分或训练安全；请补充睡眠、静息心率或主观感受。";
+  }
+  return "当前恢复或负荷数据质量偏低，暂无法确认恢复充分或训练安全，以下指标仅供参考。";
+});
+
+const conciseStatusText = computed(() => {
+  if (!props.isToday) return "恢复准备度仅针对今日计算，当前展示最新训练状态核心指标。";
+  return (
+    props.todayReadiness?.assessment.reasons_json?.[0] ||
+    "请结合今日身体感受与睡眠状况合理安排训练强度。"
+  );
+});
+
+const readinessDetailNote = computed(() => {
+  if (showUncertaintyCaution.value) return uncertaintyText.value;
+  return (
+    props.todayReadiness?.assessment.reasons_json?.[0] ||
+    "规则风险低不等于恢复充分，仍需结合个人主观体感与伤病信号决策。"
+  );
 });
 
 const readinessBadgeLabel = computed(() => {
@@ -198,16 +231,6 @@ const loadChangeText = computed(() => {
   return Number.isFinite(val) ? `${val > 0 ? "+" : ""}${val.toFixed(1)}%` : "—";
 });
 
-const readinessReasonText = computed(
-  () =>
-    props.todayReadiness?.assessment.reasons_json?.[0] ||
-    "请结合今日身体感受与睡眠状况安排训练强度。",
-);
-
-const runnerSummary = computed(() =>
-  props.snapshot ? buildRunnerStateSummary(props.snapshot) : null,
-);
-
 const volumeTrendLabel = computed(() => {
   const st = props.snapshot?.volume_trend?.state ?? "UNKNOWN";
   return volumeTrendDisplay[st].label;
@@ -233,6 +256,15 @@ const stateFatigueLabel = computed(() => {
   if (st === "ELEVATED") return "留意恢复";
   if (st === "HIGH") return "压力偏高";
   return "待评估";
+});
+
+const fatigueToneClass = computed(() => {
+  const st =
+    props.snapshot?.fatigue?.state ??
+    props.snapshot?.inferred_state.fatigue_state ??
+    "UNKNOWN";
+  if (st === "ELEVATED" || st === "HIGH") return "is-warn";
+  return "";
 });
 
 const avgRpe7dText = computed(() => {
@@ -273,7 +305,7 @@ function severityLabel(severity: string) {
 .gl-recovery-state {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 11px;
 }
 
 .gl-rs-head {
@@ -316,9 +348,12 @@ function severityLabel(severity: string) {
 .gl-rs-grid-3 strong {
   display: block;
   margin-top: 2px;
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 760;
   color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .gl-rs-grid-3 strong.is-warn {
@@ -340,98 +375,91 @@ function severityLabel(severity: string) {
   color: var(--ink);
 }
 
-.gl-rs-state-box {
-  padding: 10px 12px;
-  border-radius: 12px;
-  background: var(--wash);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.gl-rs-state-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.gl-rs-state-head strong {
-  font-size: 12.5px;
-  font-weight: 680;
-  color: var(--ink);
-}
-
-.gl-rs-state-tag {
-  font-size: 11px;
-  font-weight: 650;
-  color: var(--mut);
-  white-space: nowrap;
-}
-
-.gl-rs-state-tag.tone-positive { color: var(--ok); }
-.gl-rs-state-tag.tone-notice,
-.gl-rs-state-tag.tone-attention { color: var(--warn); }
-
-.gl-rs-state-metrics {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.gl-rs-state-metrics small {
-  display: block;
-  font-size: 10.5px;
-  color: var(--dim);
-}
-
-.gl-rs-state-metrics span {
-  display: block;
-  margin-top: 1px;
-  font-size: 12.5px;
-  font-weight: 660;
-  color: var(--ink);
-}
-
 .gl-rs-cta-row {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-top: 4px;
+  margin-top: 2px;
 }
 
-.gl-rule-accordion {
-  border-top: 1px solid var(--rule);
-  padding-top: 2px;
-}
-
-.gl-acc-trigger {
-  width: 100%;
+.gl-rs-foot {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 8px 0 4px;
-  border: 0;
-  background: transparent;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--rule);
+}
+
+.gl-rs-foot-links {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.gl-rs-detail-btn {
+  color: var(--a);
+}
+
+.gl-rs-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.gl-rs-detail-sec h4 {
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-weight: 720;
   color: var(--ink);
-  font-size: 12.5px;
-  font-weight: 650;
-  cursor: pointer;
 }
 
-.gl-chev {
-  color: var(--mut);
-  transition: transform var(--dur-base) var(--curve);
+.gl-rs-detail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
 }
 
-.gl-chev.is-open {
-  transform: rotate(180deg);
+.gl-rs-detail-head h4 {
+  margin: 0;
+}
+
+.gl-rs-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+
+.gl-rs-detail-grid > div {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--wash);
+}
+
+.gl-rs-detail-grid dt {
+  font-size: 11px;
+  color: var(--dim);
+}
+
+.gl-rs-detail-grid dd {
+  margin: 2px 0 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.gl-rs-detail-grid dd.is-warn {
+  color: var(--warn);
 }
 
 .gl-rs-meta {
   display: block;
   margin-top: 6px;
-  font-size: 11px;
+  font-size: 11.5px;
   color: var(--dim);
 }
 
@@ -448,14 +476,6 @@ function severityLabel(severity: string) {
   color: var(--mut);
 }
 
-.gl-rs-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding-top: 10px;
-  border-top: 1px solid var(--rule);
-}
-
 .gl-link-btn {
   display: inline-flex;
   align-items: center;
@@ -463,7 +483,7 @@ function severityLabel(severity: string) {
   border: 0;
   background: transparent;
   padding: 2px 4px;
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--mut);
   cursor: pointer;
@@ -474,10 +494,6 @@ function severityLabel(severity: string) {
   color: var(--a);
 }
 
-.gl-accent {
-  color: var(--a);
-}
-
 .gl-btn-sm {
   min-height: 30px;
   padding: 0 12px;
@@ -485,7 +501,13 @@ function severityLabel(severity: string) {
   border-radius: 9px;
 }
 
-.gl-mt-1 {
-  margin-top: 4px;
+.gl-mt-2 {
+  margin-top: 8px;
+}
+
+@media (max-width: 359px) {
+  .gl-rs-grid-3 strong {
+    font-size: 13.5px;
+  }
 }
 </style>

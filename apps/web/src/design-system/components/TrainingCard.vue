@@ -56,6 +56,8 @@ function lanePath(index: number): string {
 .gl-training-card {
   position: relative;
   isolation: isolate;
+  width: 100%;
+  min-width: 0;
   padding: 18px 20px;
   border-radius: var(--radius-lg);
   border: 1px solid var(--edge);

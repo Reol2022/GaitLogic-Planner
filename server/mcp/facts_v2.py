@@ -199,12 +199,13 @@ def _activity_detail(row):
     from datetime import timezone
     metrics = {field: getattr(row, field) for field in _ACTIVITY_METRICS}
     allowed = set(_ACTIVITY_METRICS) | {'distance_m', 'duration_seconds', 'average_heart_rate_bpm', 'average_pace_seconds_per_km'}
+    pause_ref = row.duration_seconds if row.duration_seconds is not None else row.timer_time_seconds
     return McpActivityDetail(**_activity_summary(row).model_dump(), **metrics,
         rpe=activity_rpe(row).get('value'), rpe_evidence=activity_rpe(row),
         average_speed_mps=row.average_speed_mps, max_speed_mps=row.max_speed_mps,
-        pause_total_seconds=(row.elapsed_time_seconds-row.timer_time_seconds
-            if row.elapsed_time_seconds is not None and row.timer_time_seconds is not None
-            and row.elapsed_time_seconds >= row.timer_time_seconds else None),
+        pause_total_seconds=(row.elapsed_time_seconds-pause_ref
+            if row.elapsed_time_seconds is not None and pause_ref is not None
+            and row.elapsed_time_seconds >= pause_ref else None),
         start_time_utc=row.start_time_utc.replace(tzinfo=timezone.utc).isoformat() if row.start_time_utc else None,
         data_quality=row.data_quality, fetched_at=row.fetched_at.isoformat() if row.fetched_at else None,
         field_sources={key:_safe_source(value) for key,value in (row.field_sources_json or {}).items() if key in allowed},
