@@ -4,15 +4,20 @@ import hashlib
 import json
 import logging
 import re
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from math import isfinite
+from threading import Event, Thread
 from typing import Any
+from uuid import uuid4
 from zoneinfo import ZoneInfo
 from planner_core.config import get_settings
 
-from sqlalchemy import select
+from sqlalchemy import and_, func, or_, select, text, update
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, selectinload
 
@@ -30,8 +35,16 @@ from planner_core.database.models import (
 from planner_core.enums import AIPlanDraftStatus, AIPlanJobStatus, BlockType, WorkoutStatusNormalized, TrainingCycleStatus
 from planner_core.utils.excel_parse import normalize_workout_main_type
 from server.common.exceptions import BadRequestError, ConflictError, NotFoundError, ServiceUnavailableError, TooManyRequestsError
-from server.schemas.ai_plan import AIPlanGenerateRequest, AIPlanJobRead, AIPlanQuotaRead, AIPlanDraftWorkoutRead
-from server.domain.structured_workout import WorkoutSpecification, prescription_totals, render_workout_steps, render_run_paces
+from server.schemas.ai_plan import AIPlanGenerateRequest, AIPlanJobRead, AIPlanQuotaRead, AIPlanDraftWorkoutRead, PlanContextRead
+from server.schemas.runner_state import RiskFlagCode
+from server.domain.structured_workout import (
+    PaceTarget,
+    WorkoutSpecification,
+    prescription_totals,
+    render_run_paces,
+    render_workout_steps,
+    validate_prescription_totals,
+)
 from pydantic import ValidationError
 from server.services.admin_ai_settings_service import EffectiveAISettings, get_effective_ai_settings
 from server.services.ai_coach_preference_service import (
@@ -39,16 +52,33 @@ from server.services.ai_coach_preference_service import (
     preference_to_prompt_dict,
 )
 from server.services.ai_plan_knowledge_service import retrieve_ai_plan_knowledge
-from server.services.ai_plan_prompt import build_ai_plan_system_prompt, build_ai_plan_user_prompt
+from server.services.ai_plan_prompt import (
+    build_ai_plan_batch_prompt,
+    build_ai_plan_outline_prompt,
+    build_ai_plan_system_prompt,
+    build_ai_plan_user_prompt,
+)
 from server.model_tasks import generation_profile
 from server.provider_reliability import RetryPolicy, classify_provider_exception
 from server.services.ai_plan_context_service import build_plan_context
 from server.services.ai_plan_constraints import validate_plan_constraints
 from server.services.ai_plan_calendar import plan_calendar
+from server.services.ai_plan_quality import PaceBasis, plan_pace_basis, plan_volume_warnings
 
 MAX_INPUT_JSON_CHARS = 20000
+AI_PLAN_OUTPUT_CONTRACT = "2.4.0"
+SUPPORTED_AI_PLAN_CONTRACTS = ("2.1.0", "2.2.0", "2.3.0", AI_PLAN_OUTPUT_CONTRACT)
+NUMERIC_PACE = re.compile(
+    r"(?:\d{1,2}\s*[:：]\s*\d{2}|\d{1,2}\s*[分'′’]\s*\d{0,2}\s*[秒″”]?)"
+    r"\s*(?:[/／]\s*(?:km|公里|千米)|每公里)"
+    r"|(?:每公里|配速)\s*[:：]?\s*(?:约|控制在|为)?\s*\d{1,2}\s*[:：分'′’]"
+    r"|\d+(?:\.\d+)?\s*km\s*[/／]\s*h",
+    re.IGNORECASE,
+)
+NUMERIC_PACE_FIELD = re.compile(r"\d\s*[:：'′’分]|^\s*\d+(?:\.\d+)?\s*$")
 ALLOWED_MAIN_TYPES = {"REC", "E", "LSD", "M", "T1", "T2", "I", "R", "Rest", "Mixed"}
 HIGH_INTENSITY_TYPES = {"T1", "T2", "I", "R", "Mixed"}
+RUNNER_STATE_RISK_CODES = frozenset(code.value for code in RiskFlagCode)
 logger = logging.getLogger(__name__)
 
 
@@ -82,11 +112,18 @@ def prompt_hash_for_input(input_json: dict[str, Any]) -> str:
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
-def get_or_create_today_quota(db: Session, user_id: int) -> AIPlanQuota:
-    runtime = get_effective_ai_settings(db)
+def _lock_plan_account(db: Session, user_id: int) -> None:
+    if db.scalar(select(UserAccount.id).where(UserAccount.id == user_id).with_for_update()) is None:
+        raise NotFoundError("User not found.")
+
+
+def get_or_create_today_quota(db: Session, user_id: int, runtime: EffectiveAISettings | None = None) -> AIPlanQuota:
+    runtime = runtime or get_effective_ai_settings(db)
+    _lock_plan_account(db, user_id)
     today = datetime.now(ZoneInfo("Asia/Shanghai")).date()
     quota = db.scalar(
         select(AIPlanQuota).where(AIPlanQuota.user_id == user_id, AIPlanQuota.quota_date == today)
+        .with_for_update().execution_options(populate_existing=True)
     )
     if quota is None:
         quota = AIPlanQuota(
@@ -100,9 +137,9 @@ def get_or_create_today_quota(db: Session, user_id: int) -> AIPlanQuota:
     return quota
 
 
-def check_ai_plan_quota(db: Session, user_id: int) -> AIPlanQuota:
-    runtime = get_effective_ai_settings(db)
-    quota = get_or_create_today_quota(db, user_id)
+def check_ai_plan_quota(db: Session, user_id: int, runtime: EffectiveAISettings | None = None) -> AIPlanQuota:
+    runtime = runtime or get_effective_ai_settings(db)
+    quota = get_or_create_today_quota(db, user_id, runtime)
     quota.daily_limit = runtime.ai_plan_daily_limit
     if quota.used_count >= quota.daily_limit:
         raise TooManyRequestsError("今日 AI 课表生成次数已用完。")
@@ -115,7 +152,7 @@ def check_ai_plan_quota(db: Session, user_id: int) -> AIPlanQuota:
 
 def get_quota_status(db: Session, user_id: int) -> AIPlanQuotaRead:
     runtime = get_effective_ai_settings(db)
-    quota = get_or_create_today_quota(db, user_id)
+    quota = get_or_create_today_quota(db, user_id, runtime)
     quota.daily_limit = runtime.ai_plan_daily_limit
     remaining = max(quota.daily_limit - quota.used_count, 0)
     can_generate = remaining > 0
@@ -145,6 +182,7 @@ def return_cached_draft_if_same_prompt(db: Session, user_id: int, prompt_hash: s
             AIPlanJob.prompt_hash == prompt_hash,
             AIPlanJob.status == AIPlanJobStatus.success,
             AIPlanJob.created_at >= since,
+            AIPlanJob.draft.has(user_id=user_id, status=AIPlanDraftStatus.draft),
         )
         .order_by(AIPlanJob.created_at.desc(), AIPlanJob.id.desc())
     )
@@ -178,6 +216,9 @@ def call_ai_model(
     plan_weeks: int,
     runtime: EffectiveAISettings,
     attempt: int = 0,
+    *,
+    max_tokens_override: int | None = None,
+    timeout_override: float | None = None,
 ) -> DeepSeekResult:
     if not runtime.ai_api_key:
         raise BadRequestError("AI_API_KEY is not configured.")
@@ -187,22 +228,41 @@ def call_ai_model(
     except ImportError as exc:
         raise BadRequestError("OpenAI-compatible SDK is not installed.") from exc
 
-    profile = generation_profile(get_settings(), plan_weeks, runtime.ai_timeout_seconds)
-    options = ({"reasoning_effort": profile.reasoning_effort} if profile.thinking_enabled
-               else {"temperature": runtime.temperature, "top_p": runtime.top_p})
+    settings = get_settings()
+    profile = generation_profile(settings, plan_weeks, runtime.ai_timeout_seconds)
+    timeout = timeout_override if timeout_override is not None else profile.request_timeout_seconds
+    if max_tokens_override is not None:
+        max_tokens = max_tokens_override
+    elif not profile.thinking_enabled:
+        max_tokens = min(profile.tokens_for_attempt(attempt), 16384 if plan_weeks > 4 else 8192)
+    else:
+        max_tokens = profile.tokens_for_attempt(attempt)
+
+    request_kwargs: dict[str, Any] = {
+        "model": runtime.ai_model,
+        "messages": [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_prompt},
+        ],
+        "max_tokens": max_tokens,
+        "response_format": {"type": "json_object"},
+    }
+    if settings.coach_provider_dialect != "openai_generic":
+        request_kwargs["extra_body"] = {
+            "thinking": {"type": "enabled" if profile.thinking_enabled else "disabled"}
+        }
+        if profile.thinking_enabled:
+            request_kwargs["reasoning_effort"] = profile.reasoning_effort
+        else:
+            request_kwargs["temperature"] = runtime.temperature
+            request_kwargs["top_p"] = runtime.top_p
+    elif not profile.thinking_enabled:
+        request_kwargs["temperature"] = runtime.temperature
+        request_kwargs["top_p"] = runtime.top_p
+
     with OpenAI(api_key=runtime.ai_api_key, base_url=runtime.ai_base_url,
-                timeout=profile.request_timeout_seconds, max_retries=0) as client:
-        response = client.chat.completions.create(
-            model=runtime.ai_model,
-            messages=[
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_prompt},
-            ],
-            max_tokens=profile.tokens_for_attempt(attempt),
-            response_format={"type": "json_object"},
-            extra_body={"thinking": {"type": "enabled" if profile.thinking_enabled else "disabled"}},
-            **options,
-        )
+                timeout=timeout, max_retries=0) as client:
+        response = client.chat.completions.create(**request_kwargs)
     choice = response.choices[0] if response.choices else None
     content = choice.message.content if choice else ""
     reasoning = getattr(choice.message, "reasoning_content", None) if choice else ""
@@ -218,6 +278,29 @@ def call_ai_model(
 
 
 call_deepseek = call_ai_model
+
+
+def _invoke_provider(
+    system_prompt: str,
+    user_prompt: str,
+    plan_weeks: int,
+    runtime: EffectiveAISettings,
+    attempt: int = 0,
+    *,
+    max_tokens_override: int | None = None,
+    timeout_override: float | None = None,
+) -> DeepSeekResult:
+    if call_deepseek is call_ai_model:
+        return call_deepseek(
+            system_prompt,
+            user_prompt,
+            plan_weeks,
+            runtime,
+            attempt,
+            max_tokens_override=max_tokens_override,
+            timeout_override=timeout_override,
+        )
+    return call_deepseek(system_prompt, user_prompt, plan_weeks, runtime, attempt)
 
 
 def normalize_ai_generation_exception(exc: Exception) -> Exception:
@@ -265,6 +348,8 @@ def load_ai_json(output: str | dict[str, Any]) -> dict[str, Any]:
 def validate_ai_output(
     output: str | dict[str, Any],
     expected_plan_weeks: int | None = None,
+    *,
+    allow_unestimated_distance: bool = False,
 ) -> dict[str, Any]:
     data = load_ai_json(output)
     if "weeks" not in data:
@@ -286,7 +371,7 @@ def validate_ai_output(
         if not isinstance(week.get("workouts"), list):
             raise BadRequestError(f"Week {week_index} workouts must be a list.")
         planned_week_km = week.get("planned_distance_km", 0)
-        if not isinstance(planned_week_km, (int, float)):
+        if not (allow_unestimated_distance and planned_week_km is None) and not isinstance(planned_week_km, (int, float)):
             raise BadRequestError("planned_distance_km must be numeric.")
 
         previous_high_intensity = False
@@ -324,7 +409,15 @@ def validate_ai_output(
     return data
 
 
-def validate_generated_plan(content: str, payload: AIPlanGenerateRequest, disabled_types=()) -> dict:
+def _reject_unavailable_pace(basis: PaceBasis) -> None:
+    if basis == "DISABLED":
+        raise AIPlanOutputError("OUTPUT_SCHEMA_INVALID", "已关闭配速建议，课表中仍包含配速建议")
+    raise AIPlanOutputError("CONSTRAINT_VIOLATION", "缺少可比较的近期跑力依据，不能下达数值配速处方")
+
+
+def validate_generated_plan(
+    content: str, payload: AIPlanGenerateRequest, disabled_types=(), *, plan_context: dict | None = None,
+) -> dict:
     """Derive display totals from daily distances; never rewrite workouts."""
     try:
         data = dict(load_ai_json(content))
@@ -341,8 +434,10 @@ def validate_generated_plan(content: str, payload: AIPlanGenerateRequest, disabl
         'target_distance': payload.target_distance.value if payload.target_distance is not None else None,
     }.items():
         data.setdefault(key, value)
+    data["target_race_name"] = payload.target_race_name or None
     try:
-        validate_ai_output(data, expected_plan_weeks=payload.plan_weeks)
+        validate_ai_output(data, expected_plan_weeks=payload.plan_weeks,
+                           allow_unestimated_distance=data.get("prescription_version") == "1.0")
     except BadRequestError as exc:
         if exc.message == 'AI output has consecutive high-intensity workouts.':
             raise AIPlanOutputError('SAFETY_BOUNDARY', '安排了连续两天高强度训练，已按训练安全规则拦截') from None
@@ -394,15 +489,44 @@ def validate_generated_plan(content: str, payload: AIPlanGenerateRequest, disabl
         # Constraint messages are fixed server-authored explanations, not raw output.
         reason = exc.message.removeprefix('计划未通过约束检查：').rstrip('。')
         raise AIPlanOutputError('CONSTRAINT_VIOLATION', reason) from None
+    if all(workout["main_type"] == "Rest" for week in data["weeks"] for workout in week["workouts"]):
+        raise AIPlanOutputError("CONSTRAINT_VIOLATION", "整份草稿全部是休息，没有可执行的跑步训练")
+
+    pace_basis = plan_pace_basis(payload, plan_context)
+    numeric_pace_allowed = pace_basis in {"VERIFIED", "OBSERVED"}
     # Server-render executable structure after validation, so the text shown in
     # a saved draft cannot disagree with its repeat/recovery arithmetic.
     for week in data["weeks"]:
         for workout in week["workouts"]:
             if workout.get("structured_workout") is not None:
                 spec = WorkoutSpecification.model_validate(workout["structured_workout"])
+                if not numeric_pace_allowed and any(
+                    isinstance(step.target, PaceTarget) for step in spec.expanded_steps()
+                ):
+                    _reject_unavailable_pace(pace_basis)
                 workout["structured_workout"] = spec.model_dump(mode="json")
                 workout["planned_content"] = "\n".join([spec.name,*render_workout_steps(spec)])
                 workout["target_pace_text"] = render_run_paces(spec)
+            if not numeric_pace_allowed:
+                pace_text = str(workout.get("target_pace_text") or "")
+                if ((pace_basis == "DISABLED" and pace_text) or NUMERIC_PACE_FIELD.search(pace_text) or any(
+                    NUMERIC_PACE.search(str(workout.get(field) or ""))
+                    for field in ("planned_content", "focus_note", "target_pace_text")
+                )):
+                    _reject_unavailable_pace(pace_basis)
+        if not numeric_pace_allowed and NUMERIC_PACE.search(str(week.get("focus") or "")):
+            _reject_unavailable_pace(pace_basis)
+    if not numeric_pace_allowed and any(
+        NUMERIC_PACE.search(str(note or "")) for note in [data.get("summary"), *risks]
+    ):
+        _reject_unavailable_pace(pace_basis)
+    warnings = plan_volume_warnings(payload, calendar, data["weeks"], plan_context)
+    if pace_basis == "INSUFFICIENT":
+        warnings.append("近期跑力依据不足，草稿使用时长、距离或主观强度安排训练，暂不提供数值配速。")
+    elif pace_basis == "OBSERVED":
+        warnings.append("配速如有提供仅作估算参考，依据是近期设备比赛观测，仍需结合当日状态复核。")
+    context_warnings = [issue["message"] for issue in (plan_context or {}).get("feasibility", [])]
+    data["risk_notes"] = list(dict.fromkeys([*warnings, *context_warnings, *risks]))[:30]
     data["prescription_validation"] = prescription_validation(data)
     return data
 
@@ -450,6 +574,12 @@ def prescription_validation(data: dict) -> dict:
             "basis":"DECLARED_PRESCRIPTION_NOT_PHYSIOLOGICAL_INTENSITY","weeks":weeks}
 
 
+def _matches_saved_distance(original, saved, tolerance: float) -> bool:
+    if original is None:
+        return saved is None
+    return abs(float(original) - float(saved or 0)) <= tolerance
+
+
 def _draft_structures(draft: AIPlanDraft, *, strict=False):
     job = draft.job
     output = job.output_json if job and job.user_id==draft.user_id else None
@@ -460,7 +590,7 @@ def _draft_structures(draft: AIPlanDraft, *, strict=False):
         matching = len(originals)==len(draft.workouts) and all(
             item.get("date")==saved.workout_date.isoformat() and item.get("main_type")==saved.main_type_raw
             and item.get("planned_content")==saved.planned_content
-            and abs(float(item.get("planned_distance_km"))-float(saved.planned_distance_km or 0))<=.005
+            and _matches_saved_distance(item.get("planned_distance_km"), saved.planned_distance_km, .005)
             and item.get("target_pace_text")==saved.target_pace_text
             for item,saved in zip(originals,draft.workouts))
     except (ValueError,TypeError,AttributeError):
@@ -504,7 +634,427 @@ def draft_prescriptions(draft: AIPlanDraft):
     return rows,validation
 
 
-def generate_validated_plan(system_prompt, user_prompt, payload, runtime, disabled_types=()):
+def _sum_usage(results: list[DeepSeekResult], content: str, finish_reason: str | None) -> DeepSeekResult:
+    def total(field: str):
+        values = [getattr(item, field) for item in results]
+        return sum(values) if values and all(value is not None for value in values) else None
+
+    return DeepSeekResult(
+        content=content,
+        input_tokens=total("input_tokens"),
+        output_tokens=total("output_tokens"),
+        total_tokens=total("total_tokens"),
+        finish_reason=finish_reason,
+    )
+
+
+def _is_full_plan_json(data: dict[str, Any], expected_weeks: int) -> bool:
+    weeks = data.get("weeks")
+    return (
+        isinstance(weeks, list)
+        and len(weeks) == expected_weeks
+        and all(
+            isinstance(week, dict)
+            and isinstance(week.get("workouts"), list)
+            and len(week["workouts"]) > 0
+            for week in weeks
+        )
+    )
+
+
+def _is_valid_outline_json(data: dict[str, Any], expected_weeks: int) -> bool:
+    weeks = data.get("weeks")
+    return isinstance(weeks, list) and len(weeks) == expected_weeks and all(isinstance(w, dict) for w in weeks)
+
+
+def _validate_batch_weeks(
+    raw_content: str,
+    payload: AIPlanGenerateRequest,
+    week_indices: list[int],
+    disabled_types=(),
+    *,
+    forbid_first_high: bool,
+    forbid_last_high: bool,
+    pace_basis: PaceBasis,
+) -> list[dict[str, Any]]:
+    try:
+        parsed = load_ai_json(raw_content)
+    except BadRequestError:
+        raise AIPlanOutputError("OUTPUT_PARSE_FAILED", "批次返回内容不是完整有效的 JSON") from None
+    try:
+        validated = validate_ai_output(
+            parsed,
+            expected_plan_weeks=len(week_indices),
+            allow_unestimated_distance=payload.require_structured_prescription,
+        )
+    except BadRequestError as exc:
+        if exc.message == "AI output has consecutive high-intensity workouts.":
+            raise AIPlanOutputError("SAFETY_BOUNDARY", "批次内安排了连续两天高强度训练") from None
+        raise AIPlanOutputError("OUTPUT_SCHEMA_INVALID", exc.message) from None
+
+    calendar = plan_calendar(payload.plan_start_date, payload.plan_weeks, payload.target_race_date)
+    disabled = {normalize_workout_main_type(value) for value in [*payload.excluded_workout_types, *disabled_types]}
+    numeric_pace_allowed = pace_basis in {"VERIFIED", "OBSERVED"}
+    first_batch_date = date.fromisoformat(calendar.week_ranges[week_indices[0]]["start_date"])
+    last_batch_date = date.fromisoformat(calendar.week_ranges[week_indices[-1]]["end_date"])
+    weeks = validated["weeks"]
+    high_dates: set[date] = set()
+    by_day: dict[date, list[dict[str, Any]]] = {}
+
+    for local_idx, week in enumerate(weeks):
+        global_idx = week_indices[local_idx]
+        w_start = date.fromisoformat(calendar.week_ranges[global_idx]["start_date"])
+        w_end = date.fromisoformat(calendar.week_ranges[global_idx]["end_date"])
+        workouts = week.get("workouts") or []
+        if not workouts:
+            raise AIPlanOutputError("OUTPUT_SCHEMA_INVALID", f"第 {global_idx + 1} 周缺少训练课程")
+        training_days: set[date] = set()
+        total_km: float | None = 0.0
+        for workout in workouts:
+            try:
+                day = date.fromisoformat(workout["date"])
+            except (TypeError, ValueError, KeyError):
+                raise AIPlanOutputError("OUTPUT_SCHEMA_INVALID", "训练日期缺失或格式无效") from None
+            if not w_start <= day <= w_end:
+                raise AIPlanOutputError("OUTPUT_SCHEMA_INVALID", f"第 {global_idx + 1} 周包含超界日期 {day.isoformat()}")
+            kind = workout["main_type"]
+            km = workout.get("planned_distance_km")
+            unestimated = km is None and payload.require_structured_prescription and kind != "Rest"
+            if unestimated:
+                total_km = None
+            elif isinstance(km, bool) or not isinstance(km, (int, float)) or not isfinite(km) or not 0 <= km <= 100:
+                raise AIPlanOutputError("OUTPUT_SCHEMA_INVALID", "训练距离必须是合理非负数")
+            elif total_km is not None:
+                total_km += float(km)
+
+            if payload.require_structured_prescription:
+                raw_struct = workout.get("structured_workout")
+                if kind == "Rest":
+                    if raw_struct is not None:
+                        raise AIPlanOutputError("OUTPUT_SCHEMA_INVALID", "休息日不能包含 structured_workout")
+                else:
+                    if not isinstance(raw_struct, dict):
+                        raise AIPlanOutputError("OUTPUT_SCHEMA_INVALID", "非休息课程缺少 structured_workout 对象")
+                    try:
+                        spec = WorkoutSpecification.model_validate(raw_struct)
+                        validate_prescription_totals(
+                            spec,
+                            claimed_distance_km=km,
+                            claimed_duration_minutes=workout.get("planned_duration_minutes"),
+                            require_bounded_estimate=True,
+                        )
+                    except (ValidationError, ValueError, TypeError):
+                        raise AIPlanOutputError("OUTPUT_SCHEMA_INVALID", "structured_workout 结构或距离/时长算术不一致") from None
+                    if not numeric_pace_allowed and any(
+                        isinstance(step.target, PaceTarget) for step in spec.expanded_steps()
+                    ):
+                        raise AIPlanOutputError("OUTPUT_SCHEMA_INVALID", "当前禁止输出 PACE_RANGE 数值配速")
+                    if kind in {"REC", "E", "LSD", "M"} and any(
+                        step.kind == "RUN" and step.intensity_zone in {"T1", "T2", "I", "R"}
+                        for step in spec.expanded_steps()
+                    ):
+                        raise AIPlanOutputError("OUTPUT_SCHEMA_INVALID", "轻松课包含高强度分段标签")
+                    if kind in {"T1", "T2", "I", "R"} and not any(
+                        step.kind == "RUN" and step.intensity_zone == kind
+                        for step in spec.expanded_steps()
+                    ):
+                        raise AIPlanOutputError("OUTPUT_SCHEMA_INVALID", "质量课缺少对应 intensity_zone 的主课分段")
+
+            if kind == "Rest":
+                if km != 0:
+                    raise AIPlanOutputError("OUTPUT_SCHEMA_INVALID", "休息日跑量必须为 0")
+            else:
+                training_days.add(day)
+                weekday_label = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"][day.weekday()]
+                if weekday_label in payload.fixed_rest_days:
+                    raise AIPlanOutputError("OUTPUT_SCHEMA_INVALID", f"{day.isoformat()} 为固定休息日，不能安排训练")
+                if normalize_workout_main_type(kind) in disabled:
+                    raise AIPlanOutputError("OUTPUT_SCHEMA_INVALID", f"包含用户禁用课型 {kind}")
+                if kind in HIGH_INTENSITY_TYPES:
+                    if forbid_first_high and day == first_batch_date:
+                        raise AIPlanOutputError("OUTPUT_SCHEMA_INVALID", f"本批首日 {day.isoformat()} 不能安排高强度训练")
+                    if forbid_last_high and day == last_batch_date:
+                        raise AIPlanOutputError("OUTPUT_SCHEMA_INVALID", f"本批末日 {day.isoformat()} 不能安排高强度训练")
+                    high_dates.add(day)
+                budget = payload.daily_available_minutes.get(weekday_label)
+                duration = workout.get("planned_duration_minutes")
+                if budget is not None and (
+                    isinstance(duration, bool) or not isinstance(duration, (int, float)) or not isfinite(duration) or duration <= 0
+                ):
+                    raise AIPlanOutputError("OUTPUT_SCHEMA_INVALID", "存在每日时间上限时必须提供 planned_duration_minutes")
+
+            if not numeric_pace_allowed:
+                pace_text = str(workout.get("target_pace_text") or "")
+                if ((pace_basis == "DISABLED" and pace_text) or NUMERIC_PACE_FIELD.search(pace_text) or any(
+                    NUMERIC_PACE.search(str(workout.get(field) or ""))
+                    for field in ("planned_content", "focus_note", "target_pace_text")
+                )):
+                    raise AIPlanOutputError("OUTPUT_SCHEMA_INVALID", "当前禁止输出数值配速文字")
+
+            by_day.setdefault(day, []).append(workout)
+
+        if len(training_days) > payload.available_training_days_per_week:
+            raise AIPlanOutputError("OUTPUT_SCHEMA_INVALID", f"第 {global_idx + 1} 周训练天数超过上限")
+        if total_km is None:
+            week["planned_distance_km"] = None
+        else:
+            week["planned_distance_km"] = round(total_km, 2)
+
+    for day, items in by_day.items():
+        if len(items) > (2 if payload.can_double_run else 1):
+            raise AIPlanOutputError("OUTPUT_SCHEMA_INVALID", "同日课程数量与双跑约束冲突")
+        weekday_label = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"][day.weekday()]
+        budget = payload.daily_available_minutes.get(weekday_label)
+        if budget is not None and sum(item.get("planned_duration_minutes", 0) or 0 for item in items if item["main_type"] != "Rest") > budget:
+            raise AIPlanOutputError("OUTPUT_SCHEMA_INVALID", f"{day.isoformat()} 计划时长超过每日上限")
+    if any(day + timedelta(days=1) in high_dates for day in high_dates):
+        raise AIPlanOutputError("OUTPUT_SCHEMA_INVALID", "批内存在连续两天高强度训练")
+    return weeks
+
+
+def _generate_batch_weeks(
+    system_prompt: str,
+    base_prompt: str,
+    payload: AIPlanGenerateRequest,
+    runtime: EffectiveAISettings,
+    week_indices: list[int],
+    disabled_types=(),
+    *,
+    forbid_first_high: bool,
+    forbid_last_high: bool,
+    pace_basis: PaceBasis,
+    batch_timeout: float,
+    policy: RetryPolicy,
+) -> tuple[list[dict[str, Any]], list[DeepSeekResult]]:
+    results: list[DeepSeekResult] = []
+    prompt = base_prompt
+    for attempt in range(policy.max_attempts):
+        try:
+            result = _invoke_provider(
+                system_prompt,
+                prompt,
+                len(week_indices),
+                runtime,
+                attempt,
+                max_tokens_override=4096 if attempt == 0 else 6144,
+                timeout_override=batch_timeout,
+            )
+        except Exception as exc:
+            if not policy.can_retry(attempt=attempt, failure=classify_provider_exception(exc)):
+                raise
+            policy.wait(attempt=attempt)
+            continue
+        results.append(result)
+        if (result.finish_reason == "length" or not result.content.strip()) and attempt + 1 < policy.max_attempts:
+            prompt = base_prompt + "\n请输出紧凑完整的 JSON，缩短文字描述，保留本批全部课程与 structured_workout。"
+            continue
+        if result.finish_reason == "length":
+            raise AIPlanOutputError("OUTPUT_TRUNCATED", "模型输出达到长度上限，课表正文不完整；可缩短本次计划周数后再试")
+        if not result.content.strip():
+            raise AIPlanOutputError("OUTPUT_EMPTY", "模型未返回可用的课表正文")
+        try:
+            weeks = _validate_batch_weeks(
+                result.content,
+                payload,
+                week_indices,
+                disabled_types,
+                forbid_first_high=forbid_first_high,
+                forbid_last_high=forbid_last_high,
+                pace_basis=pace_basis,
+            )
+            return weeks, results
+        except AIPlanOutputError as exc:
+            if attempt + 1 >= policy.max_attempts:
+                raise
+            logger.warning(
+                "ai_plan_batch_retry weeks=%s category=%s attempt=%s",
+                week_indices,
+                exc.category,
+                attempt + 1,
+            )
+            structured_hint = (
+                '每个非 Rest 课程必须包含合法 structured_workout（仅 name/description/steps，严禁额外字段），距离算术必须精确。'
+                if payload.require_structured_prescription
+                else ""
+            )
+            prompt = (
+                base_prompt
+                + f"\n\n上次输出未通过校验：{exc.message}。{structured_hint}请重新输出本批完整 JSON。"
+            )
+    raise AssertionError("unreachable")
+
+
+def _retry_hint_for_output_error(exc: AIPlanOutputError, payload: AIPlanGenerateRequest) -> str:
+    reason = exc.message.split("。本次")[0]
+    structured_hint = (
+        '当前请求必须包含顶层 "prescription_version":"1.0"，且每个非 Rest 课程必须包含合法的 "structured_workout"（仅允许 name、可选 description、steps，禁止额外字段）。'
+        if payload.require_structured_prescription
+        else ""
+    )
+    return (
+        "\n\n上次输出未通过结构校验，原因："
+        + reason
+        + "。"
+        + structured_hint
+        + "请重新输出完整JSON，严格遵守输出契约与全部训练安全约束，不省略任何周或课程。本次最多进行一次格式重试。"
+    )
+
+
+def _run_parallel_generation(
+    system_prompt: str,
+    payload: AIPlanGenerateRequest,
+    runtime: EffectiveAISettings,
+    disabled_types=(),
+    *,
+    plan_context: dict | None = None,
+    preference_json: dict | None = None,
+    knowledge_bundle: dict | None = None,
+    progress_callback: Callable[[str, int, str], None] | None = None,
+    policy: RetryPolicy,
+    outline_timeout: float,
+    batch_timeout: float,
+) -> tuple[dict[str, Any], DeepSeekResult] | None:
+    """Two-phase parallel pipeline. Returns None if outline should fall back to single-call."""
+    settings = get_settings()
+    if progress_callback:
+        progress_callback("designing_outline", 25, "正在规划周期结构与周跑量递进")
+    outline_prompt = build_ai_plan_outline_prompt(
+        payload, preference_json, plan_context, knowledge_bundle=knowledge_bundle
+    )
+    outline_result = _invoke_provider(
+        system_prompt,
+        outline_prompt,
+        payload.plan_weeks,
+        runtime,
+        0,
+        max_tokens_override=1536,
+        timeout_override=outline_timeout,
+    )
+    if outline_result.finish_reason == "length" or not outline_result.content.strip():
+        return None
+    try:
+        outline_data = load_ai_json(outline_result.content)
+    except BadRequestError:
+        return None
+
+    # Compatibility: if a mocked provider or model returned the complete plan in one shot, validate directly.
+    if _is_full_plan_json(outline_data, payload.plan_weeks):
+        if progress_callback:
+            progress_callback("validating", 90, "正在校验训练安全约束与结构化分段")
+        output = validate_generated_plan(
+            outline_result.content, payload, disabled_types, plan_context=plan_context
+        )
+        return output, _sum_usage([outline_result], outline_result.content, outline_result.finish_reason)
+
+    if not _is_valid_outline_json(outline_data, payload.plan_weeks):
+        return None
+
+    batch_size = max(1, settings.ai_plan_parallel_weeks_per_batch)
+    batches = [
+        list(range(start, min(start + batch_size, payload.plan_weeks)))
+        for start in range(0, payload.plan_weeks, batch_size)
+    ]
+    total_batches = len(batches)
+    pace_basis = plan_pace_basis(payload, plan_context)
+    if progress_callback:
+        progress_callback(
+            "generating_weeks",
+            38,
+            f"正在并发生成结构化课表（0 / {total_batches} 批）",
+        )
+
+    batch_results_map: dict[int, tuple[list[dict[str, Any]], list[DeepSeekResult]]] = {}
+    max_workers = max(1, min(total_batches, settings.ai_plan_parallel_max_workers))
+    with ThreadPoolExecutor(max_workers=max_workers) as executor:
+        futures = {}
+        for batch_idx, week_indices in enumerate(batches):
+            batch_prompt = build_ai_plan_batch_prompt(
+                payload,
+                preference_json,
+                plan_context,
+                knowledge_bundle=knowledge_bundle,
+                outline=outline_data,
+                week_indices=week_indices,
+                forbid_first_day_high_intensity=False,
+                forbid_last_day_high_intensity=batch_idx < total_batches - 1,
+            )
+            fut = executor.submit(
+                _generate_batch_weeks,
+                system_prompt,
+                batch_prompt,
+                payload,
+                runtime,
+                week_indices,
+                disabled_types,
+                forbid_first_high=False,
+                forbid_last_high=batch_idx < total_batches - 1,
+                pace_basis=pace_basis,
+                batch_timeout=batch_timeout,
+                policy=policy,
+            )
+            futures[fut] = batch_idx
+        done_count = 0
+        for fut in as_completed(futures):
+            batch_idx = futures[fut]
+            batch_results_map[batch_idx] = fut.result()
+            done_count += 1
+            if progress_callback:
+                percent = 38 + int(47 * done_count / total_batches)
+                progress_callback(
+                    "generating_weeks",
+                    percent,
+                    f"正在并发生成结构化课表（已完成 {done_count} / {total_batches} 批）",
+                )
+
+    merged_weeks: list[dict[str, Any]] = []
+    all_usage_results: list[DeepSeekResult] = [outline_result]
+    for batch_idx in range(total_batches):
+        weeks, b_results = batch_results_map[batch_idx]
+        merged_weeks.extend(weeks)
+        all_usage_results.extend(b_results)
+
+    calendar = plan_calendar(payload.plan_start_date, payload.plan_weeks, payload.target_race_date)
+    raw_risks = outline_data.get("risk_notes")
+    risk_notes = (
+        [str(item).strip() for item in raw_risks if isinstance(item, str) and item.strip()]
+        if isinstance(raw_risks, list)
+        else []
+    ) or ["AI 生成内容仅供训练参考，请结合当日恢复与体感调整。"]
+    title = str(outline_data.get("title") or "").strip()[:128] or f"{payload.plan_weeks}周跑步训练计划草稿"
+    merged_plan: dict[str, Any] = {
+        "title": title,
+        "goal": outline_data.get("goal") or payload.goal_description or "",
+        "start_date": payload.plan_start_date.isoformat(),
+        "end_date": calendar.end.isoformat(),
+        "target_race_name": payload.target_race_name or None,
+        "target_race_date": payload.target_race_date.isoformat() if payload.target_race_date else None,
+        "target_result": payload.target_result,
+        "target_distance": payload.target_distance.value if payload.target_distance is not None else None,
+        "summary": str(outline_data.get("summary") or "").strip()[:500],
+        "risk_notes": risk_notes[:30],
+        "weeks": merged_weeks,
+    }
+    if payload.require_structured_prescription:
+        merged_plan["prescription_version"] = "1.0"
+    merged_json = json.dumps(merged_plan, ensure_ascii=False, separators=(",", ":"))
+    if progress_callback:
+        progress_callback("validating", 90, "正在校验训练安全约束与结构化分段")
+    output = validate_generated_plan(merged_json, payload, disabled_types, plan_context=plan_context)
+    return output, _sum_usage(all_usage_results, merged_json, "stop")
+
+
+def generate_validated_plan(
+    system_prompt,
+    user_prompt,
+    payload,
+    runtime,
+    disabled_types=(),
+    *,
+    plan_context=None,
+    preference_json: dict | None = None,
+    knowledge_bundle: dict | None = None,
+    progress_callback: Callable[[str, int, str], None] | None = None,
+):
     """At most one schema retry. Safety/constraint violations never retry here."""
     results = []
     prompt = user_prompt
@@ -512,9 +1062,45 @@ def generate_validated_plan(system_prompt, user_prompt, payload, runtime, disabl
     policy = RetryPolicy(min(1, settings.provider_task_max_retries),
                          settings.coach_agent_retry_initial_backoff_seconds,
                          settings.coach_agent_retry_max_backoff_seconds)
-    for attempt in range(policy.max_attempts):
+    runtime_timeout = getattr(runtime, "ai_timeout_seconds", settings.deepseek_timeout_seconds)
+    profile = generation_profile(settings, payload.plan_weeks, runtime_timeout)
+    start_attempt = 0
+
+    if (
+        settings.ai_plan_parallel_generation_enabled
+        and payload.plan_weeks > settings.ai_plan_parallel_weeks_per_batch
+        and not profile.thinking_enabled
+    ):
         try:
-            result = call_deepseek(system_prompt, prompt, payload.plan_weeks, runtime, attempt)
+            parallel_result = _run_parallel_generation(
+                system_prompt,
+                payload,
+                runtime,
+                disabled_types,
+                plan_context=plan_context,
+                preference_json=preference_json,
+                knowledge_bundle=knowledge_bundle,
+                progress_callback=progress_callback,
+                policy=policy,
+                outline_timeout=min(profile.request_timeout_seconds, 45),
+                batch_timeout=min(profile.request_timeout_seconds, 60),
+            )
+            if parallel_result is not None:
+                return parallel_result
+            start_attempt = 1 if policy.max_attempts > 1 else 0
+        except AIPlanOutputError:
+            raise
+        except Exception as exc:
+            if not policy.can_retry(attempt=0, failure=classify_provider_exception(exc)):
+                raise
+            policy.wait(attempt=0)
+            start_attempt = 1
+
+    if progress_callback and start_attempt == 0:
+        progress_callback("generating_weeks", 35, "正在生成完整结构化课表")
+    for attempt in range(start_attempt, policy.max_attempts):
+        try:
+            result = _invoke_provider(system_prompt, prompt, payload.plan_weeks, runtime, attempt)
         except Exception as exc:
             if not policy.can_retry(attempt=attempt, failure=classify_provider_exception(exc)):
                 raise
@@ -528,22 +1114,18 @@ def generate_validated_plan(system_prompt, user_prompt, payload, runtime, disabl
             raise AIPlanOutputError('OUTPUT_TRUNCATED', '模型输出达到长度上限，课表正文不完整；可缩短本次计划周数后再试')
         if not result.content.strip():
             raise AIPlanOutputError('OUTPUT_EMPTY', '模型未返回可用的课表正文')
+        if progress_callback:
+            progress_callback("validating", 88, "正在校验训练安全约束与结构化分段")
         try:
-            output = validate_generated_plan(result.content, payload, disabled_types)
+            output = validate_generated_plan(result.content, payload, disabled_types, plan_context=plan_context)
         except AIPlanOutputError as exc:
             retry = attempt + 1 < policy.max_attempts and exc.category in {'OUTPUT_PARSE_FAILED', 'OUTPUT_SCHEMA_INVALID'}
             logger.warning('ai_plan_output_validation category=%s attempt=%s retry=%s', exc.category, attempt + 1, retry)
             if not retry:
                 raise
-            prompt = user_prompt + '\n\n上次输出未通过结构校验，原因：' + exc.message.split('。本次')[0] + '。请重新输出完整JSON，严格遵守输出契约与全部训练安全约束，不省略任何周或课程。本次最多进行一次格式重试。'
+            prompt = user_prompt + _retry_hint_for_output_error(exc, payload)
             continue
-        def total(field):
-            values = [getattr(item, field) for item in results]
-            return sum(values) if all(value is not None for value in values) else None
-        usage = DeepSeekResult(content=result.content, input_tokens=total('input_tokens'),
-                               output_tokens=total('output_tokens'), total_tokens=total('total_tokens'),
-                               finish_reason=result.finish_reason)
-        return output, usage
+        return output, _sum_usage(results, result.content, result.finish_reason)
     raise AssertionError('unreachable')
 
 
@@ -566,6 +1148,7 @@ def save_draft(db: Session, job: AIPlanJob, output: dict[str, Any]) -> AIPlanDra
     for week in output["weeks"]:
         for workout in week.get("workouts", []):
             main_type_raw = workout.get("main_type") or "UNKNOWN"
+            distance = workout.get("planned_distance_km")
             draft.workouts.append(
                 AIPlanDraftWorkout(
                     workout_date=parse_json_date(workout.get("date"), "workout.date"),
@@ -574,7 +1157,7 @@ def save_draft(db: Session, job: AIPlanJob, output: dict[str, Any]) -> AIPlanDra
                     phase_name=week.get("phase_name"),
                     planned_content=workout.get("planned_content"),
                     focus_note=((workout.get("focus_note") or week.get("focus") or '') + (f"\n计划时长：{workout['planned_duration_minutes']} 分钟" if workout.get('planned_duration_minutes') else '')),
-                    planned_distance_km=Decimal(str(workout.get("planned_distance_km") or 0)),
+                    planned_distance_km=Decimal(str(distance)) if distance is not None else None,
                     main_type_raw=main_type_raw,
                     main_type_normalized=normalize_workout_main_type(main_type_raw),
                     target_pace_text=workout.get("target_pace_text"),
@@ -588,36 +1171,74 @@ def save_draft(db: Session, job: AIPlanJob, output: dict[str, Any]) -> AIPlanDra
     return get_draft(db, draft.id, job.user_id)
 
 
-def generate_ai_plan(db: Session, user_id: int, payload: AIPlanGenerateRequest) -> AIPlanDraft:
-    runtime = get_effective_ai_settings(db)
-    preference = get_or_create_preference(db, user_id)
+def _retrieve_plan_knowledge(
+    payload: AIPlanGenerateRequest, preference_json: dict, context_json: dict
+) -> dict:
+    runner_state = (context_json.get("runner_facts") or {}).get("runner_state") or {}
+    risk_codes = []
+    for flag in runner_state.get("risk_flags") or ():
+        code = flag.get("code") if isinstance(flag, dict) else flag
+        if isinstance(code, str) and code in RUNNER_STATE_RISK_CODES:
+            risk_codes.append(code)
+    return retrieve_ai_plan_knowledge(
+        training_goal_type=payload.training_goal_type,
+        target_distance=payload.target_distance.value if payload.target_distance else None,
+        preferred_training_systems=preference_json.get("preferred_training_systems") or [],
+        runner_level=payload.runner_level,
+        recovery_risk_flags=risk_codes,
+    )
+
+
+def _generation_settings_snapshot(runtime: EffectiveAISettings, plan_weeks: int) -> dict:
+    settings = get_settings()
+    profile = generation_profile(settings, plan_weeks, runtime.ai_timeout_seconds)
+    return {
+        "model": runtime.ai_model,
+        "base_url": runtime.ai_base_url,
+        "thinking_enabled": profile.thinking_enabled,
+        "reasoning_effort": profile.reasoning_effort,
+        "temperature": runtime.temperature,
+        "top_p": runtime.top_p,
+        "request_timeout_seconds": profile.request_timeout_seconds,
+        "max_output_tokens": profile.max_output_tokens,
+        "retry_output_tokens": profile.tokens_for_attempt(1),
+        "max_retries": profile.max_retries,
+        "retry_initial_backoff_seconds": settings.coach_agent_retry_initial_backoff_seconds,
+        "retry_max_backoff_seconds": settings.coach_agent_retry_max_backoff_seconds,
+    }
+
+
+def _build_generation_input(
+    db: Session, user_id: int, payload: AIPlanGenerateRequest, runtime: EffectiveAISettings, *, async_admission: bool = False
+) -> dict:
+    preference = (
+        get_or_create_preference(db, user_id, commit=False)
+        if async_admission
+        else get_or_create_preference(db, user_id)
+    )
     preference_json = preference_to_prompt_dict(preference)
     context = build_plan_context(db, user_id, payload)
     blockers = [issue.message for issue in context.feasibility if issue.severity == 'error']
     if blockers:
         raise BadRequestError('；'.join(blockers), error_code='AI_PLAN_CONSTRAINT_CONFLICT')
-    context_json = context.model_dump(mode='json')
-    input_json = {
+    return {
         **canonical_input(payload),
-        'ai_plan_output_contract': '2.1.0',
-        'plan_context': context_json,
+        "ai_plan_output_contract": AI_PLAN_OUTPUT_CONTRACT,
+        "plan_context": context.model_dump(mode="json"),
         "ai_coach_preference": preference_json,
-        "ai_runtime_settings": {
-            "model": runtime.ai_model,
-            "thinking_enabled": get_settings().coach_agent_thinking_mode == "enabled",
-            "base_url": runtime.ai_base_url,
-            "daily_limit": runtime.ai_plan_daily_limit,
-            "cooldown_seconds": runtime.ai_plan_cooldown_seconds,
-            "temperature": runtime.temperature,
-            "top_p": runtime.top_p,
-        },
+        "ai_runtime_settings": _generation_settings_snapshot(runtime, payload.plan_weeks),
     }
+
+
+def generate_ai_plan(db: Session, user_id: int, payload: AIPlanGenerateRequest) -> AIPlanDraft:
+    runtime = get_effective_ai_settings(db)
+    input_json = _build_generation_input(db, user_id, payload, runtime)
     prompt_hash = prompt_hash_for_input(input_json)
     cached = return_cached_draft_if_same_prompt(db, user_id, prompt_hash)
     if cached is not None:
         return cached
 
-    quota = check_ai_plan_quota(db, user_id)
+    check_ai_plan_quota(db, user_id, runtime)
     try:
         job = save_job(db, user_id, runtime.ai_model, prompt_hash, input_json)
     except SQLAlchemyError:
@@ -625,20 +1246,20 @@ def generate_ai_plan(db: Session, user_id: int, payload: AIPlanGenerateRequest) 
         # Do not let a SQL exception expose the private context JSON in generic SQL logs.
         raise ServiceUnavailableError('计划任务暂时无法保存，请稍后重试。') from None
     system_prompt = build_ai_plan_system_prompt()
-    knowledge_bundle = retrieve_ai_plan_knowledge(
-        training_goal_type=payload.training_goal_type,
-        target_distance=payload.target_distance.value if payload.target_distance is not None else None,
-        preferred_training_systems=preference_json.get('preferred_training_systems') or [],
-        runner_level=payload.runner_level,
-        recovery_risk_flags=((context_json.get('runner_facts') or {}).get('runner_state') or {}).get('risk_flags') or [],
-    )
+    preference_json = input_json["ai_coach_preference"]
+    context_json = input_json["plan_context"]
+    knowledge_bundle = _retrieve_plan_knowledge(payload, preference_json, context_json)
     user_prompt = build_ai_plan_user_prompt(payload, preference_json, context_json, knowledge_bundle=knowledge_bundle)
     job_id = job.id
     try:
-        output, result = generate_validated_plan(system_prompt, user_prompt, payload, runtime,
-                                                 preference_json.get('disabled_workout_types', []))
-        output['risk_notes'] = list(dict.fromkeys([*(output.get('risk_notes') or []), *[issue.message for issue in context.feasibility]]))
+        output, result = generate_validated_plan(
+            system_prompt, user_prompt, payload, runtime,
+            preference_json.get("disabled_workout_types", []), plan_context=context_json,
+            preference_json=preference_json, knowledge_bundle=knowledge_bundle,
+        )
         output['knowledge_references'] = knowledge_bundle.get('references', [])
+        output["knowledge_retrieval_status"] = knowledge_bundle.get("status")
+        quota = check_ai_plan_quota(db, user_id, runtime)
         job.output_json = output
         job.input_tokens = result.input_tokens
         job.output_tokens = result.output_tokens
@@ -672,9 +1293,11 @@ def list_drafts(db: Session, user_id: int) -> list[AIPlanDraft]:
     )
 
 
-# Async job lifecycle reusing existing AIPlanJob table (no DB migration).
 ACTIVE_JOB_TIMEOUT_BUFFER_SECONDS = 90
 ACTIVE_JOB_MAX_STALE_SECONDS = 600
+ASYNC_JOB_MAX_ATTEMPTS = 2
+ASYNC_JOB_RECOVERY_INTERVAL_SECONDS = 10
+ASYNC_JOB_RECOVERY_BATCH_SIZE = 16
 
 
 def _job_error_code(message: str | None) -> str | None:
@@ -690,12 +1313,69 @@ def _job_error_code(message: str | None) -> str | None:
     return "AI_PLAN_FAILED"
 
 
+def _job_progress_fields(job: AIPlanJob) -> tuple[int, str, str]:
+    if job.status == AIPlanJobStatus.pending:
+        return 5, "queued", "任务已受理，正在排队启动"
+    if job.status == AIPlanJobStatus.success:
+        return 100, "completed", "课表草稿已生成并完成校验"
+    if job.status == AIPlanJobStatus.failed:
+        return 0, "failed", job.error_message or "生成未完成"
+    output = job.output_json if isinstance(job.output_json, dict) else None
+    progress = output.get("_progress") if output and isinstance(output.get("_progress"), dict) else None
+    if progress:
+        percent = progress.get("percent")
+        stage = progress.get("stage")
+        message = progress.get("message")
+        if isinstance(percent, (int, float)) and isinstance(stage, str) and isinstance(message, str):
+            return max(0, min(99, int(percent))), stage[:64], message[:255]
+    return 15, "preparing", "正在准备训练基础与约束条件"
+
+
+def _update_job_progress(
+    bind,
+    job_id: int,
+    user_id: int,
+    token: str,
+    *,
+    stage: str,
+    percent: int,
+    message: str,
+) -> None:
+    if bind is None:
+        return
+    try:
+        with Session(bind=bind) as progress_db:
+            progress_db.execute(
+                update(AIPlanJob)
+                .where(
+                    AIPlanJob.id == job_id,
+                    AIPlanJob.user_id == user_id,
+                    AIPlanJob.status == AIPlanJobStatus.running,
+                    AIPlanJob.lease_token == token,
+                )
+                .values(
+                    output_json={
+                        "_progress": {
+                            "stage": stage,
+                            "percent": max(0, min(99, int(percent))),
+                            "message": message[:255],
+                        }
+                    }
+                )
+                .execution_options(synchronize_session=False)
+            )
+            progress_db.commit()
+    except Exception as exc:
+        logger.debug("ai_plan_progress_update_skipped job_id=%s error=%s", job_id, type(exc).__name__)
+
+
 def _to_job_read(db: Session, job: AIPlanJob, *, cached: bool = False) -> AIPlanJobRead:
     draft_id = db.scalar(
         select(AIPlanDraft.id)
         .where(AIPlanDraft.job_id == job.id, AIPlanDraft.user_id == job.user_id)
         .limit(1)
     )
+    progress_percent, progress_stage, progress_message = _job_progress_fields(job)
     return AIPlanJobRead(
         job_id=job.id,
         status=job.status,
@@ -706,92 +1386,310 @@ def _to_job_read(db: Session, job: AIPlanJob, *, cached: bool = False) -> AIPlan
         finished_at=job.finished_at,
         cached=cached,
         model_name=job.model_name,
+        progress_percent=progress_percent,
+        progress_stage=progress_stage,
+        progress_message=progress_message,
     )
 
 
-def _stale_cutoff_for_job(runtime: EffectiveAISettings) -> datetime:
+def _db_now(db: Session) -> datetime:
+    try:
+        value = db.scalar(select(func.now()))
+        if isinstance(value, datetime):
+            return value
+    except Exception:
+        pass
+    return datetime.utcnow()
+
+
+def _stale_cutoff_for_job(runtime: EffectiveAISettings, *, now: datetime | None = None) -> datetime:
     settings = get_settings()
     base_timeout = settings.ai_plan_generation_timeout_seconds or min(runtime.ai_timeout_seconds, 270)
-    stale_seconds = max(ACTIVE_JOB_MAX_STALE_SECONDS, base_timeout + ACTIVE_JOB_TIMEOUT_BUFFER_SECONDS)
-    return datetime.utcnow() - timedelta(seconds=stale_seconds)
+    min_stale = ACTIVE_JOB_MAX_STALE_SECONDS if settings.ai_plan_generation_thinking_mode == "enabled" else 240
+    stale_seconds = max(min_stale, base_timeout + ACTIVE_JOB_TIMEOUT_BUFFER_SECONDS)
+    return (now or datetime.utcnow()) - timedelta(seconds=stale_seconds)
+
+
+def _is_lease_expired(db: Session, job: AIPlanJob) -> bool:
+    if job.lease_until is None:
+        return False
+    expired = db.scalar(select(AIPlanJob.lease_until <= func.utc_timestamp()).where(AIPlanJob.id == job.id))
+    return bool(expired)
 
 
 def _reconcile_stale_job(db: Session, job: AIPlanJob, runtime: EffectiveAISettings) -> AIPlanJob:
-    if job.status in (AIPlanJobStatus.pending, AIPlanJobStatus.running):
-        if job.created_at and job.created_at < _stale_cutoff_for_job(runtime):
-            job.status = AIPlanJobStatus.failed
-            job.error_message = "AI 计划生成超时或连接中断，请检查草稿列表后重试。"
-            job.finished_at = datetime.utcnow()
+    now = _db_now(db)
+    if _is_stale_unleased_job(job, runtime, now=now):
+        locked = db.scalar(
+            select(AIPlanJob).where(AIPlanJob.id == job.id, AIPlanJob.user_id == job.user_id)
+            .with_for_update().execution_options(populate_existing=True)
+        )
+        if locked is not None and _is_stale_unleased_job(locked, runtime, now=now):
+            _fail_plan_job(locked, "AI 计划生成超时或连接中断，请检查草稿列表后重试。")
+        db.commit()
+        return job
+    if (
+        job.status == AIPlanJobStatus.running
+        and job.async_attempts is not None
+        and _is_lease_expired(db, job)
+    ):
+        if job.async_attempts >= ASYNC_JOB_MAX_ATTEMPTS:
+            locked = db.scalar(
+                select(AIPlanJob).where(AIPlanJob.id == job.id, AIPlanJob.user_id == job.user_id)
+                .with_for_update().execution_options(populate_existing=True)
+            )
+            if (
+                locked is not None
+                and locked.status == AIPlanJobStatus.running
+                and (locked.async_attempts or 0) >= ASYNC_JOB_MAX_ATTEMPTS
+                and _is_lease_expired(db, locked)
+            ):
+                _fail_plan_job(locked, "AI 计划后台生成多次中断，请重新提交。")
             db.commit()
-            db.refresh(job)
+        else:
+            _dispatch_async_job(job.id, job.user_id)
     return job
 
 
-def _default_background_runner(job_id: int, user_id: int, payload_dict: dict[str, Any]) -> None:
-    import threading
+def _is_stale_unleased_job(job: AIPlanJob, runtime: EffectiveAISettings, *, now: datetime | None = None) -> bool:
+    return (
+        job.status == AIPlanJobStatus.running
+        and job.async_attempts is None
+        and not job.input_json.get("usage_type")
+        and job.created_at < _stale_cutoff_for_job(runtime, now=now)
+    )
 
+
+def _fail_plan_job(job: AIPlanJob, message: str) -> None:
+    job.status = AIPlanJobStatus.failed
+    job.error_message = message
+    job.finished_at = datetime.utcnow()
+    job.lease_token = job.lease_until = None
+
+
+def _claimable_async_jobs():
+    return or_(
+        and_(
+            AIPlanJob.status == AIPlanJobStatus.pending,
+            or_(
+                AIPlanJob.async_attempts == 0,
+                and_(
+                    AIPlanJob.async_attempts.is_(None),
+                    AIPlanJob.input_json["ai_plan_output_contract"].as_string().in_(SUPPORTED_AI_PLAN_CONTRACTS),
+                ),
+            ),
+        ),
+        and_(
+            AIPlanJob.status == AIPlanJobStatus.running,
+            AIPlanJob.async_attempts < ASYNC_JOB_MAX_ATTEMPTS,
+            AIPlanJob.lease_until <= func.utc_timestamp(),
+        ),
+    )
+
+
+def _claim_async_job(db: Session, job_id: int, user_id: int) -> str | None:
+    settings = get_settings()
+    thinking_on = settings.ai_plan_generation_thinking_mode == "enabled"
+    timeout = settings.ai_plan_generation_timeout_seconds or (270 if thinking_on else 120)
+    min_lease = ACTIVE_JOB_MAX_STALE_SECONDS if thinking_on else 240
+    # The generator may make two provider attempts within a single worker lease.
+    attempt_budget = 2 * timeout + settings.coach_agent_retry_max_backoff_seconds
+    lease_seconds = max(min_lease, int(attempt_budget) + ACTIVE_JOB_TIMEOUT_BUFFER_SECONDS)
+    token = uuid4().hex
+    written = db.execute(
+        update(AIPlanJob)
+        .where(AIPlanJob.id == job_id, AIPlanJob.user_id == user_id, _claimable_async_jobs())
+        .values(
+            status=AIPlanJobStatus.running,
+            async_attempts=func.coalesce(AIPlanJob.async_attempts, 0) + 1,
+            lease_token=token,
+            lease_until=func.timestampadd(text("SECOND"), lease_seconds, func.utc_timestamp()),
+        )
+        .execution_options(synchronize_session=False)
+    )
+    db.commit()
+    return token if written.rowcount == 1 else None
+
+
+def _lock_claimed_job(db: Session, job_id: int, user_id: int, token: str) -> AIPlanJob | None:
+    return db.scalar(
+        select(AIPlanJob).where(
+            AIPlanJob.id == job_id,
+            AIPlanJob.user_id == user_id,
+            AIPlanJob.status == AIPlanJobStatus.running,
+            AIPlanJob.lease_token == token,
+            AIPlanJob.lease_until > func.utc_timestamp(),
+        ).with_for_update().execution_options(populate_existing=True)
+    )
+
+
+def _lock_claimed_job_for_failure(db: Session, job_id: int, user_id: int, token: str) -> AIPlanJob | None:
+    return db.scalar(
+        select(AIPlanJob).where(
+            AIPlanJob.id == job_id,
+            AIPlanJob.user_id == user_id,
+            AIPlanJob.status == AIPlanJobStatus.running,
+            AIPlanJob.lease_token == token,
+        ).with_for_update().execution_options(populate_existing=True)
+    )
+
+
+def _default_background_runner(job_id: int, user_id: int) -> None:
     def _worker() -> None:
         from planner_core.database.session import SessionLocal
 
-        session = SessionLocal()
-        try:
-            execute_ai_plan_job(session, job_id, user_id, payload_dict)
-        finally:
-            session.close()
+        with SessionLocal() as session:
+            try:
+                execute_ai_plan_job(session, job_id, user_id)
+            except Exception as exc:
+                logger.warning("ai_plan_worker_error job_id=%s error=%s", job_id, type(exc).__name__)
 
-    thread = threading.Thread(target=_worker, name=f"ai-plan-job-{job_id}", daemon=True)
-    thread.start()
+    Thread(target=_worker, name=f"ai-plan-job-{job_id}", daemon=True).start()
 
 
 # Testable hook: unit/integration tests may replace this with a synchronous runner.
 background_runner = _default_background_runner
 
 
-def execute_ai_plan_job(db: Session, job_id: int, user_id: int, payload_dict: dict[str, Any]) -> AIPlanDraft | None:
-    job = db.scalar(select(AIPlanJob).where(AIPlanJob.id == job_id, AIPlanJob.user_id == user_id))
-    if job is None:
-        return None
-    if job.status not in (AIPlanJobStatus.pending, AIPlanJobStatus.running):
-        return None
-    job.status = AIPlanJobStatus.running
-    db.commit()
-    db.refresh(job)
+def _dispatch_async_job(job_id: int, user_id: int) -> None:
+    try:
+        background_runner(job_id, user_id)
+    except Exception as exc:
+        # The committed row remains available to the recovery loop.
+        logger.warning("ai_plan_dispatch_error job_id=%s error=%s", job_id, type(exc).__name__)
 
-    runtime = get_effective_ai_settings(db)
-    payload = AIPlanGenerateRequest.model_validate(payload_dict)
-    preference = get_or_create_preference(db, user_id)
-    preference_json = preference_to_prompt_dict(preference)
-    context = build_plan_context(db, user_id, payload)
-    context_json = context.model_dump(mode="json")
-    system_prompt = build_ai_plan_system_prompt()
-    knowledge_bundle = retrieve_ai_plan_knowledge(
-        training_goal_type=payload.training_goal_type,
-        target_distance=payload.target_distance.value if payload.target_distance is not None else None,
-        preferred_training_systems=preference_json.get("preferred_training_systems") or [],
-        runner_level=payload.runner_level,
-        recovery_risk_flags=((context_json.get("runner_facts") or {}).get("runner_state") or {}).get("risk_flags") or [],
+
+def _recoverable_async_jobs(db: Session) -> list[tuple[int, int]]:
+    db.execute(
+        update(AIPlanJob)
+        .where(
+            AIPlanJob.status == AIPlanJobStatus.running,
+            AIPlanJob.async_attempts >= ASYNC_JOB_MAX_ATTEMPTS,
+            AIPlanJob.lease_until <= func.utc_timestamp(),
+        )
+        .values(
+            status=AIPlanJobStatus.failed,
+            error_message="AI 计划后台生成多次中断，请重新提交。",
+            finished_at=func.utc_timestamp(),
+            lease_token=None,
+            lease_until=None,
+        )
+        .execution_options(synchronize_session=False)
     )
-    user_prompt = build_ai_plan_user_prompt(payload, preference_json, context_json, knowledge_bundle=knowledge_bundle)
+    ready = db.execute(
+        select(AIPlanJob.id, AIPlanJob.user_id).where(_claimable_async_jobs())
+        .order_by(AIPlanJob.id).limit(ASYNC_JOB_RECOVERY_BATCH_SIZE)
+    ).all()
+    db.commit()
+    return [(row.id, row.user_id) for row in ready]
+
+
+@contextmanager
+def ai_plan_job_recovery():
+    from planner_core.database.session import SessionLocal
+
+    stop = Event()
+
+    def recover() -> None:
+        while not stop.is_set():
+            try:
+                with SessionLocal() as db:
+                    ready = _recoverable_async_jobs(db)
+                for job_id, user_id in ready:
+                    if stop.is_set():
+                        return
+                    _dispatch_async_job(job_id, user_id)
+            except SQLAlchemyError as exc:
+                logger.warning("ai_plan_recovery_database_error error=%s", type(exc).__name__)
+            stop.wait(ASYNC_JOB_RECOVERY_INTERVAL_SECONDS)
+
+    thread = Thread(target=recover, name="ai-plan-job-recovery", daemon=True)
+    thread.start()
+    try:
+        yield
+    finally:
+        stop.set()
+        thread.join(timeout=1)
+
+
+def execute_ai_plan_job(db: Session, job_id: int, user_id: int) -> AIPlanDraft | None:
+    token = _claim_async_job(db, job_id, user_id)
+    if token is None:
+        return None
 
     try:
-        quota = check_ai_plan_quota(db, user_id)
+        job = db.scalar(
+            select(AIPlanJob).where(AIPlanJob.id == job_id, AIPlanJob.user_id == user_id)
+            .execution_options(populate_existing=True)
+        )
+        if job is None:
+            return None
+        submitted = job.input_json
+        try:
+            payload = AIPlanGenerateRequest.model_validate(submitted)
+            context_json = submitted["plan_context"]
+            PlanContextRead.model_validate(context_json)
+            preference_json = submitted["ai_coach_preference"]
+            saved_settings = submitted["ai_runtime_settings"]
+            contract = submitted["ai_plan_output_contract"]
+            if (not isinstance(preference_json, dict) or not isinstance(saved_settings, dict)
+                    or contract not in SUPPORTED_AI_PLAN_CONTRACTS):
+                raise ValueError("Unsupported plan input snapshot")
+        except (KeyError, ValueError):
+            raise BadRequestError("计划生成快照缺失或无效，请重新提交计划。") from None
+
+        runtime = get_effective_ai_settings(db)
+        current_settings = _generation_settings_snapshot(runtime, payload.plan_weeks)
+        if contract == "2.1.0":
+            # Prior jobs recorded only these request settings. Quota is always checked live.
+            previous_keys = ("model", "base_url", "thinking_enabled", "temperature", "top_p")
+            saved_settings = {key: saved_settings.get(key) for key in previous_keys}
+            current_settings = {key: current_settings[key] for key in previous_keys}
+        if saved_settings != current_settings:
+            raise BadRequestError("AI 生成配置已变化，请重新提交计划。")
+
+        check_ai_plan_quota(db, user_id, runtime)
+        if _lock_claimed_job(db, job_id, user_id, token) is None:
+            db.rollback()
+            return None
+        db.commit()  # Release the quota lock and transaction before generation.
+        bind = db.get_bind()
+
+        def _report_progress(stage: str, percent: int, message: str) -> None:
+            _update_job_progress(bind, job_id, user_id, token, stage=stage, percent=percent, message=message)
+
+        _report_progress("preparing", 10, "正在读取训练基础与约束条件")
+        system_prompt = build_ai_plan_system_prompt()
+        _report_progress("retrieving_knowledge", 18, "正在检索匹配训练科学依据")
+        knowledge_bundle = _retrieve_plan_knowledge(payload, preference_json, context_json)
+        user_prompt = build_ai_plan_user_prompt(payload, preference_json, context_json, knowledge_bundle=knowledge_bundle)
         output, result = generate_validated_plan(
             system_prompt,
             user_prompt,
             payload,
             runtime,
             preference_json.get("disabled_workout_types", []),
+            plan_context=context_json,
+            preference_json=preference_json,
+            knowledge_bundle=knowledge_bundle,
+            progress_callback=_report_progress,
         )
-        output["risk_notes"] = list(
-            dict.fromkeys([*(output.get("risk_notes") or []), *[issue.message for issue in context.feasibility]])
-        )
+        _report_progress("saving", 96, "正在保存草稿并生成预览")
         output["knowledge_references"] = knowledge_bundle.get("references", [])
+        output["knowledge_retrieval_status"] = knowledge_bundle.get("status")
+        _lock_plan_account(db, user_id)
+        job = _lock_claimed_job(db, job_id, user_id, token)
+        if job is None:
+            db.rollback()
+            return None
+        quota = check_ai_plan_quota(db, user_id, runtime)
         job.output_json = output
         job.input_tokens = result.input_tokens
         job.output_tokens = result.output_tokens
         job.total_tokens = result.total_tokens
         job.status = AIPlanJobStatus.success
         job.finished_at = datetime.utcnow()
+        job.lease_token = job.lease_until = None
         quota.used_count += 1
         quota.last_generated_at = datetime.utcnow()
         return save_draft(db, job, output)
@@ -804,91 +1702,78 @@ def execute_ai_plan_job(db: Session, job_id: int, user_id: int, payload_dict: di
             if isinstance(exc, (BadRequestError, TooManyRequestsError, ServiceUnavailableError))
             else normalize_ai_generation_exception(exc)
         )
-        failed_job = db.scalar(select(AIPlanJob).where(AIPlanJob.id == job_id, AIPlanJob.user_id == user_id))
+        failed_job = _lock_claimed_job_for_failure(db, job_id, user_id, token)
         if failed_job is not None:
-            failed_job.status = AIPlanJobStatus.failed
-            failed_job.error_message = getattr(safe_exc, "message", "AI 课表生成失败，请稍后重试。")[:1000]
-            failed_job.finished_at = datetime.utcnow()
-            db.commit()
+            _fail_plan_job(failed_job, getattr(safe_exc, "message", "AI 课表生成失败，请稍后重试。")[:1000])
+        db.commit()
         return None
 
 
 def submit_ai_plan_job(db: Session, user_id: int, payload: AIPlanGenerateRequest) -> tuple[AIPlanJobRead, bool]:
     runtime = get_effective_ai_settings(db)
-    preference = get_or_create_preference(db, user_id)
-    preference_json = preference_to_prompt_dict(preference)
-    context = build_plan_context(db, user_id, payload)
-    blockers = [issue.message for issue in context.feasibility if issue.severity == "error"]
-    if blockers:
-        raise BadRequestError("；".join(blockers), error_code="AI_PLAN_CONSTRAINT_CONFLICT")
-    context_json = context.model_dump(mode="json")
-    input_json = {
-        **canonical_input(payload),
-        "ai_plan_output_contract": "2.1.0",
-        "plan_context": context_json,
-        "ai_coach_preference": preference_json,
-        "ai_runtime_settings": {
-            "model": runtime.ai_model,
-            "thinking_enabled": get_settings().coach_agent_thinking_mode == "enabled",
-            "base_url": runtime.ai_base_url,
-            "daily_limit": runtime.ai_plan_daily_limit,
-            "cooldown_seconds": runtime.ai_plan_cooldown_seconds,
-            "temperature": runtime.temperature,
-            "top_p": runtime.top_p,
-        },
-    }
-    prompt_hash = prompt_hash_for_input(input_json)
-    cached = return_cached_draft_if_same_prompt(db, user_id, prompt_hash)
-    if cached is not None:
-        job = db.scalar(select(AIPlanJob).where(AIPlanJob.id == cached.job_id, AIPlanJob.user_id == user_id))
-        if job is not None:
-            return _to_job_read(db, job, cached=True), True
+    # End the auth/settings read view before taking the per-account admission lock.
+    db.commit()
+    try:
+        _lock_plan_account(db, user_id)
+        input_json = _build_generation_input(db, user_id, payload, runtime, async_admission=True)
+        prompt_hash = prompt_hash_for_input(input_json)
+        cached = return_cached_draft_if_same_prompt(db, user_id, prompt_hash)
+        if cached is not None:
+            job = db.scalar(select(AIPlanJob).where(AIPlanJob.id == cached.job_id, AIPlanJob.user_id == user_id))
+            if job is not None:
+                read = _to_job_read(db, job, cached=True)
+                db.commit()
+                return read, True
 
-    # Anti-duplicate guard: reconcile stale jobs first, then inspect active jobs for this user.
-    active_jobs = list(
-        db.scalars(
+        active_jobs = db.scalars(
             select(AIPlanJob)
             .where(
                 AIPlanJob.user_id == user_id,
                 AIPlanJob.status.in_([AIPlanJobStatus.pending, AIPlanJobStatus.running]),
+                AIPlanJob.input_json["usage_type"].as_string().is_(None),
             )
             .order_by(AIPlanJob.created_at.desc(), AIPlanJob.id.desc())
-        )
-    )
-    for existing in active_jobs:
-        _reconcile_stale_job(db, existing, runtime)
-        if existing.status in (AIPlanJobStatus.pending, AIPlanJobStatus.running):
+            .with_for_update().execution_options(populate_existing=True)
+        ).all()
+        now = _db_now(db)
+        for existing in active_jobs:
+            if _is_stale_unleased_job(existing, runtime, now=now):
+                _fail_plan_job(existing, "AI 计划生成超时或连接中断，请检查草稿列表后重试。")
+                continue
+            if (
+                existing.status == AIPlanJobStatus.running
+                and (existing.async_attempts or 0) >= ASYNC_JOB_MAX_ATTEMPTS
+                and _is_lease_expired(db, existing)
+            ):
+                _fail_plan_job(existing, "AI 计划后台生成多次中断，请重新提交。")
+                continue
             if existing.prompt_hash == prompt_hash:
-                return _to_job_read(db, existing, cached=False), False
+                read = _to_job_read(db, existing, cached=False)
+                db.commit()
+                return read, False
             raise ConflictError("当前已有正在生成的计划任务，请等待完成后再提交。")
 
-    check_ai_plan_quota(db, user_id)
-    try:
+        check_ai_plan_quota(db, user_id, runtime)
         job = AIPlanJob(
             user_id=user_id,
             status=AIPlanJobStatus.pending,
             model_name=runtime.ai_model,
             prompt_hash=prompt_hash,
             input_json=input_json,
+            async_attempts=0,
         )
         db.add(job)
-        db.commit()
+        db.flush()
         db.refresh(job)
+        job_read = _to_job_read(db, job)
+        db.commit()
     except SQLAlchemyError:
         db.rollback()
         raise ServiceUnavailableError("计划任务暂时无法保存，请稍后重试。") from None
-
-    job_read = _to_job_read(db, job, cached=False)
-    try:
-        background_runner(job.id, user_id, canonical_input(payload))
     except Exception:
-        failed_job = db.scalar(select(AIPlanJob).where(AIPlanJob.id == job.id, AIPlanJob.user_id == user_id))
-        if failed_job is not None:
-            failed_job.status = AIPlanJobStatus.failed
-            failed_job.error_message = "后台生成任务启动失败，请稍后重试。"
-            failed_job.finished_at = datetime.utcnow()
-            db.commit()
-        raise ServiceUnavailableError("后台生成任务启动失败，请稍后重试。") from None
+        db.rollback()
+        raise
+    _dispatch_async_job(job_read.job_id, user_id)
     return job_read, False
 
 
@@ -906,7 +1791,10 @@ def get_ai_plan_job(db: Session, job_id: int, user_id: int) -> AIPlanJobRead:
 def get_latest_ai_plan_job(db: Session, user_id: int) -> AIPlanJobRead | None:
     job = db.scalar(
         select(AIPlanJob)
-        .where(AIPlanJob.user_id == user_id)
+        .where(
+            AIPlanJob.user_id == user_id,
+            AIPlanJob.input_json["usage_type"].as_string().is_(None),
+        )
         .order_by(AIPlanJob.created_at.desc(), AIPlanJob.id.desc())
         .limit(1)
     )
@@ -970,12 +1858,13 @@ def _apply_draft_transaction(db: Session, draft_id: int, user_id: int, *, activa
         request = AIPlanGenerateRequest.model_validate(job.input_json)
         if draft.start_date != request.plan_start_date or draft.end_date != plan_calendar(request.plan_start_date, request.plan_weeks, request.target_race_date).end or draft.target_race_date != request.target_race_date or draft.target_result != job.output_json.get('target_result'):
             raise BadRequestError('草稿目标或日期与用户已确认的约束不同，请重新生成。')
-        validate_ai_output(job.output_json, expected_plan_weeks=request.plan_weeks)
+        validate_ai_output(job.output_json, expected_plan_weeks=request.plan_weeks,
+                           allow_unestimated_distance=job.output_json.get("prescription_version") == "1.0")
         validate_plan_constraints(job.output_json, request, (job.input_json.get('ai_coach_preference') or {}).get('disabled_workout_types', []))
         originals = [item for week in job.output_json['weeks'] for item in week['workouts']]
         if len(originals) != len(draft.workouts) or any(
             original['date'] != saved.workout_date.isoformat()
-            or abs(original['planned_distance_km'] - float(saved.planned_distance_km or 0)) > .01
+            or not _matches_saved_distance(original.get('planned_distance_km'), saved.planned_distance_km, .01)
             or original['main_type'] != saved.main_type_raw
             or original['planned_content'] != saved.planned_content
             for original, saved in zip(originals, draft.workouts)

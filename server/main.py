@@ -1,4 +1,4 @@
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, nullcontext
 
 from fastapi import FastAPI, HTTPException
 from fastapi.exceptions import RequestValidationError
@@ -60,9 +60,10 @@ from server.common.exceptions import (
 )
 from server.observability.factory import get_configured_tracer
 from server.observability.http import trace_http_request
+from server.services.ai_plan_service import ai_plan_job_recovery
 
 
-def create_app() -> FastAPI:
+def create_app(*, recover_ai_plans: bool = False) -> FastAPI:
     settings = get_settings()
     mcp_app = None
     if settings.mcp_http_enabled:
@@ -72,11 +73,12 @@ def create_app() -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
-        if mcp_app is None:
-            yield
-        else:
-            async with mcp_app.app.router.lifespan_context(mcp_app.app):
+        with ai_plan_job_recovery() if recover_ai_plans else nullcontext():
+            if mcp_app is None:
                 yield
+            else:
+                async with mcp_app.app.router.lifespan_context(mcp_app.app):
+                    yield
 
     app = FastAPI(
         title="Gaitlogic Planner API",
@@ -168,4 +170,4 @@ def create_app() -> FastAPI:
     return app
 
 
-app = create_app()
+app = create_app(recover_ai_plans=True)

@@ -3,6 +3,8 @@ from datetime import date
 from planner_core.enums import AIPlanIntensityStyle, RaceDistance
 from server.schemas.ai_plan import AIPlanGenerateRequest
 from server.services.ai_plan_prompt import (
+    build_ai_plan_batch_prompt,
+    build_ai_plan_outline_prompt,
     build_ai_plan_system_prompt,
     build_ai_plan_user_prompt,
     build_prompt,
@@ -85,3 +87,46 @@ def test_build_prompt_keeps_system_and_user_parts() -> None:
     prompt = build_prompt(make_request())
     assert "你是 GaitLogic Planner 的 AI 跑步训练计划草稿生成器" in prompt
     assert "原始用户输入 JSON" in prompt
+
+
+def test_structured_prescription_prompt_has_no_legacy_contradiction() -> None:
+    req = make_request().model_copy(update={"require_structured_prescription": True})
+    sys_prompt = build_ai_plan_system_prompt()
+    assert '"prescription_version": "1.0"' in sys_prompt
+    assert '"structured_workout"' in sys_prompt
+
+    context_prompt = build_ai_plan_user_prompt(
+        req,
+        None,
+        {"runner_facts": {"training": {}}, "feasibility": []},
+    )
+    assert "只输出原有结构的 JSON" not in context_prompt
+    assert '"prescription_version":"1.0"' in context_prompt
+    assert "structured_workout" in context_prompt
+
+
+def test_outline_and_batch_prompts_include_boundary_and_structure_rules() -> None:
+    req = make_request().model_copy(update={"require_structured_prescription": True, "plan_weeks": 4})
+    outline_prompt = build_ai_plan_outline_prompt(req)
+    assert "outline_version" in outline_prompt
+    assert "weeks 数组长度必须严格等于 4" in outline_prompt
+
+    outline = {
+        "weeks": [
+            {"week_index": i, "block_name": f"Week {i+1}", "phase_name": "基础期", "focus": "有氧", "target_distance_km": 40, "high_intensity_days": []}
+            for i in range(4)
+        ]
+    }
+    batch_prompt = build_ai_plan_batch_prompt(
+        req,
+        None,
+        None,
+        None,
+        outline=outline,
+        week_indices=[0, 1],
+        forbid_first_day_high_intensity=False,
+        forbid_last_day_high_intensity=True,
+    )
+    assert "跨批安全红线" in batch_prompt
+    assert '"prescription_version":"1.0"' in batch_prompt
+    assert "structured_workout" in batch_prompt

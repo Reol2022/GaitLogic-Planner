@@ -9,6 +9,7 @@ from server.domain.structured_workout import WorkoutSpecification, PrescriptionT
 
 WEEKDAYS = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
 PLAN_TYPES = {'REC', 'E', 'LSD', 'M', 'T1', 'T2', 'I', 'R', 'Mixed'}
+AIPlanKnowledgeStatus = Literal["USED", "EMPTY", "UNAVAILABLE"]
 
 
 class AIPlanGenerateRequest(BaseModel):
@@ -140,6 +141,7 @@ class AIPlanDraftDetail(AIPlanDraftRead):
     plan_context: PlanContextRead | None = None
     prescription_validation: dict | None = None
     knowledge_references: list[dict] = Field(default_factory=list)
+    knowledge_retrieval_status: AIPlanKnowledgeStatus | None = None
 
 
 class AIPlanGenerateResponse(BaseModel):
@@ -147,11 +149,13 @@ class AIPlanGenerateResponse(BaseModel):
     draft_id: int
     title: str
     goal: str | None = None
+    target_race_name: str | None = None
     summary: str | None = None
     risk_notes: list[str] | None = None
     workouts: list[AIPlanDraftWorkoutRead]
     prescription_validation: dict | None = None
     knowledge_references: list[dict] = Field(default_factory=list)
+    knowledge_retrieval_status: AIPlanKnowledgeStatus | None = None
 
 
 class AIPlanApplyResponse(BaseModel):
@@ -181,3 +185,6 @@ class AIPlanJobRead(BaseModel):
     finished_at: datetime | None = None
     cached: bool = False
     model_name: str | None = None
+    progress_percent: int | None = None
+    progress_stage: str | None = None
+    progress_message: str | None = None

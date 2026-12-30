@@ -167,7 +167,12 @@ def build_plan_context(db: Session, user_id: int, payload: AIPlanGenerateRequest
             context.suggestions['recent_4w_avg_mileage_km'] = basis['recent_4w_avg_recorded_km']
     if payload:
         data = payload.model_dump(mode='json')
-        context.hard_constraints = {key: data[key] for key in ['training_goal_type','goal_description','target_distance','target_result','target_race_date','plan_start_date','plan_weeks','available_training_days_per_week','fixed_rest_days','daily_available_minutes','can_double_run','excluded_workout_types','require_structured_prescription']}
+        context.hard_constraints = {key: data[key] for key in [
+            'training_goal_type', 'goal_description', 'target_distance', 'target_result',
+            'target_race_name', 'target_race_date', 'include_pace_guidance', 'plan_start_date',
+            'plan_weeks', 'available_training_days_per_week', 'fixed_rest_days', 'daily_available_minutes',
+            'can_double_run', 'excluded_workout_types', 'require_structured_prescription',
+        ]}
         calendar = plan_calendar(payload.plan_start_date, payload.plan_weeks, payload.target_race_date)
         context.hard_constraints.update(plan_end_date=calendar.end.isoformat(), week_date_ranges=calendar.week_ranges)
         context.hard_constraints['excluded_workout_types'] = sorted(set(payload.excluded_workout_types + (context.soft_preferences.get('disabled_workout_types') or [])))

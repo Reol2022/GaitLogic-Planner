@@ -8,12 +8,34 @@ import type {
   AIPlanExportFormat,
   AIPlanGeneratePayload,
   AIPlanGenerateResult,
+  AIPlanJobRead,
   AIPlanQuota,
 } from "@/types/models";
 
 export function generateAIPlan(payload: AIPlanGeneratePayload) {
   return request.post<AIPlanGenerateResult>("/ai-plan/generate", payload, {
     timeout: 600000,
+    skipErrorMessage: true,
+  });
+}
+
+export function submitAIPlanJob(payload: AIPlanGeneratePayload) {
+  return request.post<AIPlanJobRead>("/ai-plan/jobs", payload, {
+    timeout: 30000,
+    skipErrorMessage: true,
+  });
+}
+
+export function getAIPlanJob(jobId: number) {
+  return request.get<AIPlanJobRead>(`/ai-plan/jobs/${jobId}`, {
+    timeout: 15000,
+    skipErrorMessage: true,
+  });
+}
+
+export function getLatestAIPlanJob() {
+  return request.get<AIPlanJobRead | null>("/ai-plan/jobs/latest", {
+    timeout: 15000,
     skipErrorMessage: true,
   });
 }

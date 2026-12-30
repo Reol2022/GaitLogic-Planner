@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from planner_core.config import get_settings
@@ -47,7 +48,14 @@ def get_or_create_admin_ai_settings(db: Session) -> AdminAISettings:
         max_tokens_cap=24000,
     )
     db.add(row)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        existing = db.get(AdminAISettings, SETTINGS_ROW_ID)
+        if existing is None:
+            raise
+        return existing
     db.refresh(row)
     return row
 

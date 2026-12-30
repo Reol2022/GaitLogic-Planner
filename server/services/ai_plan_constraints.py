@@ -7,7 +7,7 @@ import re
 from planner_core.utils.excel_parse import normalize_workout_main_type
 from server.common.exceptions import BadRequestError
 from server.schemas.ai_plan import AIPlanGenerateRequest, WEEKDAYS
-from server.domain.structured_workout import WorkoutSpecification, validate_prescription_totals
+from server.domain.structured_workout import TimeEnd, WorkoutSpecification, validate_prescription_totals
 from pydantic import ValidationError
 from server.services.ai_plan_context_service import _seconds
 from server.services.ai_plan_calendar import plan_calendar
@@ -63,9 +63,13 @@ def validate_plan_constraints(output: dict, request: AIPlanGenerateRequest, disa
                 reject('训练日期不属于请求的计划周。')
             kind = workout['main_type']
             km = workout.get('planned_distance_km')
-            if isinstance(km, bool) or not isinstance(km, (int, float)) or not isfinite(km) or not 0 <= km <= 100:
+            unestimated_distance = km is None and versioned and kind != 'Rest'
+            if unestimated_distance:
+                total_km = None
+            elif isinstance(km, bool) or not isinstance(km, (int, float)) or not isfinite(km) or not 0 <= km <= 100:
                 reject('训练距离必须是合理的有限非负数。')
-            total_km += km
+            elif total_km is not None:
+                total_km += km
             raw_structure = workout.get('structured_workout')
             if kind == 'Rest' and raw_structure is not None:
                 reject('休息日不能包含跑步处方。')
@@ -74,12 +78,20 @@ def validate_plan_constraints(output: dict, request: AIPlanGenerateRequest, disa
             if kind != 'Rest' and raw_structure is None:
                 totals_for_week.append(None)
             if raw_structure is not None:
+                claimed_duration = workout.get('planned_duration_minutes')
                 try:
                     spec = WorkoutSpecification.model_validate(raw_structure)
                     totals = validate_prescription_totals(spec,claimed_distance_km=km,
-                        claimed_duration_minutes=workout.get('planned_duration_minutes'),require_bounded_estimate=versioned)
+                        claimed_duration_minutes=claimed_duration,require_bounded_estimate=versioned)
                 except (ValidationError,ValueError,TypeError):
                     reject('结构化热身、主课、恢复、放松、距离或时长不一致。')
+                if unestimated_distance and (totals.distance_m.kind != 'UNKNOWN'
+                        or not all(isinstance(step.end, TimeEnd) for step in spec.expanded_steps())):
+                    reject('仅距离确实无法估算且所有分段都有明确时长的课程允许留空。')
+                if unestimated_distance and claimed_duration is not None and abs(
+                    float(claimed_duration) * 60 - totals.duration_s.lower
+                ) > .01:
+                    reject('纯定时课程的声明时长必须等于结构化分段时长。')
                 if versioned and kind in {'REC','E','LSD','M'} and any(
                     step.kind == 'RUN' and step.intensity_zone in {'T1','T2','I','R'}
                     for step in spec.expanded_steps()
@@ -158,7 +170,10 @@ def validate_plan_constraints(output: dict, request: AIPlanGenerateRequest, disa
         if len(training_days) > request.available_training_days_per_week:
             reject('超过每周可训练天数。')
         summary = week.get('planned_distance_km')
-        if isinstance(summary,bool) or not isinstance(summary,(int,float)) or not isfinite(summary) or abs(total_km-summary) > .1:
+        if total_km is None:
+            if summary is not None:
+                reject('课程距离未估算时，周总距离也必须留空。')
+        elif isinstance(summary,bool) or not isinstance(summary,(int,float)) or not isfinite(summary) or abs(total_km-summary) > .1:
             reject('周跑量与每日明细不一致。')
     for day, items in by_day.items():
         if len(items) > (2 if request.can_double_run else 1) or (len(items)>1 and any(item['main_type']=='Rest' for item in items)):

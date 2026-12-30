@@ -56,7 +56,7 @@ def users(db):
 
 @pytest.fixture
 def provider(monkeypatch):
-    runtime=SimpleNamespace(ai_model='synthetic-model',ai_base_url='https://example.invalid',ai_plan_daily_limit=8,ai_plan_cooldown_seconds=0,temperature=.2,top_p=.9)
+    runtime=SimpleNamespace(ai_model='synthetic-model',ai_base_url='https://example.invalid',ai_timeout_seconds=120,ai_plan_daily_limit=8,ai_plan_cooldown_seconds=0,temperature=.2,top_p=.9)
     monkeypatch.setattr(service,'get_effective_ai_settings',lambda db:runtime)
     calls=[]
     def call(*args):calls.append({'called':True});return service.DeepSeekResult(content=json.dumps(output()),input_tokens=100,output_tokens=200,total_tokens=300)

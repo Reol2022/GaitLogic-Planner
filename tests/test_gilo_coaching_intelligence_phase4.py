@@ -63,6 +63,12 @@ def race(identifier,days_ago,meters,seconds,kind="race",quality="valid"):
         ignored_at=None,data_quality=quality,distance_m=meters,elapsed_time_seconds=seconds)
 
 
+def observed_plan_context():
+    return {"runner_facts": {"runner_ability": project_ability([
+        race(90, 14, 10000, 2200), race(91, 8, 10000, 2230),
+    ], DAY)}}
+
+
 def test_historic_peak_does_not_become_current_or_overwrite_pb():
     assessment=project_ability([race(1,300,10000,1800),race(2,20,10000,2200),
         race(3,40,5000,1100),race(4,1,10000,1600,"training"),race(5,2,10000,1400,quality="invalid")],DAY,
@@ -94,7 +100,7 @@ def test_quality_five_km_and_recovery_count_are_calculated():
     assert summary.quality_distance_m.lower==5000
     assert summary.recovery_steps==2 and summary.run_steps==3
     assert {zone.zone:zone.distance_m.lower for zone in summary.zones}=={"E":3000,"T2":5000,"REC":800}
-    valid=validate_generated_plan(versioned_plan(),request())
+    valid=validate_generated_plan(versioned_plan(),request(),plan_context=observed_plan_context())
     metrics=valid["prescription_validation"]["weeks"][0]
     assert metrics["planned_quality_distance_km"]==5
     assert metrics["training_days"]==metrics["training_sessions"]==2
@@ -230,6 +236,7 @@ def test_time_distribution_and_session_counts_cannot_masquerade_as_distance_rati
 def test_new_client_requires_structured_plan_while_legacy_remains_compatible():
     with pytest.raises(AIPlanOutputError,match="结构化训练处方"):
         validate_generated_plan(output(),request(require_structured_prescription=True))
-    checked=validate_generated_plan(versioned_plan(),request(require_structured_prescription=True))
+    checked=validate_generated_plan(versioned_plan(),request(require_structured_prescription=True),
+                                    plan_context=observed_plan_context())
     assert checked["prescription_validation"]["status"]=="STRUCTURED_CHECKED"
     assert validate_generated_plan(output(),request())["prescription_validation"]["status"]=="PARTIAL_UNSTRUCTURED"

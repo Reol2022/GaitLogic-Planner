@@ -373,6 +373,18 @@ class Settings(BaseSettings):
     ai_plan_generation_timeout_seconds: int | None = Field(
         default=None, ge=10, le=270, validation_alias="AI_PLAN_GENERATION_TIMEOUT_SECONDS"
     )
+    ai_plan_generation_thinking_mode: Literal["disabled", "enabled", "inherit"] = Field(
+        default="disabled", validation_alias="AI_PLAN_GENERATION_THINKING_MODE"
+    )
+    ai_plan_parallel_generation_enabled: bool = Field(
+        default=True, validation_alias="AI_PLAN_PARALLEL_GENERATION_ENABLED"
+    )
+    ai_plan_parallel_weeks_per_batch: int = Field(
+        default=2, ge=1, le=4, validation_alias="AI_PLAN_PARALLEL_WEEKS_PER_BATCH"
+    )
+    ai_plan_parallel_max_workers: int = Field(
+        default=4, ge=1, le=6, validation_alias="AI_PLAN_PARALLEL_MAX_WORKERS"
+    )
     provider_task_max_retries: int = Field(
         default=1, ge=0, le=2, validation_alias="PROVIDER_TASK_MAX_RETRIES"
     )

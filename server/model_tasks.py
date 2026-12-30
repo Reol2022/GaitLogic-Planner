@@ -120,12 +120,19 @@ def task_model_profile(settings: Settings, task_type: ModelTaskType) -> TaskMode
             persist_reasoning=settings.plan_design_reasoning_persistence_enabled,
             **common,
         )
+    plan_thinking = (
+        True
+        if settings.ai_plan_generation_thinking_mode == "enabled"
+        else settings.coach_agent_thinking_mode == "enabled"
+        if settings.ai_plan_generation_thinking_mode == "inherit"
+        else False
+    )
     return TaskModelProfile(
         profile_name="plan_reasoning",
         task_type=task_type,
         model=settings.ai_plan_generation_model or settings.deepseek_model,
-        thinking_enabled=settings.coach_agent_thinking_mode == "enabled",
-        reasoning_effort="high" if settings.coach_agent_thinking_mode == "enabled" else None,
+        thinking_enabled=plan_thinking,
+        reasoning_effort="high" if plan_thinking else None,
         max_output_tokens=settings.ai_plan_generation_max_output_tokens,
         request_timeout_seconds=settings.ai_plan_generation_timeout_seconds or min(settings.deepseek_timeout_seconds, 270),
         **common,

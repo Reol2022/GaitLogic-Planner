@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from planner_core.database.models import (
@@ -174,12 +174,13 @@ def get_onboarding_status(db: Session, user_id: int) -> OnboardingStatusRead:
         .limit(1)
     )
 
-    active_job_cutoff = datetime.utcnow() - timedelta(minutes=ACTIVE_JOB_WINDOW_MINUTES)
+    active_job_cutoff = func.timestampadd(text("MINUTE"), -ACTIVE_JOB_WINDOW_MINUTES, func.now())
     active_job_id = db.scalar(
         select(AIPlanJob.id)
         .where(
             AIPlanJob.user_id == user_id,
             AIPlanJob.status.in_([AIPlanJobStatus.pending, AIPlanJobStatus.running]),
+            AIPlanJob.input_json["usage_type"].as_string().is_(None),
             AIPlanJob.created_at >= active_job_cutoff,
         )
         .order_by(AIPlanJob.created_at.desc(), AIPlanJob.id.desc())

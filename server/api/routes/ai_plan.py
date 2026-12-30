@@ -34,19 +34,31 @@ def assess_plan_context(payload: AIPlanGenerateRequest, db: Session = Depends(ge
     return build_plan_context(db, current_user.id, payload)
 
 
+def _draft_knowledge(draft) -> dict:
+    output = draft.job.output_json if draft.job and draft.job.user_id == draft.user_id else None
+    if not isinstance(output, dict):
+        output = {}
+    retrieval_status = output.get("knowledge_retrieval_status")
+    refs = output.get("knowledge_references")
+    return {
+        "knowledge_retrieval_status": retrieval_status if retrieval_status in ("USED", "EMPTY", "UNAVAILABLE") else None,
+        "knowledge_references": refs if isinstance(refs, list) else [],
+    }
+
+
 def to_generate_response(draft) -> AIPlanGenerateResponse:
     rows,validation = ai_plan_service.draft_prescriptions(draft)
-    refs = ((draft.job.output_json or {}).get("knowledge_references") or []) if draft.job else []
     return AIPlanGenerateResponse(
         job_id=draft.job_id,
         draft_id=draft.id,
         title=draft.title,
         goal=draft.goal,
+        target_race_name=draft.target_race_name,
         summary=draft.summary,
         risk_notes=draft.risk_notes or [],
         workouts=rows,
         prescription_validation=validation,
-        knowledge_references=refs if isinstance(refs, list) else [],
+        **_draft_knowledge(draft),
     )
 
 
@@ -110,10 +122,7 @@ def get_ai_plan_draft(
     saved_context = (draft.job.input_json or {}).get('plan_context') if draft.job and draft.job.user_id == current_user.id else None
     if saved_context:
         result.plan_context = PlanContextRead.model_validate(saved_context)
-    saved_refs = ((draft.job.output_json or {}).get('knowledge_references') or []) if draft.job and draft.job.user_id == current_user.id else []
-    if isinstance(saved_refs, list):
-        result.knowledge_references = saved_refs
-    return result
+    return result.model_copy(update=_draft_knowledge(draft))
 
 
 @router.get("/drafts/{draft_id}/export")

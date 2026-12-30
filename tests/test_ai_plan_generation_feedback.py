@@ -56,6 +56,80 @@ def test_prompt_has_exact_calendar_and_required_output_fields():
     assert '最后一周' in system
 
 
+@pytest.mark.parametrize("structured_context", [False, True])
+def test_plan_prompt_carries_the_race_name_and_explicit_pace_choice(structured_context):
+    context = {"hard_constraints": {}} if structured_context else None
+    payload = request(target_race_name="合成目标赛事", include_pace_guidance=False)
+    prompt = build_ai_plan_user_prompt(payload, plan_context=context)
+    contract = json.loads(next(line.split("：", 1)[1] for line in prompt.splitlines() if line.startswith("服务端输出契约：")))
+    assert contract["target_race_name"] == "合成目标赛事"
+    assert contract["include_pace_guidance"] is False
+
+
+@pytest.mark.parametrize("provider_name", [None, "模型改写的赛事"])
+def test_generated_race_name_is_the_submitted_name(provider_name):
+    data = output()
+    if provider_name is not None:
+        data["target_race_name"] = provider_name
+    validated = service.validate_generated_plan(json.dumps(data), request(target_race_name="合成目标赛事"))
+    assert validated["target_race_name"] == "合成目标赛事"
+
+
+def test_pace_off_timed_workout_can_have_unestimated_distance():
+    data = output()
+    data["prescription_version"] = "1.0"
+    week = data["weeks"][0]
+    week["planned_distance_km"] = None
+    week["workouts"] = [{
+        **week["workouts"][0],
+        "planned_content": "轻松跑 30 分钟",
+        "planned_distance_km": None,
+        "planned_duration_minutes": 30,
+        "target_pace_text": "",
+        "structured_workout": {
+            "name": "合成轻松跑",
+            "steps": [{"kind": "RUN", "end": {"kind": "TIME", "seconds": 1800}, "intensity_zone": "E"}],
+        },
+    }]
+    payload = request(include_pace_guidance=False, require_structured_prescription=True, daily_available_minutes={"周二": 30})
+    checked = service.validate_generated_plan(json.dumps(data), payload)
+    workout = checked["weeks"][0]["workouts"][0]
+    assert workout["planned_distance_km"] is None and workout["target_pace_text"] == ""
+    assert checked["prescription_validation"]["weeks"][0]["distance_kind"] == "UNKNOWN"
+    row = week["workouts"][0]
+    row["structured_workout"]["steps"][0]["end"]["seconds"] = 1860
+    with pytest.raises(service.AIPlanOutputError, match="结构化分段时长"):
+        service.validate_generated_plan(json.dumps(data), payload)
+    row["planned_duration_minutes"] = 31
+    with pytest.raises(service.AIPlanOutputError, match="超过每日可用训练时间"):
+        service.validate_generated_plan(json.dumps(data), payload)
+
+
+def test_pace_off_never_persists_a_structured_pace_target():
+    data = output()
+    row = data["weeks"][0]["workouts"][0]
+    row["target_pace_text"] = ""
+    row["structured_workout"] = {
+        "name": "合成轻松跑",
+        "steps": [{
+            "kind": "RUN",
+            "end": {"kind": "DISTANCE", "meters": round(row["planned_distance_km"] * 1000)},
+            "target": {"kind": "PACE_RANGE", "fastest_seconds_per_km": 350, "slowest_seconds_per_km": 390},
+            "intensity_zone": "E",
+        }],
+    }
+    with pytest.raises(service.AIPlanOutputError, match="配速"):
+        service.validate_generated_plan(json.dumps(data), request(include_pace_guidance=False))
+
+
+@pytest.mark.parametrize("text", ["轻松跑，约 5:30/km", "轻松跑，配速 5:30"])
+def test_pace_off_rejects_numeric_pace_in_prose(text):
+    data = output()
+    data["weeks"][0]["workouts"][0]["focus_note"] = text
+    with pytest.raises(service.AIPlanOutputError, match="配速"):
+        service.validate_generated_plan(json.dumps(data), request(include_pace_guidance=False))
+
+
 def test_missing_request_metadata_is_filled_without_changing_workouts():
     data=output();original=deepcopy(data['weeks'])
     for field in ['target_distance','start_date','end_date','target_race_date','target_result']:data.pop(field)
@@ -163,7 +237,7 @@ def test_generation_orchestration_saves_partial_week_and_charges_only_success(mo
     job=SimpleNamespace(id=1,user_id=123)
     quota=SimpleNamespace(used_count=0,last_generated_at=None)
     db=SimpleNamespace(rollback=lambda:None,get=lambda *args:job,commit=lambda:None)
-    runtime=SimpleNamespace(ai_model='synthetic',ai_base_url='https://example.invalid',ai_plan_daily_limit=5,
+    runtime=SimpleNamespace(ai_model='synthetic',ai_base_url='https://example.invalid',ai_timeout_seconds=120,ai_plan_daily_limit=5,
                             ai_plan_cooldown_seconds=0,temperature=.2,top_p=.9)
     monkeypatch.setattr(service,'get_effective_ai_settings',lambda db:runtime)
     monkeypatch.setattr(service,'get_or_create_preference',lambda *args:None)
@@ -187,7 +261,12 @@ def test_generation_orchestration_saves_partial_week_and_charges_only_success(mo
 def test_plan_sdk_budget_and_truncated_retry(monkeypatch, weeks, effort, budgets):
     import openai
     from planner_core.config import Settings
-    cfg = Settings(_env_file=None, COACH_AGENT_THINKING_MODE="enabled", AI_PLAN_GENERATION_TIMEOUT_SECONDS=260)
+    cfg = Settings(
+        _env_file=None,
+        COACH_AGENT_THINKING_MODE="enabled",
+        AI_PLAN_GENERATION_THINKING_MODE="enabled",
+        AI_PLAN_GENERATION_TIMEOUT_SECONDS=260,
+    )
     monkeypatch.setattr(service, "get_settings", lambda: cfg)
     calls = []
     class SDK:
@@ -203,7 +282,7 @@ def test_plan_sdk_budget_and_truncated_retry(monkeypatch, weeks, effort, budgets
             msg = SimpleNamespace(content="{}" if len(calls)==2 else "", reasoning_content="private-marker")
             return SimpleNamespace(choices=[SimpleNamespace(message=msg, finish_reason="length" if len(calls)==1 else "stop")])
     monkeypatch.setattr(openai, "OpenAI", SDK)
-    monkeypatch.setattr(service, "validate_generated_plan", lambda *args: {})
+    monkeypatch.setattr(service, "validate_generated_plan", lambda *args, **kwargs: {})
     runtime = SimpleNamespace(ai_api_key="fake", ai_base_url="https://example.invalid", ai_model="deepseek-v4-flash", ai_timeout_seconds=120)
     service.generate_validated_plan("s", "u", SimpleNamespace(plan_weeks=weeks), runtime)
     assert [c["max_tokens"] for c in calls] == budgets
@@ -223,3 +302,14 @@ def test_plan_timeout_and_truncation_share_retry_limit(monkeypatch):
     with pytest.raises(service.AIPlanOutputError) as error:
         service.generate_validated_plan("s", "u", request(), SimpleNamespace())
     assert error.value.category=="OUTPUT_TRUNCATED" and len(calls)==2
+
+
+def test_plan_generation_thinking_defaults_disabled_even_when_coach_enabled():
+    from planner_core.config import Settings
+    from server.model_tasks import generation_profile
+
+    cfg = Settings(_env_file=None, COACH_AGENT_THINKING_MODE="enabled")
+    profile = generation_profile(cfg, 8, 120)
+    assert profile.thinking_enabled is False
+    assert profile.reasoning_effort is None
+    assert profile.request_timeout_seconds == 120

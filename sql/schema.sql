@@ -604,11 +604,15 @@ CREATE TABLE IF NOT EXISTS `ai_plan_job` (
   `output_tokens` INT NULL,
   `total_tokens` INT NULL,
   `finished_at` DATETIME NULL,
+  `async_attempts` INT NULL,
+  `lease_token` VARCHAR(32) NULL,
+  `lease_until` DATETIME NULL,
   `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   KEY `ix_ai_plan_job_user_id` (`user_id`),
   KEY `ix_ai_plan_job_user_prompt` (`user_id`, `prompt_hash`),
+  KEY `ix_ai_plan_job_status_lease` (`status`, `lease_until`),
   CONSTRAINT `fk_ai_plan_job_user_id`
     FOREIGN KEY (`user_id`) REFERENCES `user_account` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

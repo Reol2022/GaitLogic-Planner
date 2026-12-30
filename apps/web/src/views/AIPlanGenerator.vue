@@ -3,14 +3,37 @@
     <Transition name="generation-mask">
       <div v-if="generating" class="generation-overlay" role="status" aria-live="polite">
         <div class="generation-panel">
-          <div class="generation-spinner" />
-          <div class="generation-copy">
-            <h3>正在生成课表草稿</h3>
-            <p>{{ generationStatusText }}</p>
+          <div class="generation-header">
+            <div class="generation-copy">
+              <h3>正在生成课表草稿</h3>
+              <p class="generation-elapsed">已用时 {{ elapsedSeconds }} 秒</p>
+            </div>
+            <strong class="generation-percent">{{ displayProgress }}%</strong>
+          </div>
+          <div
+            class="generation-progress-track"
+            role="progressbar"
+            :aria-valuenow="displayProgress"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            :aria-label="generationStatusText"
+          >
+            <div class="generation-progress-fill" :style="{ width: `${displayProgress}%` }" />
+          </div>
+          <p class="generation-stage-text">{{ generationStatusText }}</p>
+          <div class="generation-steps" aria-label="生成阶段">
+            <div
+              v-for="stage in generationStages"
+              :key="stage.key"
+              class="generation-step"
+              :class="{ 'is-done': isStageDone(stage.key), 'is-active': isStageActive(stage.key) }"
+            >
+              <span class="generation-step-dot" />
+              <span>{{ stage.label }}</span>
+            </div>
           </div>
           <div class="generation-meta">
-            <span>等待服务端返回</span>
-            <span>本接口暂不返回逐阶段进度，请勿重复提交</span>
+            <span>任务在服务端异步执行，完成后自动打开草稿预览</span>
           </div>
         </div>
       </div>
@@ -26,28 +49,80 @@
       </template>
     </PageHeader>
 
-    <section class="panel plan-context-panel" aria-label="自动获取训练基础">
-      <div class="panel-head"><div><h3>自动获取训练基础</h3><p>读取系统中已有记录，不会重新请求 Garmin；数据不会自动覆盖你填写的表单。</p></div><el-button :loading="contextLoading" :disabled="generating" @click="loadRunnerContext">{{ planContext ? '重新获取' : '获取训练基础' }}</el-button></div>
+    <section class="panel plan-context-panel" aria-label="训练基础">
+      <div class="context-bar">
+        <div class="context-title-group">
+          <h3>训练基础</h3>
+          <span v-if="planContext" class="context-meta-inline">
+            统计截至 {{ planContext.as_of_date }} · 同步：{{ formatSyncStatus(planContext.runner_facts.last_sync_status) }}
+          </span>
+        </div>
+        <div class="context-bar-actions">
+          <el-button
+            v-if="planContext"
+            size="small"
+            :disabled="!Object.keys(acceptedMileage(planContext)).length || generating"
+            @click="acceptContextMileage"
+          >
+            采用统计跑量到表单
+          </el-button>
+          <el-button
+            v-if="previousMileageSnapshot"
+            size="small"
+            link
+            type="primary"
+            :disabled="generating"
+            @click="restorePreviousMileage"
+          >
+            恢复填前数值
+          </el-button>
+          <el-button size="small" :loading="contextLoading" :disabled="generating" @click="loadRunnerContext">
+            {{ planContext ? "重新获取" : "获取训练基础" }}
+          </el-button>
+        </div>
+      </div>
       <template v-if="planContext">
         <div class="context-metrics">
-          <div><span>近4周平均已记录跑量</span><strong>{{ trainingBasis?.recent_4w_avg_recorded_km ?? '未知' }} km/周</strong></div>
-          <div><span>训练频率（按训练日）</span><strong>{{ trainingBasis?.training_days_per_week_28d ?? '未知' }} 天/周</strong></div>
-          <div><span>最长单条活动</span><strong>{{ trainingBasis?.longest_recorded_activity?.distance_km ?? '未知' }} km</strong></div>
-          <div><span>近28天已完成记录</span><strong>{{ trainingBasis?.recent_28d_record_count ?? '未知' }} 条</strong></div>
+          <div><span>近4周均跑量</span><strong>{{ trainingBasis?.recent_4w_avg_recorded_km ?? "未知" }} km/周</strong></div>
+          <div><span>训练频率</span><strong>{{ trainingBasis?.training_days_per_week_28d ?? "未知" }} 天/周</strong></div>
+          <div><span>最长单次</span><strong>{{ trainingBasis?.longest_recorded_activity?.distance_km ?? "未知" }} km</strong></div>
+          <div><span>近28天记录</span><strong>{{ trainingBasis?.recent_28d_record_count ?? "未知" }} 条</strong></div>
         </div>
-        <p class="form-help">统计截至 {{ planContext.as_of_date }}（{{ planContext.timezone }}）；日志更新 {{ trainingBasis?.last_record_updated_at || '未知' }}；最近成功同步 {{ planContext.runner_facts.last_sync_at || '未知' }}；最近同步状态 {{ planContext.runner_facts.last_sync_status || '未知' }}。</p>
-        <p v-for="item in planContext.runner_facts.performances || []" :key="item.distance+item.updated_at" class="form-help">已保存的用户自述成绩：{{ item.distance }} · {{ formatResult(item.result_seconds) }}（并非 Garmin 验证比赛成绩）</p>
-        <p v-if="!planContext.runner_facts.performances?.length" class="form-help">暂无可用成绩；可以在表单中补充自述成绩。</p>
-        <p v-if="!trainingBasis?.complete_for_recorded_data || trainingBasis?.recent_4w_avg_recorded_km === null" class="context-warning">训练基础部分缺失：未记录周不按零处理，待关联或缺失距离不用于完整跑量推断。</p>
-        <p v-if="planContext.runner_facts.recovery?.missing_fields?.length" class="form-help">恢复缺口：{{ planContext.runner_facts.recovery.missing_fields.join('、') }}。缺少单项指标不等于无法制定计划。</p>
-        <details><summary>查看来源与统计限制</summary><p v-for="text in trainingBasis?.limitations || []" :key="text" class="form-help">{{ text }}</p></details>
-        <div class="context-actions">
-          <el-button :disabled="!Object.keys(acceptedMileage(planContext)).length || generating" @click="acceptContextMileage">采用统计跑量到表单</el-button>
-          <el-button v-if="previousMileageSnapshot" link type="primary" :disabled="generating" @click="restorePreviousMileage">恢复填前数值</el-button>
+        <p v-if="!trainingBasis?.complete_for_recorded_data || trainingBasis?.recent_4w_avg_recorded_km === null" class="context-warning context-warning-compact">
+          训练基础部分缺失：未记录周不按零处理，待关联或缺失距离不用于完整跑量推断。
+        </p>
+        <div class="context-footer">
+          <el-checkbox v-model="form.use_training_context" :disabled="generating">
+            生成时结合已有训练数据
+          </el-checkbox>
+          <details class="context-details">
+            <summary>查看数据详情与统计限制</summary>
+            <div class="context-details-body">
+              <p class="form-help">
+                日志更新：{{ formatContextTimestamp(trainingBasis?.last_record_updated_at) }} ·
+                最近成功同步：{{ formatContextTimestamp(planContext.runner_facts.last_sync_at) }} ·
+                同步状态：{{ formatSyncStatus(planContext.runner_facts.last_sync_status) }}
+              </p>
+              <p v-for="item in planContext.runner_facts.performances || []" :key="item.distance + item.updated_at" class="form-help">
+                已保存自述成绩：{{ formatDistanceLabel(item.distance) }} · {{ formatResult(item.result_seconds) }}（非设备验证比赛成绩）
+              </p>
+              <p v-if="!planContext.runner_facts.performances?.length" class="form-help">暂无已保存成绩，可在表单中补充自述成绩。</p>
+              <p v-if="planContext.runner_facts.recovery?.missing_fields?.length" class="form-help">
+                恢复缺口：{{ planContext.runner_facts.recovery.missing_fields.map(formatRecoveryField).join("、") }}。缺少单项指标不影响制定计划。
+              </p>
+              <p v-for="text in trainingBasis?.limitations || []" :key="text" class="form-help">{{ text }}</p>
+            </div>
+          </details>
         </div>
       </template>
-      <p v-else-if="contextError" class="context-warning">{{ contextError }}。仍可手动填写；关闭“结合已有训练数据”后可使用纯表单生成。</p>
-      <el-checkbox v-model="form.use_training_context" :disabled="generating">生成时结合已有训练数据（重新读取，不用旧快照覆盖手动表单）</el-checkbox>
+      <template v-else>
+        <p v-if="contextError" class="context-warning context-warning-compact">{{ contextError }}。仍可手动填写；关闭“生成时结合已有训练数据”后可使用纯表单生成。</p>
+        <div class="context-footer">
+          <el-checkbox v-model="form.use_training_context" :disabled="generating">
+            生成时结合已有训练数据
+          </el-checkbox>
+        </div>
+      </template>
       <div v-if="assessment" class="context-assessment"><h4>生成前检查</h4><p v-for="issue in assessment.feasibility" :key="issue.code" :class="{'context-warning':issue.severity==='error'}">{{ issue.message }}</p></div>
     </section>
 
@@ -313,10 +388,18 @@
               <span><b>目标</b>{{ currentDraft.target_race_name || currentDraft.goal || "-" }} {{ currentDraft.target_result || "" }}</span>
               <span><b>周期</b>{{ currentDraft.start_date || "-" }} 至 {{ currentDraft.end_date || "-" }}</span>
               <span><b>总周期</b>{{ groupedWorkouts.length }} 周</span>
-              <span><b>第一周跑量</b>{{ firstWeekDistance }} km</span>
+              <span><b>第一周跑量</b>{{ firstWeekDistance }}</span>
               <span><b>关键课</b>{{ firstWeekKeyWorkoutCount }} 次/首周</span>
               <span><b>风格</b>{{ intensityStyleLabel }}</span>
             </div>
+            <el-alert
+              v-if="currentDraft.knowledge_retrieval_status === 'UNAVAILABLE' || currentDraft.knowledge_retrieval_status === 'EMPTY'"
+              type="info"
+              :closable="false"
+              :title="currentDraft.knowledge_retrieval_status === 'UNAVAILABLE'
+                ? '训练知识暂时不可用，本次草稿仍按计划规则生成。'
+                : '本次检索未找到适用的训练知识，草稿仍按计划规则生成。'"
+            />
             <el-alert
               v-if="currentDraft.risk_notes?.length"
               type="warning"
@@ -331,8 +414,8 @@
               ? '已校验结构化分段和数值，强度为计划区间。'
               : '部分训练只有文字处方，分段和强度分布尚无法完整核对。' }}</p>
             <p v-for="(week,index) in currentDraft.prescription_validation.weeks" :key="index">
-              {{ week.block_name || '第 ' + (index + 1) + ' 周' }} · {{ week.planned_distance_km }} km
-              {{ week.distance_kind === 'ESTIMATED' ? '（估算区间 ' + week.distance_bounds_km?.join('–') + ' km）' : week.distance_kind === 'UNKNOWN' ? '（分段待核对）' : '' }} ·
+              {{ week.block_name || '第 ' + (index + 1) + ' 周' }} · {{ week.planned_distance_km == null ? '距离未估算' : week.planned_distance_km + ' km' }}
+              {{ week.distance_kind === 'ESTIMATED' ? '（估算区间 ' + week.distance_bounds_km?.join('–') + ' km）' : week.distance_kind === 'UNKNOWN' && week.planned_distance_km != null ? '（分段待核对）' : '' }} ·
               {{ week.training_days }} 天 / {{ week.training_sessions }} 次 ·
               质量课分段 {{ week.planned_quality_distance_km === null ? '待核对' : week.planned_quality_distance_km + ' km' }}
             </p>
@@ -426,7 +509,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { Download } from "@element-plus/icons-vue";
@@ -435,19 +518,35 @@ import { formatSecondsToInput, parseFlexibleDuration } from "@/utils/durationFor
 import {
   applyAIPlanDraft,
   exportAIPlanDraft,
-  generateAIPlan,
   getAIPlanDraftDetail,
   getAIPlanDrafts,
+  getAIPlanJob,
   getAIPlanQuota,
+  getLatestAIPlanJob,
   rejectAIPlanDraft,
   getAIPlanContext,
   assessAIPlanContext,
+  submitAIPlanJob,
 } from "@/api/aiPlan";
 import { validateAiPlanDraft } from "@/api/ruleLoop";
 import { trackUsageEvent } from "@/api/usageEvents";
-import type { AIPlanDraft, AIPlanExportFormat, AIPlanGeneratePayload, AIPlanQuota, RaceDistance } from "@/types/models";
+import type {
+  AIPlanDraft,
+  AIPlanExportFormat,
+  AIPlanGeneratePayload,
+  AIPlanJobRead,
+  AIPlanQuota,
+  RaceDistance,
+} from "@/types/models";
 import { statusLabel } from "@/utils/statusLabels";
-import {acceptedMileage,mileageSource} from '@/utils/planContext';
+import {
+  acceptedMileage,
+  formatContextTimestamp,
+  formatDistanceLabel,
+  formatRecoveryField,
+  formatSyncStatus,
+  mileageSource,
+} from "@/utils/planContext";
 import {aiPlanCalendar} from '@/utils/aiPlanCalendar';
 import type {PlanContext} from '@/types/planContext';
 
@@ -579,10 +678,48 @@ const drafts = ref<AIPlanDraft[]>([]);
 const currentDraft = ref<AIPlanDraft | null>(null);
 const generating = ref(false);
 const generationError = ref("");
-const assessing=ref(false);
+const assessing = ref(false);
 const applying = ref(false);
 const loadingDrafts = ref(false);
+const displayProgress = ref(0);
+const elapsedSeconds = ref(0);
+const currentJobStage = ref("queued");
+const currentJobMessage = ref("正在准备训练基础与约束条件");
 let generationStartedAt = 0;
+let pollTimer: number | null = null;
+let elapsedTimer: number | null = null;
+let smoothTimer: number | null = null;
+let activeJobId: number | null = null;
+let consecutivePollErrors = 0;
+let serverProgressCap = 20;
+let disposed = false;
+
+const generationStages = [
+  { key: "prepare", label: "准备基础" },
+  { key: "outline", label: "规划骨架" },
+  { key: "weeks", label: "生成课表" },
+  { key: "validate", label: "校验保存" },
+] as const;
+
+function stageOrderForKey(stage: string): number {
+  if (stage === "queued" || stage === "preparing" || stage === "retrieving_knowledge") return 0;
+  if (stage === "designing_outline") return 1;
+  if (stage === "generating_weeks") return 2;
+  if (stage === "validating" || stage === "saving" || stage === "completed") return 3;
+  return 0;
+}
+
+function isStageDone(key: (typeof generationStages)[number]["key"]): boolean {
+  if (currentJobStage.value === "completed") return true;
+  const idx = generationStages.findIndex((item) => item.key === key);
+  return stageOrderForKey(currentJobStage.value) > idx;
+}
+
+function isStageActive(key: (typeof generationStages)[number]["key"]): boolean {
+  if (currentJobStage.value === "completed") return false;
+  const idx = generationStages.findIndex((item) => item.key === key);
+  return stageOrderForKey(currentJobStage.value) === idx;
+}
 
 const groupedWorkouts = computed(() => {
   const map = new Map<string, NonNullable<AIPlanDraft["workouts"]>>();
@@ -596,9 +733,11 @@ const groupedWorkouts = computed(() => {
 });
 const firstWeekGroup = computed(() => groupedWorkouts.value[0] || null);
 const restWeekGroups = computed(() => groupedWorkouts.value.slice(1));
-const firstWeekDistance = computed(() =>
-  (firstWeekGroup.value?.items || []).reduce((sum, item) => sum + Number(item.planned_distance_km || 0), 0).toFixed(1),
-);
+const firstWeekDistance = computed(() => {
+  const items = firstWeekGroup.value?.items || [];
+  if (items.some((item) => item.planned_distance_km == null)) return "距离未估算";
+  return items.reduce((sum, item) => sum + Number(item.planned_distance_km || 0), 0).toFixed(1) + " km";
+});
 const firstWeekKeyWorkoutCount = computed(() =>
   (firstWeekGroup.value?.items || []).filter((item) =>
     ["tempo", "interval_speed", "mixed"].includes(item.main_type_normalized),
@@ -615,7 +754,7 @@ const raceGapText = computed(() => calendar.value.summary);
 const dateConstraintError = computed(() => calendar.value.error);
 
 const generationStatusText = computed(() => {
-  return "训练基础与约束已准备，正在等待模型生成与服务端校验结果。";
+  return currentJobMessage.value || "正在准备训练基础与约束条件";
 });
 
 function parseLocalDate(value: string) {
@@ -667,43 +806,202 @@ async function loadAll() {
   await Promise.all([loadQuota(), loadDrafts()]);
 }
 
+function clearGenerationTimers() {
+  if (pollTimer !== null) {
+    window.clearTimeout(pollTimer);
+    pollTimer = null;
+  }
+  if (elapsedTimer !== null) {
+    window.clearInterval(elapsedTimer);
+    elapsedTimer = null;
+  }
+  if (smoothTimer !== null) {
+    window.clearInterval(smoothTimer);
+    smoothTimer = null;
+  }
+}
+
+function startProgressTimers(initialStartedAt: number) {
+  clearGenerationTimers();
+  generationStartedAt = initialStartedAt;
+  elapsedSeconds.value = Math.max(0, Math.floor((Date.now() - initialStartedAt) / 1000));
+  elapsedTimer = window.setInterval(() => {
+    elapsedSeconds.value = Math.max(0, Math.floor((Date.now() - generationStartedAt) / 1000));
+  }, 1000);
+  smoothTimer = window.setInterval(() => {
+    if (!generating.value) return;
+    if (displayProgress.value < Math.min(95, serverProgressCap)) {
+      displayProgress.value = Math.min(95, displayProgress.value + 1);
+    }
+  }, 850);
+}
+
+function applyJobProgress(job: AIPlanJobRead) {
+  const stage = job.progress_stage || (job.status === "pending" ? "queued" : job.status === "success" ? "completed" : "preparing");
+  currentJobStage.value = stage;
+  if (job.progress_message) {
+    currentJobMessage.value = job.progress_message;
+  }
+  const serverPct = typeof job.progress_percent === "number" ? Math.max(0, Math.min(100, Math.round(job.progress_percent))) : null;
+  if (job.status === "success") {
+    displayProgress.value = 100;
+    serverProgressCap = 100;
+    return;
+  }
+  if (serverPct !== null && serverPct > displayProgress.value) {
+    displayProgress.value = serverPct;
+  }
+  serverProgressCap = Math.min(95, Math.max(serverProgressCap, (serverPct ?? displayProgress.value) + 12));
+}
+
+function scheduleJobPoll(jobId: number, delayMs = 1000) {
+  if (disposed || activeJobId !== jobId) return;
+  if (pollTimer !== null) {
+    window.clearTimeout(pollTimer);
+  }
+  pollTimer = window.setTimeout(() => {
+    void pollJob(jobId);
+  }, delayMs);
+}
+
+async function finishSucceededJob(job: AIPlanJobRead) {
+  activeJobId = null;
+  applyJobProgress(job);
+  if (job.draft_id !== null) {
+    currentDraft.value = await getAIPlanDraftDetail(job.draft_id);
+  }
+  trackUsageEvent("ai_plan_generate_succeeded", { draft_id: job.draft_id, cached: Boolean(job.cached) });
+  ElMessage.success(job.cached ? "已复用 24 小时内相同条件的草稿" : "AI 课表草稿已生成");
+  await loadAll();
+  clearGenerationTimers();
+  window.setTimeout(() => {
+    if (!disposed) generating.value = false;
+  }, 260);
+}
+
+async function pollJob(jobId: number) {
+  if (disposed || activeJobId !== jobId) return;
+  try {
+    const job = await getAIPlanJob(jobId);
+    if (disposed || activeJobId !== jobId) return;
+    consecutivePollErrors = 0;
+    applyJobProgress(job);
+    if (job.status === "pending" || job.status === "running") {
+      scheduleJobPoll(jobId, 1000);
+      return;
+    }
+    if (job.status === "success") {
+      await finishSucceededJob(job);
+      return;
+    }
+    activeJobId = null;
+    clearGenerationTimers();
+    generating.value = false;
+    trackUsageEvent("ai_plan_generate_failed", { error_type: job.error_code || "job_failed" });
+    generationError.value = job.error_message || "AI 课表生成失败，请稍后重试。";
+    ElMessage.error(generationError.value);
+    await loadAll();
+  } catch (error) {
+    if (disposed || activeJobId !== jobId) return;
+    consecutivePollErrors += 1;
+    if (consecutivePollErrors <= 5) {
+      const backoff = Math.min(5000, 1200 * consecutivePollErrors);
+      currentJobMessage.value = "网络短暂波动，正在自动重连查询进度…";
+      scheduleJobPoll(jobId, backoff);
+      return;
+    }
+    activeJobId = null;
+    clearGenerationTimers();
+    generating.value = false;
+    generationError.value = getGenerateErrorMessage(error);
+    ElMessage.error(generationError.value);
+  }
+}
+
+async function resumeActiveJobIfAny() {
+  try {
+    const latest = await getLatestAIPlanJob();
+    if (disposed || !latest || generating.value) return;
+    if (latest.status === "pending" || latest.status === "running") {
+      activeJobId = latest.job_id;
+      consecutivePollErrors = 0;
+      generating.value = true;
+      displayProgress.value = Math.max(8, latest.progress_percent ?? 10);
+      serverProgressCap = Math.min(95, displayProgress.value + 12);
+      applyJobProgress(latest);
+      const parsedStart = new Date(latest.created_at).getTime();
+      startProgressTimers(Number.isFinite(parsedStart) && parsedStart <= Date.now() ? parsedStart : Date.now());
+      scheduleJobPoll(latest.job_id, 600);
+    }
+  } catch {
+    // Silent optional check on initial page load.
+  }
+}
+
 async function generate() {
-  if(generating.value || assessing.value)return;
+  if (generating.value || assessing.value) return;
   generationError.value = "";
   if (dateConstraintError.value) {
     ElMessage.warning(dateConstraintError.value);
     return;
   }
-  const payload=generationPayload();
-  assessing.value=true;
-  try{
-    assessment.value=await assessAIPlanContext(payload);
-    if(assessment.value.feasibility.some(issue=>issue.severity==='error')){ElMessage.warning('约束存在冲突，请查看生成前检查。');return;}
-    if(assessment.value.feasibility.length){try{await ElMessageBox.confirm(assessment.value.feasibility.map(issue=>issue.message).join('\n'),'确认训练基础与限制',{confirmButtonText:'了解限制，生成草稿',cancelButtonText:'返回修改',type:'warning'});}catch{return;}}
-  }catch(error){generationError.value=getGenerateErrorMessage(error);ElMessage.error(generationError.value);return;}finally{assessing.value=false;}
-  generating.value = true;
-  generationStartedAt = Date.now();
-  trackUsageEvent("ai_plan_generate_started");
+  const payload = generationPayload();
+  assessing.value = true;
   try {
-    const result = await generateAIPlan(payload);
-    currentDraft.value = await getAIPlanDraftDetail(result.draft_id);
-    trackUsageEvent("ai_plan_generate_succeeded", { draft_id: result.draft_id });
-    ElMessage.success("AI 课表草稿已生成");
-    await loadAll();
-  } catch (error) {
-    const recovered = await recoverDraftAfterUncertainGeneration(error, generationStartedAt);
-    if (recovered) {
-      trackUsageEvent("ai_plan_generate_succeeded", { recovered: true });
-      ElMessage.success("AI 课表草稿已生成，已自动刷新预览");
+    assessment.value = await assessAIPlanContext(payload);
+    if (assessment.value.feasibility.some((issue) => issue.severity === "error")) {
+      ElMessage.warning("约束存在冲突，请查看生成前检查。");
       return;
     }
+    if (assessment.value.feasibility.length) {
+      try {
+        await ElMessageBox.confirm(
+          assessment.value.feasibility.map((issue) => issue.message).join("\n"),
+          "确认训练基础与限制",
+          { confirmButtonText: "了解限制，生成草稿", cancelButtonText: "返回修改", type: "warning" },
+        );
+      } catch {
+        return;
+      }
+    }
+  } catch (error) {
+    generationError.value = getGenerateErrorMessage(error);
+    ElMessage.error(generationError.value);
+    return;
+  } finally {
+    assessing.value = false;
+  }
+
+  generating.value = true;
+  displayProgress.value = 6;
+  serverProgressCap = 24;
+  currentJobStage.value = "queued";
+  currentJobMessage.value = "正在提交任务并校验配额";
+  consecutivePollErrors = 0;
+  startProgressTimers(Date.now());
+  trackUsageEvent("ai_plan_generate_started");
+  try {
+    const job = await submitAIPlanJob(payload);
+    applyJobProgress(job);
+    if (job.status === "success") {
+      await finishSucceededJob(job);
+      return;
+    }
+    if (job.status === "failed") {
+      clearGenerationTimers();
+      generating.value = false;
+      generationError.value = job.error_message || "AI 课表生成失败，请稍后重试。";
+      ElMessage.error(generationError.value);
+      return;
+    }
+    activeJobId = job.job_id;
+    scheduleJobPoll(job.job_id, 900);
+  } catch (error) {
+    clearGenerationTimers();
+    generating.value = false;
     trackUsageEvent("ai_plan_generate_failed", { error_type: "request_failed" });
     generationError.value = getGenerateErrorMessage(error);
     ElMessage.error(generationError.value);
-  } finally {
-    window.setTimeout(() => {
-      generating.value = false;
-    }, 350);
   }
 }
 
@@ -724,35 +1022,9 @@ function getGenerateErrorMessage(error: unknown) {
     response?: { status?: number; data?: { message?: string } };
   };
   if (isUncertainGenerationError(error)) {
-    return "AI 生成请求耗时较长或模型服务暂时不可用。已刷新历史草稿，请稍后再查看或重新生成。";
+    return "AI 生成请求耗时较长或模型服务暂时不可用，请稍后刷新草稿列表查看结果或重新生成。";
   }
   return err?.response?.data?.message || err?.message || "AI 课表生成失败，请稍后重试。";
-}
-
-function sleep(ms: number) {
-  return new Promise((resolve) => window.setTimeout(resolve, ms));
-}
-
-async function recoverDraftAfterUncertainGeneration(error: unknown, startedAt: number) {
-  if (!isUncertainGenerationError(error)) return false;
-  const earliest = startedAt - 2 * 60 * 1000;
-  for (let attempt = 0; attempt < 4; attempt += 1) {
-    if (attempt > 0) await sleep(3500);
-    try {
-      await loadAll();
-    } catch {
-      continue;
-    }
-    const candidate = drafts.value.find((draft) => {
-      const createdAt = new Date(draft.created_at).getTime();
-      return Number.isFinite(createdAt) && createdAt >= earliest;
-    });
-    if (candidate) {
-      currentDraft.value = await getAIPlanDraftDetail(candidate.id);
-      return true;
-    }
-  }
-  return false;
 }
 
 async function viewDraft(id: number) {
@@ -836,13 +1108,199 @@ function safeFilename(value: string) {
   return value.replace(/[\\/:*?"<>|]/g, "-").replace(/\s+/g, "-").slice(0, 80) || "ai-plan-draft";
 }
 
-onMounted(()=>{void loadAll();void loadRunnerContext();});
+onMounted(() => {
+  void loadAll();
+  void loadRunnerContext();
+  void resumeActiveJobIfAny();
+});
+onBeforeUnmount(() => {
+  disposed = true;
+  activeJobId = null;
+  clearGenerationTimers();
+});
 </script>
 
 <style scoped>
-.context-actions{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin-top:8px}.context-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:14px 0}.context-metrics span,.context-metrics strong{display:block}.context-metrics span{font-size:12px;color:var(--mut)}.context-metrics strong{font-size:18px;margin-top:6px;color:var(--ink)}.context-warning{font-size:13px;line-height:1.7;color:var(--warn)}.context-assessment{padding:12px;background:var(--wash);margin-top:12px;border-radius:var(--radius-sm);font-size:13px;line-height:1.7}.daily-time-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;width:100%}.daily-time-grid label{display:grid;gap:4px;font-size:12px}.daily-time-grid :deep(.el-input-number){width:100%}.plan-context-panel>.el-checkbox{display:flex;white-space:normal;height:auto;min-height:44px;margin-top:12px}.plan-context-panel :deep(.el-checkbox__label){white-space:normal;line-height:1.6}.plan-context-panel details{font-size:13px;margin:10px 0}.plan-context-panel summary{cursor:pointer}@media(max-width:640px){.context-metrics{grid-template-columns:1fr 1fr}.daily-time-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.plan-context-panel .panel-head{align-items:flex-start;flex-direction:column}}
 .ai-plan-page .panel {
-  padding: 22px;
+  padding: 20px;
+}
+
+.ai-plan-page .plan-context-panel {
+  padding: 14px 18px;
+}
+
+.context-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.context-title-group {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.context-title-group h3 {
+  margin: 0;
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 650;
+}
+
+.context-meta-inline {
+  color: var(--mut);
+  font-size: 12.5px;
+}
+
+.context-bar-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.context-bar-actions .el-button {
+  margin-left: 0;
+}
+
+.context-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 12px 0 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--wash);
+}
+
+.context-metrics span,
+.context-metrics strong {
+  display: block;
+}
+
+.context-metrics span {
+  font-size: 12px;
+  color: var(--mut);
+}
+
+.context-metrics strong {
+  font-size: 17px;
+  margin-top: 3px;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.context-warning {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--warn);
+}
+
+.context-warning-compact {
+  margin: 6px 0;
+  font-size: 12.5px;
+}
+
+.context-footer {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-top: 6px;
+}
+
+.context-footer .el-checkbox {
+  height: auto;
+  min-height: 28px;
+}
+
+.context-footer :deep(.el-checkbox__label) {
+  white-space: normal;
+  line-height: 1.45;
+  font-size: 13px;
+}
+
+.context-details {
+  font-size: 12.5px;
+  color: var(--mut);
+}
+
+.context-details summary {
+  cursor: pointer;
+  color: var(--a);
+  font-weight: 500;
+  user-select: none;
+  text-align: right;
+}
+
+.context-details-body {
+  margin-top: 6px;
+  padding: 8px 10px;
+  border-radius: var(--radius-xs);
+  background: var(--wash);
+}
+
+.context-details-body .form-help {
+  margin-top: 4px;
+}
+
+.context-details-body .form-help:first-child {
+  margin-top: 0;
+}
+
+.context-assessment {
+  padding: 10px 12px;
+  background: var(--wash);
+  margin-top: 10px;
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.context-assessment h4 {
+  margin: 0 0 4px;
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.context-assessment p {
+  margin: 2px 0 0;
+}
+
+.daily-time-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+}
+
+.daily-time-grid label {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+}
+
+.daily-time-grid :deep(.el-input-number) {
+  width: 100%;
+}
+
+@media (max-width: 640px) {
+  .context-metrics {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .daily-time-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .context-details summary {
+    text-align: left;
+  }
 }
 
 .ai-plan-page {
@@ -862,7 +1320,7 @@ onMounted(()=>{void loadAll();void loadRunnerContext();});
 
 .generation-panel {
   display: grid;
-  gap: 16px;
+  gap: 14px;
   width: min(460px, 100%);
   padding: 24px;
   border: 1px solid color-mix(in srgb, var(--vivid) 24%, var(--edge));
@@ -871,37 +1329,108 @@ onMounted(()=>{void loadAll();void loadRunnerContext();});
   box-shadow: var(--sh-pop);
 }
 
-.generation-spinner {
-  width: 42px;
-  height: 42px;
-  border: 4px solid var(--wash);
-  border-top-color: var(--vivid);
-  border-radius: 50%;
-  animation: generation-spin 1.6s linear infinite;
+.generation-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
 }
 
 .generation-copy {
   display: grid;
-  gap: 6px;
+  gap: 4px;
 }
 
 .generation-copy h3 {
   margin: 0;
   color: var(--ink);
-  font-size: 20px;
+  font-size: 19px;
 }
 
-.generation-copy p,
-.generation-meta {
+.generation-elapsed {
   margin: 0;
   color: var(--mut);
-  font-size: 13px;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.generation-percent {
+  color: var(--vivid);
+  font-size: 24px;
+  font-weight: 760;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.generation-progress-track {
+  position: relative;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--wash);
+  overflow: hidden;
+}
+
+.generation-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--vivid), color-mix(in srgb, var(--vivid) 72%, var(--a)));
+  transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.generation-stage-text {
+  margin: 0;
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 500;
+}
+
+.generation-steps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.generation-step {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--mut);
+  font-size: 12px;
+}
+
+.generation-step-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--edge);
+  flex-shrink: 0;
+  transition: background-color 0.25s ease, transform 0.25s ease;
+}
+
+.generation-step.is-done {
+  color: var(--ink);
+}
+
+.generation-step.is-done .generation-step-dot {
+  background: var(--a);
+}
+
+.generation-step.is-active {
+  color: var(--vivid);
+  font-weight: 650;
+}
+
+.generation-step.is-active .generation-step-dot {
+  background: var(--vivid);
+  transform: scale(1.25);
 }
 
 .generation-meta {
   display: flex;
-  justify-content: space-between;
-  gap: 12px;
+  justify-content: flex-start;
+  margin: 0;
+  color: var(--mut);
+  font-size: 12px;
 }
 
 .generation-mask-enter-active,

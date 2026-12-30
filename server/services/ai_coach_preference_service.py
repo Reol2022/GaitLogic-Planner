@@ -18,7 +18,7 @@ DEFAULT_PREFERENCE = {
 }
 
 
-def get_or_create_preference(db: Session, user_id: int) -> AIPlanCoachPreference:
+def get_or_create_preference(db: Session, user_id: int, *, commit: bool = True) -> AIPlanCoachPreference:
     preference = db.scalar(
         select(AIPlanCoachPreference).where(AIPlanCoachPreference.user_id == user_id)
     )
@@ -28,8 +28,11 @@ def get_or_create_preference(db: Session, user_id: int) -> AIPlanCoachPreference
 
     preference = AIPlanCoachPreference(user_id=user_id, **DEFAULT_PREFERENCE)
     db.add(preference)
-    db.commit()
-    db.refresh(preference)
+    if commit:
+        db.commit()
+        db.refresh(preference)
+    else:
+        db.flush()
     return preference
 
 

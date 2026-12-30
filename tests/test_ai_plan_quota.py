@@ -159,7 +159,7 @@ def ai_output() -> str:
                             "focus_note": "控制心率",
                             "planned_distance_km": 10,
                             "main_type": "E",
-                            "target_pace_text": "4:40-5:20/km",
+                            "target_pace_text": "",
                         }
                     ],
                 },

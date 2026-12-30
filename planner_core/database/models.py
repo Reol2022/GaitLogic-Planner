@@ -1763,6 +1763,7 @@ class AIPlanJob(IdMixin, TimestampMixin, Base):
     __tablename__ = "ai_plan_job"
     __table_args__ = (
         Index("ix_ai_plan_job_user_prompt", "user_id", "prompt_hash"),
+        Index("ix_ai_plan_job_status_lease", "status", "lease_until"),
         MYSQL_TABLE_ARGS,
     )
 
@@ -1786,6 +1787,9 @@ class AIPlanJob(IdMixin, TimestampMixin, Base):
     output_tokens: Mapped[int | None] = mapped_column(Integer)
     total_tokens: Mapped[int | None] = mapped_column(Integer)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime)
+    async_attempts: Mapped[int | None] = mapped_column(Integer)
+    lease_token: Mapped[str | None] = mapped_column(String(32))
+    lease_until: Mapped[datetime | None] = mapped_column(DateTime)
 
     user: Mapped[UserAccount] = relationship(back_populates="ai_plan_jobs")
     draft: Mapped[AIPlanDraft | None] = relationship(

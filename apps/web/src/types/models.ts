@@ -984,6 +984,23 @@ export interface AIPlanQuota {
   can_generate: boolean;
 }
 
+export type AIPlanJobStatus = "pending" | "running" | "success" | "failed";
+
+export interface AIPlanJobRead {
+  job_id: number;
+  status: AIPlanJobStatus;
+  draft_id: number | null;
+  error_code: string | null;
+  error_message: string | null;
+  created_at: string;
+  finished_at: string | null;
+  cached?: boolean;
+  model_name?: string | null;
+  progress_percent?: number | null;
+  progress_stage?: string | null;
+  progress_message?: string | null;
+}
+
 export type AICoachIntensityConservatism = "conservative" | "standard" | "aggressive" | "custom";
 export type AICoachDoubleRunPolicy = "never" | "cautious" | "allowed";
 

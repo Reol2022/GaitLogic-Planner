@@ -88,6 +88,9 @@ def main() -> None:
     Base.metadata.create_all(bind=engine)
     from scripts.upgrade_admin_console import upgrade
     upgrade(engine)
+    from scripts.upgrade_ai_plan_job_leases import upgrade as upgrade_ai_plan_leases
+    with engine.begin() as connection:
+        upgrade_ai_plan_leases(connection)
     print("Database gaitlogic_planner initialized successfully.")
 
 
