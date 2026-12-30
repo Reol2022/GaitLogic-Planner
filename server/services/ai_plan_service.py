@@ -667,6 +667,356 @@ def _is_valid_outline_json(data: dict[str, Any], expected_weeks: int) -> bool:
     return isinstance(weeks, list) and len(weeks) == expected_weeks and all(isinstance(w, dict) for w in weeks)
 
 
+_STRUCTURED_WORKOUT_ALLOWED_KEYS = frozenset(
+    {"name", "description", "sport_type", "workout_version", "steps"}
+)
+_STRUCTURED_STEP_KINDS = frozenset({"WARMUP", "RUN", "RECOVERY", "REST", "COOLDOWN"})
+_STRUCTURED_ZONES = frozenset({"REC", "E", "M", "T1", "T2", "I", "R"})
+_RECOVERY_SAFE_ZONES = frozenset({"REC", "E"})
+_WEEK_REDUNDANT_AGGREGATE_KEYS = (
+    "intensity_distance_km",
+    "intensity_time_seconds",
+    "training_days",
+    "training_sessions",
+)
+_WORKOUT_REDUNDANT_AGGREGATE_KEYS = (
+    "quality_distance_km",
+    "high_intensity_distance_km",
+)
+
+
+def _coerce_int(value: Any) -> int | None:
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float):
+        return int(round(value)) if isfinite(value) else None
+    if isinstance(value, str):
+        stripped = value.strip()
+        if not stripped:
+            return None
+        try:
+            parsed = float(stripped)
+            return int(round(parsed)) if isfinite(parsed) else None
+        except ValueError:
+            return None
+    return None
+
+
+def _sanitize_end(raw_end: Any) -> Any:
+    if not isinstance(raw_end, dict):
+        return raw_end
+    kind = str(raw_end.get("kind") or "").strip().upper()
+    if kind == "DISTANCE":
+        meters = _coerce_int(raw_end.get("meters"))
+        if meters is not None and meters > 0:
+            return {"kind": "DISTANCE", "meters": meters}
+        return {"kind": "DISTANCE", "meters": raw_end.get("meters")}
+    if kind == "TIME":
+        seconds = _coerce_int(raw_end.get("seconds"))
+        if seconds is not None and seconds > 0:
+            return {"kind": "TIME", "seconds": seconds}
+        return {"kind": "TIME", "seconds": raw_end.get("seconds")}
+    if kind == "LAP_BUTTON":
+        return {"kind": "LAP_BUTTON"}
+    return raw_end
+
+
+def _sanitize_target(raw_target: Any) -> dict[str, Any]:
+    if not isinstance(raw_target, dict):
+        return {"kind": "OPEN"}
+    kind = str(raw_target.get("kind") or "OPEN").strip().upper()
+    if kind == "OPEN":
+        return {"kind": "OPEN"}
+    if kind == "PACE_RANGE":
+        fastest = _coerce_int(raw_target.get("fastest_seconds_per_km"))
+        slowest = _coerce_int(raw_target.get("slowest_seconds_per_km"))
+        if fastest is not None and slowest is not None:
+            if fastest > slowest:
+                fastest, slowest = slowest, fastest
+            return {
+                "kind": "PACE_RANGE",
+                "fastest_seconds_per_km": fastest,
+                "slowest_seconds_per_km": slowest,
+            }
+        return {
+            "kind": "PACE_RANGE",
+            "fastest_seconds_per_km": raw_target.get("fastest_seconds_per_km"),
+            "slowest_seconds_per_km": raw_target.get("slowest_seconds_per_km"),
+        }
+    if kind == "HEART_RATE_RANGE":
+        min_bpm = _coerce_int(raw_target.get("min_bpm"))
+        max_bpm = _coerce_int(raw_target.get("max_bpm"))
+        if min_bpm is not None and max_bpm is not None:
+            if min_bpm > max_bpm:
+                min_bpm, max_bpm = max_bpm, min_bpm
+            return {"kind": "HEART_RATE_RANGE", "min_bpm": min_bpm, "max_bpm": max_bpm}
+        return {
+            "kind": "HEART_RATE_RANGE",
+            "min_bpm": raw_target.get("min_bpm"),
+            "max_bpm": raw_target.get("max_bpm"),
+        }
+    return {"kind": "OPEN"}
+
+
+def _has_distance_run_step(raw_steps: Any) -> bool:
+    if not isinstance(raw_steps, list):
+        return False
+    for item in raw_steps:
+        if not isinstance(item, dict):
+            continue
+        kind = str(item.get("kind") or "").strip().upper()
+        if kind == "REPEAT":
+            if _has_distance_run_step(item.get("steps")):
+                return True
+        elif kind == "RUN":
+            end = item.get("end")
+            if isinstance(end, dict) and str(end.get("kind") or "").strip().upper() == "DISTANCE":
+                return True
+    return False
+
+
+def _sanitize_leaf_step(
+    raw_step: Any, *, convert_timed_recovery_to_rest: bool
+) -> dict[str, Any] | Any:
+    if not isinstance(raw_step, dict):
+        return raw_step
+    kind = str(raw_step.get("kind") or "").strip().upper()
+    if kind not in _STRUCTURED_STEP_KINDS:
+        return raw_step
+    end = _sanitize_end(raw_step.get("end"))
+    target = _sanitize_target(raw_step.get("target"))
+    zone_raw = raw_step.get("intensity_zone")
+    zone = str(zone_raw).strip().upper() if isinstance(zone_raw, str) and zone_raw.strip() else None
+    if zone is not None and zone not in _STRUCTURED_ZONES:
+        zone = None
+
+    if (
+        convert_timed_recovery_to_rest
+        and kind == "RECOVERY"
+        and isinstance(end, dict)
+        and end.get("kind") == "TIME"
+        and target.get("kind") == "OPEN"
+        and isinstance(end.get("seconds"), int)
+        and end["seconds"] <= 300
+    ):
+        kind = "REST"
+        zone = None
+
+    if kind == "REST":
+        zone = None
+    elif kind in {"WARMUP", "COOLDOWN"}:
+        if zone not in {None, *_RECOVERY_SAFE_ZONES}:
+            zone = "E"
+    elif kind == "RECOVERY":
+        if zone not in {None, *_RECOVERY_SAFE_ZONES}:
+            zone = "REC"
+
+    cleaned: dict[str, Any] = {"kind": kind, "end": end, "target": target}
+    if zone is not None:
+        cleaned["intensity_zone"] = zone
+    return cleaned
+
+
+def _sanitize_steps(
+    raw_steps: Any, *, convert_timed_recovery_to_rest: bool
+) -> Any:
+    if not isinstance(raw_steps, list):
+        return raw_steps
+    result: list[Any] = []
+    for item in raw_steps:
+        if not isinstance(item, dict):
+            result.append(item)
+            continue
+        kind = str(item.get("kind") or "").strip().upper()
+        if kind == "REPEAT":
+            raw_children = item.get("steps")
+            children = (
+                [
+                    _sanitize_leaf_step(child, convert_timed_recovery_to_rest=convert_timed_recovery_to_rest)
+                    for child in raw_children
+                ]
+                if isinstance(raw_children, list)
+                else raw_children
+            )
+            iterations = _coerce_int(item.get("iterations"))
+            if iterations == 1 and isinstance(children, list) and children:
+                result.extend(children)
+            else:
+                result.append(
+                    {
+                        "kind": "REPEAT",
+                        "iterations": iterations if iterations is not None else item.get("iterations"),
+                        "steps": children,
+                    }
+                )
+        else:
+            result.append(
+                _sanitize_leaf_step(item, convert_timed_recovery_to_rest=convert_timed_recovery_to_rest)
+            )
+    return result
+
+
+def _sanitize_structured_workout(raw_struct: dict[str, Any]) -> dict[str, Any]:
+    cleaned: dict[str, Any] = {}
+    for key in _STRUCTURED_WORKOUT_ALLOWED_KEYS:
+        if key in raw_struct:
+            cleaned[key] = raw_struct[key]
+    if "sport_type" in cleaned:
+        sport = str(cleaned.get("sport_type") or "RUNNING").strip().upper()
+        cleaned["sport_type"] = "RUNNING" if not sport else sport
+    if "workout_version" in cleaned:
+        version = _coerce_int(cleaned.get("workout_version"))
+        cleaned["workout_version"] = version if version is not None and version >= 1 else 1
+    if isinstance(cleaned.get("name"), str):
+        cleaned["name"] = cleaned["name"].strip()[:100]
+    if isinstance(cleaned.get("description"), str):
+        cleaned["description"] = cleaned["description"].strip()[:1000]
+    elif "description" in cleaned and cleaned["description"] is None:
+        pass
+    elif "description" in cleaned:
+        cleaned.pop("description", None)
+    raw_steps = cleaned.get("steps")
+    has_distance_run = _has_distance_run_step(raw_steps)
+    cleaned["steps"] = _sanitize_steps(raw_steps, convert_timed_recovery_to_rest=has_distance_run)
+    return cleaned
+
+
+def _reconcile_workout_totals(
+    workout: dict[str, Any],
+    spec: WorkoutSpecification,
+    *,
+    has_daily_time_budget: bool,
+) -> None:
+    totals = prescription_totals(spec)
+    dist = totals.distance_m
+    if dist.kind == "EXACT" and dist.lower is not None:
+        workout["planned_distance_km"] = round(dist.lower / 1000.0, 2)
+    elif dist.kind == "ESTIMATED" and dist.lower is not None and dist.upper is not None:
+        current = workout.get("planned_distance_km")
+        valid_current = (
+            not isinstance(current, bool)
+            and isinstance(current, (int, float))
+            and isfinite(current)
+            and (dist.lower - 5) <= current * 1000.0 <= (dist.upper + 5)
+        )
+        if not valid_current:
+            workout["planned_distance_km"] = round(((dist.lower + dist.upper) / 2.0) / 1000.0, 2)
+    elif dist.kind == "UNKNOWN":
+        if all(getattr(step.end, "kind", None) == "TIME" for step in spec.expanded_steps()):
+            workout["planned_distance_km"] = None
+
+    dur = totals.duration_s
+    if dur.kind == "EXACT" and dur.lower is not None:
+        workout["planned_duration_minutes"] = round(dur.lower / 60.0, 4)
+    elif dur.kind == "ESTIMATED" and dur.lower is not None and dur.upper is not None:
+        current_dur = workout.get("planned_duration_minutes")
+        if current_dur is not None:
+            valid_dur = (
+                not isinstance(current_dur, bool)
+                and isinstance(current_dur, (int, float))
+                and isfinite(current_dur)
+                and (dur.lower - 60) <= current_dur * 60.0 <= (dur.upper + 60)
+            )
+            if not valid_dur:
+                workout["planned_duration_minutes"] = round(((dur.lower + dur.upper) / 2.0) / 60.0, 1)
+    elif dur.kind == "UNKNOWN" and not has_daily_time_budget:
+        workout.pop("planned_duration_minutes", None)
+
+    for key in _WORKOUT_REDUNDANT_AGGREGATE_KEYS:
+        workout.pop(key, None)
+
+
+def _normalize_raw_llm_weeks(weeks: list[Any], payload: AIPlanGenerateRequest) -> None:
+    if not getattr(payload, "require_structured_prescription", False):
+        return
+    daily_budgets = getattr(payload, "daily_available_minutes", None) or {}
+    for week in weeks:
+        if not isinstance(week, dict):
+            continue
+        workouts = week.get("workouts")
+        if not isinstance(workouts, list):
+            continue
+        total_km: float | None = 0.0
+        for workout in workouts:
+            if not isinstance(workout, dict):
+                total_km = None
+                continue
+            main_type = workout.get("main_type")
+            if main_type == "Rest":
+                workout.pop("structured_workout", None)
+                workout["planned_distance_km"] = 0
+                workout.pop("planned_duration_minutes", None)
+                continue
+            raw_struct = workout.get("structured_workout")
+            if isinstance(raw_struct, dict):
+                sanitized = _sanitize_structured_workout(raw_struct)
+                workout["structured_workout"] = sanitized
+                weekday_label = workout.get("weekday")
+                raw_date = workout.get("date")
+                if isinstance(raw_date, str):
+                    try:
+                        parsed_day = date.fromisoformat(raw_date)
+                        weekday_label = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"][parsed_day.weekday()]
+                    except ValueError:
+                        pass
+                has_budget = weekday_label in daily_budgets if isinstance(weekday_label, str) else False
+                try:
+                    spec = WorkoutSpecification.model_validate(sanitized)
+                except (ValidationError, ValueError, TypeError):
+                    spec = None
+                if spec is not None:
+                    _reconcile_workout_totals(workout, spec, has_daily_time_budget=has_budget)
+            km = workout.get("planned_distance_km")
+            if km is None:
+                total_km = None
+            elif not isinstance(km, bool) and isinstance(km, (int, float)) and isfinite(km) and total_km is not None:
+                total_km += float(km)
+            else:
+                total_km = None
+        if total_km is not None:
+            week["planned_distance_km"] = round(total_km, 2)
+        elif workouts and all(
+            isinstance(w, dict) and (w.get("main_type") == "Rest" or w.get("planned_distance_km") is None)
+            for w in workouts
+        ):
+            week["planned_distance_km"] = None
+        elif any(isinstance(w, dict) and w.get("main_type") != "Rest" and w.get("planned_distance_km") is None for w in workouts):
+            week["planned_distance_km"] = None
+        for key in _WEEK_REDUNDANT_AGGREGATE_KEYS:
+            week.pop(key, None)
+
+
+def _normalize_raw_llm_plan_json(raw_content: str, payload: AIPlanGenerateRequest) -> str:
+    if not getattr(payload, "require_structured_prescription", False):
+        return raw_content
+    try:
+        parsed = load_ai_json(raw_content)
+    except BadRequestError:
+        return raw_content
+    weeks = parsed.get("weeks")
+    if not isinstance(weeks, list):
+        return raw_content
+    _normalize_raw_llm_weeks(weeks, payload)
+    return json.dumps(parsed, ensure_ascii=False, separators=(",", ":"))
+
+
+def _describe_structured_error(exc: Exception) -> tuple[str, str]:
+    if isinstance(exc, ValidationError):
+        return "SCHEMA_VALIDATION_ERROR", "structured_workout 字段或类型不合法：仅允许 name/description/steps，meters/seconds/iterations(>=2) 必须为整数且禁止额外字段"
+    code = str(exc)
+    if code == "STRUCTURED_DURATION_MISMATCH":
+        return code, "结构化分段时长与 planned_duration_minutes 冲突：DISTANCE+OPEN 课程请勿填 planned_duration_minutes，有每日时长上限时请使用纯 TIME 分段"
+    if code == "STRUCTURED_DISTANCE_MISMATCH":
+        return code, "结构化分段距离与 planned_distance_km 冲突：同一课程在 OPEN 配速下不要混用 DISTANCE 与 TIME 跑步分段"
+    if code == "REST_STEP_INVALID":
+        return code, "REST 分段不能包含 intensity_zone 或 DISTANCE 结束条件"
+    if code == "RECOVERY_ZONE_INVALID":
+        return code, "WARMUP/RECOVERY/COOLDOWN 的 intensity_zone 只能省略或为 REC/E"
+    return "STRUCTURED_UNKNOWN", "structured_workout 结构或距离/时长算术不一致"
+
+
 def _validate_batch_weeks(
     raw_content: str,
     payload: AIPlanGenerateRequest,
@@ -681,6 +1031,8 @@ def _validate_batch_weeks(
         parsed = load_ai_json(raw_content)
     except BadRequestError:
         raise AIPlanOutputError("OUTPUT_PARSE_FAILED", "批次返回内容不是完整有效的 JSON") from None
+    if isinstance(parsed.get("weeks"), list):
+        _normalize_raw_llm_weeks(parsed["weeks"], payload)
     try:
         validated = validate_ai_output(
             parsed,
@@ -743,8 +1095,11 @@ def _validate_batch_weeks(
                             claimed_duration_minutes=workout.get("planned_duration_minutes"),
                             require_bounded_estimate=True,
                         )
-                    except (ValidationError, ValueError, TypeError):
-                        raise AIPlanOutputError("OUTPUT_SCHEMA_INVALID", "structured_workout 结构或距离/时长算术不一致") from None
+                    except (ValidationError, ValueError, TypeError) as exc:
+                        safe_code, hint = _describe_structured_error(exc)
+                        err = AIPlanOutputError("OUTPUT_SCHEMA_INVALID", hint)
+                        err.safe_detail = safe_code
+                        raise err from None
                     if not numeric_pace_allowed and any(
                         isinstance(step.target, PaceTarget) for step in spec.expanded_steps()
                     ):
@@ -867,9 +1222,10 @@ def _generate_batch_weeks(
             if attempt + 1 >= policy.max_attempts:
                 raise
             logger.warning(
-                "ai_plan_batch_retry weeks=%s category=%s attempt=%s",
+                "ai_plan_batch_retry weeks=%s category=%s detail=%s attempt=%s",
                 week_indices,
                 exc.category,
+                getattr(exc, "safe_detail", None) or exc.category,
                 attempt + 1,
             )
             structured_hint = (
@@ -941,10 +1297,11 @@ def _run_parallel_generation(
     if _is_full_plan_json(outline_data, payload.plan_weeks):
         if progress_callback:
             progress_callback("validating", 90, "正在校验训练安全约束与结构化分段")
+        normalized_content = _normalize_raw_llm_plan_json(outline_result.content, payload)
         output = validate_generated_plan(
-            outline_result.content, payload, disabled_types, plan_context=plan_context
+            normalized_content, payload, disabled_types, plan_context=plan_context
         )
-        return output, _sum_usage([outline_result], outline_result.content, outline_result.finish_reason)
+        return output, _sum_usage([outline_result], normalized_content, outline_result.finish_reason)
 
     if not _is_valid_outline_json(outline_data, payload.plan_weeks):
         return None
@@ -1116,8 +1473,9 @@ def generate_validated_plan(
             raise AIPlanOutputError('OUTPUT_EMPTY', '模型未返回可用的课表正文')
         if progress_callback:
             progress_callback("validating", 88, "正在校验训练安全约束与结构化分段")
+        normalized_content = _normalize_raw_llm_plan_json(result.content, payload)
         try:
-            output = validate_generated_plan(result.content, payload, disabled_types, plan_context=plan_context)
+            output = validate_generated_plan(normalized_content, payload, disabled_types, plan_context=plan_context)
         except AIPlanOutputError as exc:
             retry = attempt + 1 < policy.max_attempts and exc.category in {'OUTPUT_PARSE_FAILED', 'OUTPUT_SCHEMA_INVALID'}
             logger.warning('ai_plan_output_validation category=%s attempt=%s retry=%s', exc.category, attempt + 1, retry)
@@ -1125,7 +1483,7 @@ def generate_validated_plan(
                 raise
             prompt = user_prompt + _retry_hint_for_output_error(exc, payload)
             continue
-        return output, _sum_usage(results, result.content, result.finish_reason)
+        return output, _sum_usage(results, normalized_content, result.finish_reason)
     raise AssertionError('unreachable')
 
 

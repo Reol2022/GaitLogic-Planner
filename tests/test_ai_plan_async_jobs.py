@@ -1046,3 +1046,307 @@ def test_parallel_two_phase_8_week_generation_reports_progress(monkeypatch):
     assert "generating_weeks" in stages
     assert "validating" in stages
     assert [e[1] for e in events] == sorted(e[1] for e in events)
+
+
+def test_parallel_generation_normalizes_distance_open_duration_and_mechanical_quirks(monkeypatch):
+    start = date(2026, 11, 2)
+    payload = _make_payload(
+        start,
+        plan_weeks=4,
+        available_training_days_per_week=5,
+        require_structured_prescription=True,
+    )
+    outline = {
+        "outline_version": "1.0",
+        "title": "4周结构化修复验证",
+        "goal": "有氧巩固",
+        "summary": "循序渐进提升耐力。",
+        "risk_notes": ["控制强度，注意恢复。"],
+        "weeks": [
+            {
+                "week_index": i,
+                "block_name": f"Week {i+1}",
+                "phase_name": "基础期",
+                "focus": "轻松有氧",
+                "target_distance_km": 18.0,
+                "high_intensity_days": [],
+            }
+            for i in range(4)
+        ],
+    }
+
+    def fake_provider(system_prompt, user_prompt, plan_weeks, runtime, attempt=0):
+        if "阶段 1：规划宏观周期骨架" in user_prompt:
+            return service.DeepSeekResult(content=json.dumps(outline, ensure_ascii=False), finish_reason="stop")
+        import re
+        match = re.search(r"第 \[([0-9, ]+)\] 周", user_prompt)
+        assert match is not None
+        week_nums = [int(x.strip()) for x in match.group(1).split(",")]
+        weeks = []
+        for wn in week_nums:
+            w_start = start + timedelta(days=(wn - 1) * 7)
+            w_tue = w_start + timedelta(days=1)
+            workouts = [
+                # Exact production failure pattern: DISTANCE + OPEN with planned_duration_minutes,
+                # plus float meters, extra key, iterations=1, and slight distance mental-math drift.
+                {
+                    "date": w_start.isoformat(),
+                    "weekday": "周一",
+                    "planned_content": "轻松跑",
+                    "focus_note": "目的：有氧；注意：轻松；降级：减量",
+                    "planned_distance_km": 9.5,
+                    "planned_duration_minutes": 60,
+                    "main_type": "E",
+                    "target_pace_text": "",
+                    "structured_workout": {
+                        "name": "轻松跑",
+                        "extra_top_key": "ignored",
+                        "estimated_distance_m": 9999,
+                        "steps": [
+                            {
+                                "kind": "REPEAT",
+                                "iterations": 1,
+                                "steps": [
+                                    {
+                                        "kind": "RUN",
+                                        "notes": "extra step note",
+                                        "end": {"kind": "DISTANCE", "meters": 10000.0},
+                                        "target": {"kind": "OPEN"},
+                                        "intensity_zone": "E",
+                                    }
+                                ],
+                            }
+                        ],
+                    },
+                },
+                # Mixed DISTANCE interval + timed OPEN recovery (<=300s) + REST with intensity_zone.
+                {
+                    "date": w_tue.isoformat(),
+                    "weekday": "周二",
+                    "planned_content": "阈值间歇",
+                    "focus_note": "目的：阈值；注意：受控；降级：改轻松跑",
+                    "planned_distance_km": 6.0,
+                    "planned_duration_minutes": 50,
+                    "main_type": "T1",
+                    "target_pace_text": "",
+                    "structured_workout": {
+                        "name": "阈值间歇",
+                        "steps": [
+                            {"kind": "WARMUP", "end": {"kind": "DISTANCE", "meters": 2000.0}, "target": {"kind": "OPEN"}, "intensity_zone": "T1"},
+                            {
+                                "kind": "REPEAT",
+                                "iterations": 3,
+                                "steps": [
+                                    {"kind": "RUN", "end": {"kind": "DISTANCE", "meters": 1000}, "target": {"kind": "OPEN"}, "intensity_zone": "T1"},
+                                    {"kind": "RECOVERY", "end": {"kind": "TIME", "seconds": 90}, "target": {"kind": "OPEN"}, "intensity_zone": "REC"},
+                                ],
+                            },
+                            {"kind": "REST", "end": {"kind": "TIME", "seconds": 60}, "target": {"kind": "OPEN"}, "intensity_zone": "REC"},
+                            {"kind": "COOLDOWN", "end": {"kind": "DISTANCE", "meters": 1000}, "target": {"kind": "OPEN"}, "intensity_zone": "E"},
+                        ],
+                    },
+                },
+            ]
+            weeks.append({
+                "block_name": f"Week {wn}",
+                "phase_name": "基础期",
+                "focus": "有氧与阈值",
+                "planned_distance_km": 15.5,
+                "training_days": 99,  # stale optional aggregate
+                "workouts": workouts,
+            })
+        return service.DeepSeekResult(content=json.dumps({"weeks": weeks}, ensure_ascii=False), finish_reason="stop")
+
+    monkeypatch.setattr(service, "call_deepseek", fake_provider)
+    output, _ = service.generate_validated_plan(
+        "sys",
+        "usr",
+        payload,
+        SimpleNamespace(ai_timeout_seconds=120),
+    )
+    assert output["prescription_validation"]["status"] == "STRUCTURED_CHECKED"
+    first_week = output["weeks"][0]
+    assert first_week["workouts"][0]["planned_distance_km"] == 10.0
+    assert "planned_duration_minutes" not in first_week["workouts"][0]
+    assert first_week["workouts"][1]["planned_distance_km"] == 6.0
+    assert first_week["planned_distance_km"] == 16.0
+
+
+def test_canonicalization_swaps_reversed_pace_range_but_preserves_safety_checks():
+    raw_struct = {
+        "name": "节奏跑",
+        "steps": [
+            {
+                "kind": "RUN",
+                "end": {"kind": "DISTANCE", "meters": 5000.0},
+                "target": {"kind": "PACE_RANGE", "fastest_seconds_per_km": 320, "slowest_seconds_per_km": 300},
+                "intensity_zone": "E",
+            }
+        ],
+    }
+    sanitized = service._sanitize_structured_workout(raw_struct)
+    step = sanitized["steps"][0]
+    assert step["end"]["meters"] == 5000
+    assert step["target"]["fastest_seconds_per_km"] == 300
+    assert step["target"]["slowest_seconds_per_km"] == 320
+
+    # Real safety violation (consecutive high-intensity days) is still rejected.
+    start = date(2026, 11, 2)
+    payload = _make_payload(start, plan_weeks=1, available_training_days_per_week=5, require_structured_prescription=True)
+    bad = {
+        "prescription_version": "1.0",
+        "title": "连续高强度测试",
+        "risk_notes": ["测试风险"],
+        "weeks": [
+            {
+                "block_name": "Week 1",
+                "planned_distance_km": 10.0,
+                "workouts": [
+                    {
+                        "date": start.isoformat(),
+                        "weekday": "周一",
+                        "planned_content": "阈值",
+                        "focus_note": "目的：阈值；注意：受控；降级：轻松跑",
+                        "planned_distance_km": 5.0,
+                        "main_type": "T1",
+                        "target_pace_text": "",
+                        "structured_workout": {
+                            "name": "阈值",
+                            "steps": [{"kind": "RUN", "end": {"kind": "DISTANCE", "meters": 5000}, "target": {"kind": "OPEN"}, "intensity_zone": "T1"}],
+                        },
+                    },
+                    {
+                        "date": (start + timedelta(days=1)).isoformat(),
+                        "weekday": "周二",
+                        "planned_content": "间歇",
+                        "focus_note": "目的：间歇；注意：受控；降级：轻松跑",
+                        "planned_distance_km": 5.0,
+                        "main_type": "I",
+                        "target_pace_text": "",
+                        "structured_workout": {
+                            "name": "间歇",
+                            "steps": [{"kind": "RUN", "end": {"kind": "DISTANCE", "meters": 5000}, "target": {"kind": "OPEN"}, "intensity_zone": "I"}],
+                        },
+                    },
+                ],
+            }
+        ],
+    }
+    normalized = service._normalize_raw_llm_plan_json(json.dumps(bad), payload)
+    with pytest.raises(service.AIPlanOutputError) as exc:
+        service.validate_generated_plan(normalized, payload)
+    assert exc.value.category == "SAFETY_BOUNDARY"
+
+
+def test_canonicalization_rejects_unfounded_pace_range_and_daily_budget_overflow():
+    start = date(2026, 11, 2)
+    payload_pace = _make_payload(start, plan_weeks=1, available_training_days_per_week=5, require_structured_prescription=True)
+    paced_plan = {
+        "prescription_version": "1.0",
+        "title": "无依据配速测试",
+        "risk_notes": ["测试"],
+        "weeks": [
+            {
+                "block_name": "Week 1",
+                "planned_distance_km": 5.0,
+                "workouts": [
+                    {
+                        "date": start.isoformat(),
+                        "weekday": "周一",
+                        "planned_content": "轻松跑",
+                        "focus_note": "目的：有氧；注意：轻松；降级：减量",
+                        "planned_distance_km": 5.0,
+                        "main_type": "E",
+                        "target_pace_text": "",
+                        "structured_workout": {
+                            "name": "轻松跑",
+                            "steps": [{"kind": "RUN", "end": {"kind": "DISTANCE", "meters": 5000}, "target": {"kind": "PACE_RANGE", "fastest_seconds_per_km": 300, "slowest_seconds_per_km": 320}, "intensity_zone": "E"}],
+                        },
+                    }
+                ],
+            }
+        ],
+    }
+    normalized_pace = service._normalize_raw_llm_plan_json(json.dumps(paced_plan), payload_pace)
+    with pytest.raises(service.AIPlanOutputError, match="跑力依据"):
+        service.validate_generated_plan(normalized_pace, payload_pace)
+
+    payload_budget = _make_payload(
+        start,
+        plan_weeks=1,
+        available_training_days_per_week=5,
+        require_structured_prescription=True,
+        daily_available_minutes={"周一": 30},
+    )
+    over_budget = {
+        "prescription_version": "1.0",
+        "title": "超时预算测试",
+        "risk_notes": ["测试"],
+        "weeks": [
+            {
+                "block_name": "Week 1",
+                "planned_distance_km": None,
+                "workouts": [
+                    {
+                        "date": start.isoformat(),
+                        "weekday": "周一",
+                        "planned_content": "轻松跑",
+                        "focus_note": "目的：有氧；注意：轻松；降级：减量",
+                        "planned_distance_km": None,
+                        "planned_duration_minutes": 45,
+                        "main_type": "E",
+                        "target_pace_text": "",
+                        "structured_workout": {
+                            "name": "轻松跑",
+                            "steps": [{"kind": "RUN", "end": {"kind": "TIME", "seconds": 2700}, "target": {"kind": "OPEN"}, "intensity_zone": "E"}],
+                        },
+                    }
+                ],
+            }
+        ],
+    }
+    normalized_budget = service._normalize_raw_llm_plan_json(json.dumps(over_budget), payload_budget)
+    with pytest.raises(service.AIPlanOutputError, match="每日可用训练时间"):
+        service.validate_generated_plan(normalized_budget, payload_budget)
+
+
+def test_canonicalization_does_not_drop_duration_when_daily_budget_is_set():
+    start = date(2026, 11, 2)
+    payload = _make_payload(
+        start,
+        plan_weeks=1,
+        available_training_days_per_week=5,
+        require_structured_prescription=True,
+        daily_available_minutes={"周一": 40},
+    )
+    plan = {
+        "prescription_version": "1.0",
+        "title": "预算保留测试",
+        "risk_notes": ["测试"],
+        "weeks": [
+            {
+                "block_name": "Week 1",
+                "planned_distance_km": 10.0,
+                "workouts": [
+                    {
+                        "date": start.isoformat(),
+                        "weekday": "周一",
+                        "planned_content": "轻松跑",
+                        "focus_note": "目的：有氧；注意：轻松；降级：减量",
+                        "planned_distance_km": 10.0,
+                        "planned_duration_minutes": 60,
+                        "main_type": "E",
+                        "target_pace_text": "",
+                        "structured_workout": {
+                            "name": "轻松跑",
+                            "steps": [{"kind": "RUN", "end": {"kind": "DISTANCE", "meters": 10000}, "target": {"kind": "OPEN"}, "intensity_zone": "E"}],
+                        },
+                    }
+                ],
+            }
+        ],
+    }
+    normalized = json.loads(service._normalize_raw_llm_plan_json(json.dumps(plan), payload))
+    assert normalized["weeks"][0]["workouts"][0]["planned_duration_minutes"] == 60
+    with pytest.raises(service.AIPlanOutputError):
+        service.validate_generated_plan(json.dumps(normalized), payload)

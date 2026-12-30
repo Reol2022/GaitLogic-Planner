@@ -91,7 +91,6 @@ JSON 必须符合以下结构：
           "planned_content": "轻松有氧跑 10km",
           "focus_note": "目的：巩固有氧；注意：控制体感轻松；降级：疲劳时减量至6km",
           "planned_distance_km": 10,
-          "planned_duration_minutes": 60,
           "main_type": "E",
           "target_pace_text": "",
           "structured_workout": {
@@ -109,6 +108,7 @@ JSON 必须符合以下结构：
 结构化处方精简约束：
 - 当 require_structured_prescription 为 true 时，顶层必须输出 "prescription_version": "1.0"，且每个非 Rest 课程必须包含合法的 "structured_workout"（Rest 课程省略或设为 null）。
 - structured_workout 仅允许字段：name、可选 description、steps（禁止任何额外字段）。每个 step 的 kind 只能是 WARMUP/RUN/RECOVERY/REST/COOLDOWN（含 end、target、可选 intensity_zone），或 kind="REPEAT"（含 iterations>=2 与子 steps）。
+- target 为 OPEN 且采用 DISTANCE 结束条件的课程请勿填写 "planned_duration_minutes"；仅纯 TIME 课程或含 PACE_RANGE 的课程填写 "planned_duration_minutes"。
 - planned_content 保持简短（服务端会按 structured_workout 渲染精确分段）；focus_note 控制在 45 字以内，简明包含目的/注意/降级。
 
 输出 JSON 细节规则：
@@ -192,9 +192,11 @@ def _structured_prescription_contract_lines(pace_basis: str) -> list[str]:
         "3. " + pace_rule,
         '4. 轻松跑示例：{"name":"轻松有氧跑","steps":[{"kind":"RUN","end":{"kind":"DISTANCE","meters":8000},"target":' + easy_target + ',"intensity_zone":"E"}]}',
         '5. 质量间歇示例（末组无恢复）：{"name":"阈值间歇","steps":[{"kind":"WARMUP","end":{"kind":"DISTANCE","meters":2000},"target":{"kind":"OPEN"},"intensity_zone":"E"},{"kind":"REPEAT","iterations":2,"steps":[{"kind":"RUN","end":{"kind":"DISTANCE","meters":1000},"target":' + work_target + ',"intensity_zone":"T1"},{"kind":"RECOVERY","end":{"kind":"DISTANCE","meters":400},"target":{"kind":"OPEN"},"intensity_zone":"REC"}]},{"kind":"RUN","end":{"kind":"DISTANCE","meters":1000},"target":' + work_target + ',"intensity_zone":"T1"},{"kind":"COOLDOWN","end":{"kind":"DISTANCE","meters":1000},"target":{"kind":"OPEN"},"intensity_zone":"E"}]}',
-        "6. 距离算术必须精确：每个课程 planned_distance_km 必须等于 structured_workout 所有分段米数之和 ÷ 1000（误差不超过 5 米）；每周 planned_distance_km 必须等于当周课程距离之和（误差不超过 0.1 km）。纯定时且无配速范围的课程及其所在周 planned_distance_km 填 null，同时填写精确 planned_duration_minutes（等于分段秒数之和 ÷ 60）。",
-        "7. 强度标签一致：REC/E/LSD/M 课程的 RUN 分段不得标记 T1/T2/I/R；T1/T2/I/R 课程必须至少含一个对应 intensity_zone 的 RUN 分段；WARMUP/RECOVERY/COOLDOWN 的 intensity_zone 只能省略或为 REC/E。",
-        "8. 保持输出紧凑：planned_content 简短即可，focus_note 控制在 45 字以内（目的/注意/降级）。",
+        "6. 距离与时长算术必须精确：每个课程 planned_distance_km 必须等于 structured_workout 所有分段米数之和 ÷ 1000（误差不超过 5 米）；每周 planned_distance_km 必须等于当周课程距离之和（误差不超过 0.1 km）。纯定时且无配速范围的课程及其所在周 planned_distance_km 填 null，同时填写精确 planned_duration_minutes（等于分段秒数之和 ÷ 60）。当 target 为 OPEN（无数值配速）时，请勿在 DISTANCE 课程上填写 planned_duration_minutes（仅纯 TIME 课程或包含 PACE_RANGE 的课程填写时长）。",
+        "7. 禁止混用口径：target 为 OPEN 时，不要在同一课程中混用 DISTANCE 与 TIME 跑步分段（WARMUP/RUN/RECOVERY/COOLDOWN）；基于距离的间歇课全部用 DISTANCE，仅原地休息可使用 TIME 的 REST（REST 不得带 intensity_zone）。",
+        "8. 类型与字段约束：meters、seconds、iterations（>=2）、配速与心率数值必须为整数；structured_workout 及各 step/end/target 对象不得包含额外字段。",
+        "9. 强度标签一致：REC/E/LSD/M 课程的 RUN 分段不得标记 T1/T2/I/R；T1/T2/I/R 课程必须至少含一个对应 intensity_zone 的 RUN 分段；WARMUP/RECOVERY/COOLDOWN 的 intensity_zone 只能省略或为 REC/E。",
+        "10. 保持输出紧凑：planned_content 简短即可，focus_note 控制在 45 字以内（目的/注意/降级）。",
     ]
 
 
