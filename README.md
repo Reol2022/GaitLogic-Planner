@@ -2,134 +2,96 @@
 
 # GaitLogic Planner
 
-### 面向严肃跑者的训练管理、确定性决策与可解释 AI 工作台
-
-从训练计划到每日执行，从 AI 草稿到 Excel 导入，从 VDOT 配速到训练日历，GaitLogic Planner 希望把跑者分散在表格、手表、聊天记录和笔记里的训练信息，整理成一个可维护、可复盘、可继续推进的系统。
-
-**Plan smarter. Run calmer. Review honestly.**
+面向严肃跑者的训练计划、执行记录、进度复盘与可解释 AI 教练工作台。
 
 <p>
-  <a href="docs/更新历史.md"><img alt="Version" src="https://img.shields.io/badge/version-v0.18.0-1976d2?style=for-the-badge" /></a>
-  <img alt="License" src="https://img.shields.io/badge/license-pending-lightgrey?style=for-the-badge" />
-  <img alt="Python" src="https://img.shields.io/badge/Python-3.11+-3776AB?style=for-the-badge&logo=python&logoColor=white" />
-  <img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-0.115+-009688?style=for-the-badge&logo=fastapi&logoColor=white" />
-  <img alt="Vue" src="https://img.shields.io/badge/Vue-3-42B883?style=for-the-badge&logo=vue.js&logoColor=white" />
-  <img alt="MySQL" src="https://img.shields.io/badge/MySQL-8.0+-4479A1?style=for-the-badge&logo=mysql&logoColor=white" />
+  <a href="docs/更新历史.md"><img alt="版本 v0.18.0" src="https://img.shields.io/badge/version-v0.18.0-1976d2?style=flat-square" /></a>
+  <a href="LICENSE"><img alt="许可证 AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-0d9488?style=flat-square" /></a>
+  <img alt="Python 3.11+" src="https://img.shields.io/badge/Python-3.11+-3776AB?style=flat-square&logo=python&logoColor=white" />
+  <img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-0.115+-009688?style=flat-square&logo=fastapi&logoColor=white" />
+  <img alt="Vue 3" src="https://img.shields.io/badge/Vue-3-42B883?style=flat-square&logo=vue.js&logoColor=white" />
+  <img alt="MySQL 8.0+" src="https://img.shields.io/badge/MySQL-8.0+-4479A1?style=flat-square&logo=mysql&logoColor=white" />
 </p>
 
 <p>
   <a href="README-EN.md">English</a> ·
-  <a href="#-一屏看懂">一屏看懂</a> ·
-  <a href="#-核心特性">核心特性</a> ·
-  <a href="#-系统介绍">系统介绍</a> ·
-  <a href="#-快速开始">快速开始</a> ·
-  <a href="#-导航">导航</a> ·
-  <a href="#-科学设计与训练安全">科学设计与训练安全</a> ·
-  <a href="#-项目边界">项目边界</a> ·
-  <a href="#-开源治理">开源治理</a>
+  <a href="#核心功能">核心功能</a> ·
+  <a href="#快速开始">快速开始</a> ·
+  <a href="#文档入口">文档入口</a> ·
+  <a href="#系统介绍">系统介绍</a> ·
+  <a href="#项目边界与开源治理">项目边界与开源治理</a> ·
+  <a href="docs/更新历史.md">更新历史</a>
 </p>
 
 </div>
 
 ---
 
-## 🧭 一屏看懂
+## 核心功能
 
-GaitLogic Planner 不是一个简单的跑步打卡工具。它更关注训练管理闭环：
+GaitLogic Planner 解决的是严肃跑者常见的数据割裂问题：课表留在 Excel、活动留在手表、复盘和疑问散在聊天记录与笔记里。系统以多用户隔离为基础，围绕一条清晰的训练管理闭环组织全部能力：
 
 ```text
-制定计划 -> 执行训练 -> 填写日志 -> 查看统计 -> 复盘调整 -> 继续训练
+安排课表  →  执行与记录  →  查看进展  →  周复盘
+   ↑                                        │
+   └──────────── 确认后调整下周计划 ─────────┘
 ```
 
-AI 生成内容仅作为训练计划草稿，不构成医疗建议、康复建议或专业教练处方。请结合自身恢复、伤病情况、天气、地形和实际训练反馈调整。
-
-### 当前能力主线
-
-| 能力 | 解决的问题 | 安全边界 |
-| --- | --- | --- |
-| 训练管理闭环 | 计划、执行、日志、日历、统计与复盘分散 | 多用户隔离，正式计划变更需要用户确认 |
-| Runner State 与 Training Readiness | 近期负荷、恢复和数据质量难以统一理解 | 确定性计算；部分数据可分析但会显式标注限制 |
-| Coach Agent | 模型容易脱离训练事实自由回答 | 只读工具提供事实，规则确定边界，Validator 拦截越权 |
-| Gilo 教练体验 | 结构化响应、跨轮决策、个体训练观察和结构化处方 | 记忆经用户授权，观察采用 Shadow Mode，计划确认通过原有授权流程 |
-| Training Knowledge RAG | 训练解释缺少可核验依据 | 引用由服务端还原；知识检索不能覆盖 TODAY 决策 |
-| Weekly Review 与 Proposal | 周复盘结论难以转化为可审查调整 | Proposal、HITL、版本校验、事务和回滚共同保护写入 |
-| Garmin 与 Data Sync | 外部活动导入、去重和关联链路复杂 | 统一 Pipeline、稳定运行标识、事务隔离与非阻塞快照 |
-| MCP 与可观测性 | 外部客户端接入和 Agent 故障定位困难 | MCP 默认只读；Trace/Metric 采用白名单且不记录业务正文 |
-
-| 你可能正在遇到的问题 | GaitLogic Planner 的处理方式 |
-| --- | --- |
-| 训练计划在 Excel，执行记录在手表，复盘在聊天记录里 | 用训练周期、训练块、每日计划、日志和统计把数据收束到一个系统 |
-| 新用户一打开就被复杂 Dashboard 淹没 | 登录后默认进入“今日训练”，移动端使用底部导航 |
-| 手机查看表格和功能详情时操作不顺手 | 移动端表格支持横向滚动，操作按钮不压缩；从“我的”进入的页面支持右滑返回 |
-| 列表里出现英文状态值 | 常见业务状态、同步状态和草稿状态统一映射为中文展示 |
-| 想用 AI 生成课表，但不希望它直接覆盖正式计划 | AI 只生成草稿，必须由用户确认后才应用 |
-| 想看一个月到底完成了哪些训练 | 训练日历按月展示计划、状态、今天高亮和完成统计 |
-| 每周训练结束后不知道如何调整下一周 | 后端确定性统计与规则引擎先判断，生成结构化调整草稿，用户确认后才应用 |
-| 配速区间靠经验记忆，不好维护 | 根据比赛成绩估算近似 VDOT，并保存配速档案和规则 |
-| 年龄和性别会不会影响训练配速 | 年龄/性别只做参考分析，不改变原始 VDOT 和训练配速 |
-
----
-
-## 🧩 徽章矩阵
-
-| 类型 | 状态 |
-| --- | --- |
-| Frontend | ![Vue](https://img.shields.io/badge/Vue-3-42B883?logo=vue.js&logoColor=white) ![Vite](https://img.shields.io/badge/Vite-5-646CFF?logo=vite&logoColor=white) ![Element Plus](https://img.shields.io/badge/Element%20Plus-UI-409EFF) ![ECharts](https://img.shields.io/badge/ECharts-visualization-AA344D) |
-| Backend | ![FastAPI](https://img.shields.io/badge/FastAPI-API-009688?logo=fastapi&logoColor=white) ![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-2.x-D71F00) ![Pydantic](https://img.shields.io/badge/Pydantic-2.x-E92063) |
-| Data | ![MySQL](https://img.shields.io/badge/MySQL-8.0+-4479A1?logo=mysql&logoColor=white) ![openpyxl](https://img.shields.io/badge/openpyxl-Excel-217346) |
-| AI | ![OpenAI Compatible](https://img.shields.io/badge/OpenAI--compatible-models-111827) ![DeepSeek](https://img.shields.io/badge/DeepSeek-preset-4D6BFE) |
-| Quality | ![pytest](https://img.shields.io/badge/pytest-passing-0A9EDC?logo=pytest&logoColor=white) ![Build](https://img.shields.io/badge/frontend-build%20passing-12B981) |
-
----
-
-## ✨ 核心特性
-
-| 日常使用 | 计划管理 | 分析复盘 | AI 与后台 |
+| 闭环阶段 | 解决的问题 | 关键能力 | 页面入口（`apps/web/`） |
 | --- | --- | --- | --- |
-| 🏠 今日训练 | 📋 我的训练计划 | 📅 训练日历 | 🧠 AI 制定计划 |
-| ✍️ 训练日志 | 🧱 训练周期 | 📊 训练统计 | 📤 AI 草稿导出 |
-| 📝 智能周复盘 | 🧭 负荷与恢复 | ✅ 用户确认后应用 | 🛡 通用安全校验 |
-| 📱 移动端底部导航 | 🧩 训练块 | 🧮 配速计算器 | ⚙️ AI 教练偏好 |
-| ↩️ 我的页返回路径 | 📥 Excel 导入 | 📥 训练记录导入 | 🛠 管理后台 |
-| 🔗 多平台数据同步 | 🧾 同步任务队列 | 🧬 训练数据标准化 | 🔐 用户令牌加密 |
-| 🟢 唯一当前周期 | 🗂 周期生命周期 | 🔁 周期切换事务 | 🧭 Garmin 周期归属 |
-| 🧾 内测反馈 | 🏷 配速规则 | 📈 完成率与跑量趋势 | 🔑 模型配置 |
+| **1. 安排课表** | 课表维护零散、配速区间难统一 | 周期生命周期、训练块与每日课表、VDOT 配速与规则、Excel / AI 草稿导入 | `训练工具箱` · `AI 制定计划` · `数据管理` · `配速计算器` |
+| **2. 执行与记录** | 每天不知道练什么、跑完懒得填表 | 今日课表、Session RPE 快捷反馈、完整训练日志、记录补录、可选设备同步 | `今日训练` · `训练日志` · `设备与同步` |
+| **3. 查看进展** | 跑量、活动、完成率与负荷难以对照 | 滚动 7/28 天跑量、月历 / 所选周视图、独立活动明细、训练状态、负荷与恢复 | `训练中心`（进度 / 日历 / 活动）· `训练状态` · `负荷与恢复` |
+| **4. 周复盘** | 复盘结论难落地、AI 建议缺少依据 | 确定性周统计、可审查下周调整提案、Gilo 可解释问答与知识引用、可选 MCP | `每周复盘与自适应调整` · `Gilo 教练` |
 
-训练周期支持 `draft`、`active`、`completed`、`archived` 生命周期；同一用户最多只有一个 `active` 周期。新建周期默认是草稿，启用新周期会结束旧当前周期，并把旧周期未来未完成计划标记为 `superseded`，已完成日志、Garmin 关联和复盘数据会保留。
+### 1. 安排课表
 
-Garmin 同步采用用户手动触发和后台队列处理；手动创建同步任务后会自动安排一次后台执行，页面会轮询任务状态，刷新任务会同步更新任务和活动列表，失败或部分成功任务支持重试。默认开启“同步后自动导入训练计划”，同步后的活动会写入或合并到 `WorkoutLog`，再关联计划、日历和统计；关闭该开关后仅保存 Garmin 活动，用户可手动重新处理。同日连续活动可合并为一堂复合训练，无法判断时进入待处理。
-v0.10.2 建立科学规则治理与验证体系：规则需要登记证据来源、适用范围、阈值声明和版本历史；新版本需审核、测试和发布后进入正式规则集；后台可查看测试覆盖率、回归结果、影响分析、冲突诊断和运行质量统计。历史评估保留原规则版本，回滚不会覆盖既有结论。
-本地开发 CORS 通过 `BACKEND_CORS_ORIGINS` 和 `BACKEND_CORS_ORIGIN_REGEX` 配置，默认支持 `localhost`、`127.0.0.1`、preview 端口和常见局域网调试地址。
+- **训练周期与训练块**：周期支持 `draft`、`active`、`completed`、`archived` 生命周期，同一账号同一时间最多保留一个 `active` 周期；切换新周期会结束旧当前周期并将未来未完成课表标记为 `superseded`，已完成日志、设备关联与复盘记录完整保留。
+- **VDOT / 丹尼尔斯配速体系**：根据近期比赛成绩估算近似 VDOT，维护 `REC / E / M / T1 / T2 / I / R` 七档训练配速档案与个人配速规则。年龄 / 性别分级仅作独立参考说明，不会改写原始 VDOT 或训练配速区间。
+- **标准模板与结构化课表导入**：支持下载标准 Excel 模板批量导入周期、训练块与每日计划，导入过程采用「草稿预览 → 冲突与差异核对 → 确认应用」，保护已完成计划不被误覆盖。
+- **AI 制定计划（草稿模式）**：根据当前跑量、近期成绩、目标赛事、可训练天数与伤病/限制说明生成结构化课表草稿；支持异步任务、每日额度、冷却时间与缓存复用，并可导出为 Excel、CSV、Markdown、JSON、ICS 或手表参考 CSV。**草稿必须经用户主动确认后才能应用为正式计划。**
 
----
+### 2. 执行与记录
 
-## 🚀 快速开始
+- **今日训练默认落地**：登录后直接进入 `今日训练`，集中展示当天课表、目标配速、恢复状态摘要与近期跑量，避免新用户被复杂报表淹没。
+- **快速反馈与完整训练日志**：支持直接点击 Session RPE（1–10）进行快速打卡，也可在完整日志中记录实际距离、时长、平均配速、平均心率、主课表现、睡眠、HRV、晨脉、腿感、疼痛与一句复盘。
+- **已完成训练记录补录**：与未来课表导入分离，支持 JSON、Excel、CSV、结构化 TXT / Markdown 导入已完成的训练记录；应用前预览匹配计划与字段级差异，不静默覆盖手工填写的主观感受与复盘备注。
+- **可选设备同步（Data Sync / Garmin）**：采用手动触发与后台任务队列结合，支持状态轮询、失败重试、去重与同日多段活动关联；默认可按开关关闭，开启后同步活动可自动或手动处理并写入 `WorkoutLog`。
 
-### 1. 准备后端
+### 3. 查看进展
 
-```bash
-python -m pip install -e .
-python scripts/init_db.py
-uvicorn server.main:app --reload
-```
+- **训练中心三视图（进度 / 日历 / 活动）**：聚合滚动 7/28 天跑量图（支持柱状 / 折线切换及缺失日真实断线）、训练类型分布、月历与所选周切换，以及独立活动列表与详情抽屉。
+- **严谨的数据口径**：严格区分「本自然周实际跑量」与「滚动 7 天跑量」，独立呈现「训练天数」「独立活动次数」「课表完成次数」与「里程完成率」，并分离计划外活动、正式计划内容与已确认休息日。
+- **训练状态与负荷恢复**：`Runner State` 与 `负荷与恢复` 基于确定性规则整合最近 7 天滚动负荷、28 天个人基线、恢复打卡与数据质量说明；支持手动历史快照与趋势对比，数据不足时显式标注「仅供参考」，不输出虚假的伤病概率或疲劳总分。
 
-接口文档：
+### 4. 周复盘与可解释教练
+
+- **智能周复盘与自适应调整**：先由服务端计算确定性 Weekly Facts 并经规则引擎判断，再生成可审查的下周调整 Proposal Diff。只有用户显式批准并通过服务端重新校验与事务检查后，才会生成新计划版本，同时保留审计与回滚能力。
+- **Gilo 洛教练（单一持续主对话）**：采用只读工具取数与确定性规则边界，避免模型脱离训练事实自由发挥：
 
 ```text
-http://127.0.0.1:8000/docs
+训练事实（只读工具） → 确定性规则引擎（决策边界） → 训练知识 RAG（服务端还原引用） → 受控模型解释 → Validator / 安全降级
 ```
 
-### 2. 准备前端
+- **可信知识依据与个人记忆**：服务端校验并物化知识引用（标题、来源、版本、证据等级与适用限制），支持点击查看术语解释与结构化指标卡；跨会话记忆默认需用户授权，个体观察处于受控模式，模型无法直接写入正式计划。
+- **可选 MCP 接入**：仓库提供默认 6 项只读 MCP 工具用于查询计划、近期训练、跑者状态、知识检索、单次活动详情与独立授权的恢复趋势；另有默认关闭的本地课表写入提案能力，不向运动设备下发课表。
+
+> [!IMPORTANT]
+> **AI 与训练安全边界**：所有 AI 生成的课表草稿与周复盘调整提案默认仅保存为草稿，须由用户确认后才能应用为正式计划。系统输出用于训练管理与趋势参考，**不构成医疗诊断、康复建议或专业教练处方**；出现持续疼痛或异常疲劳时，请降低训练强度并寻求专业人员评估。
+
+**当前版本与发布状态**：仓库当前最新已发布版本为 **`v0.18.0`**（见 [更新历史](docs/更新历史.md)）。下文展示的新版 `apps/web/` 工作台与实拍截图对应当前本地主工作区（`待发布 / Unreleased`），尚未部署到生产环境。
+
+## 快速开始
+
+环境要求：**Python 3.11+**、**Node.js 18+（建议 20+）**、**MySQL 8.0+**（业务与集成测试仅使用 MySQL，不使用 SQLite 替代）。
+
+### 1. 配置环境变量
 
 ```bash
-cd web
-npm install
-npm run dev
+cp .env.example .env
 ```
 
-### 3. 配置环境变量
-
-示例：
+编辑 `.env`，至少填写数据库连接与认证密钥；如需启用 AI 课表生成，再配置兼容 OpenAI 接口的模型服务：
 
 ```env
 MYSQL_HOST=127.0.0.1
@@ -141,1010 +103,191 @@ MYSQL_DATABASE=gaitlogic_planner
 JWT_SECRET_KEY=please-change-this-to-a-long-random-secret
 ACCESS_TOKEN_EXPIRE_DAYS=7
 
+# 可选：AI 课表生成（OpenAI-compatible）
 AI_API_KEY=your_api_key
 AI_BASE_URL=https://api.deepseek.com
 AI_MODEL=deepseek-v4-flash
 AI_TIMEOUT_SECONDS=120
-
-AI_PLAN_DAILY_LIMIT=3
-AI_PLAN_COOLDOWN_SECONDS=60
-
-TRAINING_READINESS_ROLLOUT_MODE=off
-AI_READINESS_EXPLANATION_ENABLED=false
 ```
 
-兼容旧配置：
+### 2. 启动后端 API
 
-```env
-DEEPSEEK_API_KEY=your_api_key
-DEEPSEEK_BASE_URL=https://api.deepseek.com
-DEEPSEEK_MODEL=deepseek-v4-flash
-DEEPSEEK_TIMEOUT_SECONDS=120
+```bash
+python -m pip install -e .
+python scripts/init_db.py
+uvicorn server.main:app --reload
 ```
 
----
+后端默认监听 `http://127.0.0.1:8000`，交互式 OpenAPI 文档位于 `http://127.0.0.1:8000/docs`。
 
-## 📚 导航
+### 3. 启动新版 Web 工作台（`apps/web/`）
 
-- [一屏看懂](#-一屏看懂)
-- [核心特性](#-核心特性)
-- [系统介绍](#-系统介绍)
-- [快速开始](#-快速开始)
-- [系统架构](#-系统架构)
-- [科学设计与训练安全](#-科学设计与训练安全)
-
-- **使用与开发文档**
-  - [完整文档中心](docs/README.md)
-  - [课表与训练管理](#-系统介绍)
-  - [课表导入接口（源码）](server/api/routes/plan_imports.py)
-  - [课表导入实现（源码）](server/services/plan_import_service.py)
-  - [训练记录与导入说明](#-系统介绍)
-  - [训练记录导入接口（源码）](server/api/routes/workout_imports.py)
-  - [训练记录导入实现（源码）](server/services/workout_import_service.py)
-  - [训练准备度与系统介绍](#-系统介绍)
-  - [训练负荷实现（源码）](server/services/training_load_service.py)
-  - [后端学习指南](md/BACKEND_LEARNING_GUIDE.md)
-  - [数据库设计](md/数据库设计.md)
-  - [Excel 字段映射](md/Excel字段映射.md)
-  - [周复盘工作流](docs/weekly-review/langgraph-weekly-review-v1.md)
-
-- **科学设计与训练安全**
-  - [训练事实与风险边界](docs/README.md#训练事实与风险边界)
-  - [训练状态产品边界](docs/training-knowledge/runner-state-product-design-v1.md)
-  - [训练状态指标与数据模型](docs/training-knowledge/runner-state-model-v1.md)
-  - [训练状态推断规则](docs/training-knowledge/runner-state-inference-v1.md)
-
-- **部署与架构**
-  - [部署说明](docs/DEPLOYMENT.md)
-  - [一键重新部署](docs/REDEPLOY.md)
-
-- **开源与项目治理**
-  - [开源与项目治理规则](OPEN_SOURCE_POLICY.md)
-  - [贡献指南](CONTRIBUTING.md)
-  - [安全策略](SECURITY.md)
-  - [商标使用说明](TRADEMARK.md)
-
-- **项目进展**
-  - [详细更新历史](docs/更新历史.md)
-
----
-
-## 🧰 技术栈
-
-| 层级 | 技术 |
-| --- | --- |
-| 前端 | Vue 3、TypeScript、Vite、Element Plus、ECharts、Axios |
-| 后端 | FastAPI、SQLAlchemy 2.x、MySQL 8.0+、PyMySQL、Pydantic 2.x、pydantic-settings |
-| Excel | openpyxl |
-| AI | OpenAI-compatible SDK |
-| 测试 | pytest |
-| 部署 | Gunicorn、Uvicorn Worker、Nginx |
-
----
-
-## 🔬 科学设计与训练安全
-
-GaitLogic 的训练负荷与恢复管理采用外部负荷、内部负荷、恢复状态、表现变化以及疼痛与异常症状相结合的监测框架。
-
-“负荷与恢复”闭环包括恢复打卡、session-RPE、最近 7 天滚动负荷、过去 28 天个人基线、四档训练状态和模板化建议。系统不输出疲劳总分、伤病概率或医疗诊断，所有计划调整仍需用户确认。
-
-相关文档：
-
-- [训练准备度与系统介绍](#-系统介绍)
-- [训练负荷实现（源码）](server/services/training_load_service.py)
-- [训练状态产品边界](docs/training-knowledge/runner-state-product-design-v1.md)
-- [训练状态指标与数据模型](docs/training-knowledge/runner-state-model-v1.md)
-- [训练状态推断规则](docs/training-knowledge/runner-state-inference-v1.md)
-
-该功能用于训练管理和趋势参考，不用于医疗诊断、伤病概率预测或过度训练综合征诊断。AI 不能未经用户确认修改正式训练计划。
-
----
-
-## 🧠 推荐使用流程
-
-### 新用户最短路径
-
-```text
-注册并登录
-  ↓
-进入今日训练
-  ↓
-通过 AI 制定计划，或导入 Excel 训练计划
-  ↓
-训练完成后填写日志
-  ↓
-在训练日历和训练统计中查看完成情况
-```
-
-### 完整训练管理路径
-
-```text
-创建训练周期
-  ↓
-创建训练块
-  ↓
-添加每日训练计划
-  ↓
-每日查看今日训练 / 训练日历
-  ↓
-训练完成后填写训练日志
-  ↓
-查看训练统计
-  ↓
-使用配速计算器更新配速规则
-  ↓
-根据复盘继续调整计划
-```
-
----
-
-## 🗺 导航结构
-
-<details open>
-<summary><strong>桌面端侧边栏</strong></summary>
-
-```text
-常用
-├── 今日训练
-└── 训练日历
-
-计划
-├── AI 制定计划
-├── 我的训练计划
-└── 配速计算器
-
-更多
-├── 训练统计
-├── 负荷与恢复
-├── Excel 导入
-├── 训练记录导入
-└── 反馈
-
-高级设置（默认折叠）
-├── AI 教练偏好
-├── 训练周期
-├── 训练块
-└── 配速规则
-
-管理后台（仅 admin 可见）
-└── AI 设置
-```
-
-</details>
-
-<details open>
-<summary><strong>移动端底部导航</strong></summary>
-
-```text
-今日 / 日历 / 计划 / 分析 / 我的
-```
-
-“我的”页面提供移动端聚合入口：
-
-- 我的训练计划；
-- 训练统计；
-- 负荷与恢复；
-- Excel 导入；
-- 训练记录导入；
-- 反馈；
-- 高级设置入口。
-
-从“我的”进入二级页面时，内容区会出现返回“我的”的左箭头。
-
-</details>
-
----
-
-## 📦 功能概览
-
-| 模块 | 说明 |
-| --- | --- |
-| 账号系统 | 注册、登录、JWT 认证、用户数据隔离 |
-| 今日训练 | 登录后默认进入，快速查看当天训练并填写日志 |
-| 训练日历 | 月历视图展示每日计划、完成状态和本月统计 |
-| 我的训练计划 | 维护每日训练安排，移动端使用卡片列表 |
-| 训练日志 | 记录实际距离、配速、心率、RPE、体感和复盘 |
-| 训练统计 | 查看跑量、完成率、训练类型分布和趋势 |
-| Excel 导入 | 下载标准模板，批量导入训练周期、训练块和计划 |
-| 训练记录导入 | 补录已经完成的训练数据，先生成草稿再确认应用 |
-| 配速计算器 | 根据比赛成绩估算 VDOT 和训练配速区间 |
-| 年龄/性别参考 | 在配速计算器中记录年龄/性别，仅用于表现参考说明 |
-| 配速规则 | 保存 REC、E、M、T1、T2、I、R 等训练配速规则 |
-| AI 制定计划 | 基于用户输入生成训练计划草稿，确认后再应用 |
-| AI 教练偏好 | 配置训练偏好，影响 AI 草稿生成倾向 |
-| 内测反馈 | 提交问题、建议和训练逻辑反馈 |
-| 后台管理 | 管理用户、系统入口和 AI 模型配置 |
-
----
-
-## 📘 系统介绍
-
-本节集中展示系统界面、功能流程与架构说明；逐版本变更统一记录在[更新历史](docs/更新历史.md)。
-
-### 移动端默认路径
-
-<p align="center">
-  <img src="docs/images/mobile.png" alt="移动端导航" width="360" />
-</p>
-
-宽度 `<= 768px` 时隐藏侧边栏，改用底部导航：
-
-```text
-今日 / 日历 / 计划 / 分析 / 我的
-```
-
-### 桌面端工作台
-
-<p align="center">
-  <img src="docs/images/desktop.png" alt="桌面端导航" width="820" />
-</p>
-
-### 版本号展示
-
-<p align="center">
-  <img src="docs/images/version-display.png" alt="GaitLogic Planner 版本号展示" width="820" />
-</p>
-
-系统版本号统一读取自 `web/package.json`。桌面端显示在侧边栏品牌区域，移动端显示在顶部品牌区域，便于用户反馈问题时确认当前版本。
-
-### 🏗 系统架构
-
-GaitLogic Planner 采用前后端分离架构：
-
-- 前端：Vue 3、TypeScript、Vite、Element Plus、ECharts；
-- 后端：FastAPI、SQLAlchemy 2.x、MySQL 8.0+；
-- Excel：openpyxl；
-- AI：OpenAI-compatible SDK；
-- 部署：Nginx 反向代理前端静态资源和后端 API。
-
-![GaitLogic Planner 系统架构图](docs/images/architecture1.png)
-
-```text
-GaitLogic Planner
-├── web/                 # Vue 3 + Vite + Element Plus
-├── server/              # FastAPI API layer
-├── planner_core/        # SQLAlchemy models, config, enums
-├── scripts/             # 初始化与辅助脚本
-├── tests/               # pytest 测试
-├── sql/                 # MySQL schema
-└── docs/                # 文档、截图、更新历史
-```
-
-### Coach Agent
-
-Gilo 区分实际训练、正式计划与训练建议，同日多课按堂次展示。跑后小结及 Web 课表操作默认关闭；启用前需完成偏好表迁移。课表变更由用户在独立面板授权并应用，聊天模型不直接写入。详见[更新历史](docs/更新历史.md)。
-
-只读 Coach Agent 通过严格 Schema 约束的训练工具提供事实，Runner State 与确定性规则负责决策边界，OpenAI-compatible Gateway 负责受控工具编排与语言解释，Validator 和 Fallback 负责阻止越权输出并在 Provider 不可用时维持可用建议。
-
-```text
-训练事实 → 只读工具 → 确定性规则 → 受控模型解释 → Validator → 可解释建议
-```
-
-今日训练建议中的 decision、计划状态、风险、数据质量、警告、限制与 canonical Evidence 均由服务端确定；模型只生成说明文本并引用服务器分配的 Evidence ID。系统不会自动修改训练计划，也不提供医疗诊断。
-
-### Runner State 工作流
-
-Runner State 提供跑者当前状态、7/28 天训练指标、确定性推断、Evidence 与数据质量说明，并提供手动历史快照、趋势和详情。Garmin 同步在训练事实发生有效变化后，可通过独立事务创建非阻塞状态快照：
-
-```text
-Garmin 训练事实 -> Material Change -> Runner State -> 自动快照 -> 历史趋势 -> 可解释反馈
-```
-
-Runner State 不提供医疗诊断，不调用大语言模型计算状态，也不会自动生成或修改正式训练计划。
-
-### Runner State
-
-Runner State 根据近期训练事实、数据质量和规则证据形成可解释的当前状态，并保留历史快照和趋势。
-
-![Runner State 当前状态](docs/assets/runner-state/runner-state1.png)
-
-![Runner State 历史趋势](docs/assets/runner-state/runner-state2.png)
-
-### Training Readiness
-
-Training Readiness 用于展示当前训练准备情况、关键依据和限制，不用于医疗诊断。
-
-![Training Readiness 概览](docs/assets/training-readiness/training-readiness1.png)
-
-![Training Readiness 详情](docs/assets/training-readiness/training-readiness2.png)
-
-### Coach 架构
-
-Coach Agent 把结构化训练事实、确定性规则和受限模型解释组合成一个只读训练建议界面：
-
-```text
-结构化训练数据负责事实
-→ Runner State 与规则引擎负责决策边界
-→ LLM 负责受限工具编排和解释
-→ Validator 阻止越权或覆盖规则的输出
-→ Fallback 保证模型不可用时仍可返回确定性建议
-```
-
-它不是普通聊天接口：LLM 不直接访问数据库，用户身份由服务端认证上下文注入，Tool 输入输出经过 Pydantic Schema 校验，今日建议的 Decision 来自确定性规则，而且模型不能修改正式计划。
-
-### AI 教练 Agent
-
-GaitLogic Coach Agent 将结构化训练事实、确定性训练规则和大语言模型解释能力组合起来。规则和 Runner State 负责结论边界，模型只负责工具编排和自然语言解释。
-
-![AI 教练页面](docs/assets/coach-agent/coach-overview.png)
-
-![今日训练建议](docs/assets/coach-agent/coach-today-recommendation.png)
-
-### Agent 可观测性、评测与可靠性
-
-可观测性体系覆盖 Coach、RAG、Weekly Review 与人工批准链路，包括安全 Trace/Span、可选 OpenTelemetry 输出、低基数运行 Metrics、统一 Provider Failure Taxonomy、有限重试与确定性 Fallback，以及四套公开虚构回归评测。运行指标不保存用户问题、Prompt、训练正文、原始模型响应、身份信息或凭据；它们只用于定位组件延迟、失败和降级趋势。
-
-![v0.14.0 Agent 工程架构](docs/assets/v014-agent-productionization-architecture.svg)
-
-评测复现命令为 `python scripts/evaluate_agent.py --suite all`。当前 Coach、RAG、Weekly Adaptive 套件通过；Retrieval 保留基线中的 17 项失败，整体为 `PARTIAL`，未伪装为 PASS。详见 [v0.14.0 学习地图](docs/learning/v0.14.0/00-v0.14.0-overview.md)。
-
-### 周复盘与自适应训练闭环
-
-周复盘工作流包含确定性 Weekly Facts、LangGraph 周复盘、训练知识引用、可审查的计划调整 Proposal、人工批准/拒绝、持久 Checkpoint、计划版本与受控回滚。模型只负责解释和受限候选生成；训练事实与规则由服务端确定，计划只有在当前用户明确批准并通过服务端重新校验后才会写入。
-
-```text
-训练计划 -> 训练日志 -> Weekly Facts -> Rules -> LangGraph Review
-         -> Proposal Diff -> Human Approval -> New Plan Version -> Audit/Rollback
-```
-
-前端入口为 `/adaptive-weekly-review`。公开虚构评测与复现命令见 [Weekly/Adaptive Evaluation](docs/weekly-review/evaluation/weekly-adaptive-eval-v1.md)，实现复习见 [v0.13.0 Learning Docs](docs/learning/v0.13.0/01-v0.13.0-architecture.md)。本能力不构成医疗诊断，也不会把通用数据库写权限交给 LLM。
-
-![周复盘1](docs/images/weekly-review1.png)
-
-![周复盘2](docs/images/weekly-review2.png)
-
-
-下一周训练调整
-
-![训练调整1](docs/images/weekly-review3.png)
-
-
-![训练调整2](docs/images/weekly-review4.png)
-
-![训练调整3](docs/images/weekly-review5.png)
-### 训练知识 RAG 与可信引用
-
-Coach Agent 通过只读 `retrieve_training_knowledge` 工具检索版本化训练知识。模型只选择本次请求内的临时 Reference ID，服务端负责校验并物化标题、来源、版本、证据等级和摘录，避免模型伪造来源。知识用于解释，不参与或覆盖 TODAY 的确定性 Decision。
-
-```text
-结构化业务工具 → 用户训练事实
-确定性规则引擎 → 训练决策边界
-训练知识 RAG → 专业知识与解释依据
-LLM → 受限工具编排与自然语言
-Canonical Reference → 服务端还原可信引用
-Validator / Fallback → 越权拦截与安全降级
-```
-
-![训练知识引用：一般问题](docs/assets/coach-agent/coach-rag-general.png)
-
-![训练知识引用：今日建议](docs/assets/coach-agent/coach-rag-today.png)
-
-引用界面与安全边界见 [Training Knowledge Reference UI](docs/rag/training-knowledge-reference-ui-v1.md)，具体版本状态与升级记录见 [更新历史](docs/更新历史.md)。
-
-### Agent 能力
-
-主要训练事实与知识工具包括：
-
-- `get_runner_state`
-- `get_runner_state_history`
-- `get_recent_training`
-- `get_today_workout`
-- `get_current_training_cycle`
-- `get_training_rules`
-- `evaluate_today_workout`
-- `get_training_data_quality`
-- `retrieve_training_knowledge`
-
-Agent 调用链遵循“前端请求 → 服务端身份与 Intent Policy → 只读工具/知识检索 → Provider → Canonical Materializer → Validator → 正常响应或确定性 Fallback”。业务代码不直接把数据库、Prompt 或任意工具权限交给模型。完整关系见下方[系统架构图](#-系统架构)和 [Coach Agent Architecture v1](docs/agent/coach-agent-architecture-v1.md)。
-
-### Evaluation
-
-Coach Agent Evaluation v1 使用 32 条固定日期、完全虚构的案例验证工具召回、Decision/Plan 一致性、Warning/Limitation 保留、Fallback 和越权声明。它默认使用 Mock Gateway，不读取 API Key，不访问网络或生产数据库，也不使用第二个 LLM 当裁判。
-
-真实运行结果见 [Coach Agent Evaluation v1 Results](docs/agent/evaluation/results/coach-agent-eval-v1.md)；复现命令：
+`apps/web/` 是当前新版标准 Web 工作台（默认端口 `5174`，`apps/web/.env.development` 已配置 `VITE_API_BASE_URL=/api`）。请显式将 Vite 开发代理指向本地后端：
 
 ```powershell
-python scripts/evaluate_coach_agent.py
-```
-
-### Coach Quick Start
-
-```powershell
-# 后端
-python -m uvicorn server.main:app --reload
-
-# 前端
-cd web
-npm ci
+# PowerShell
+cd apps/web
+npm install
+$env:VITE_DEV_API_PROXY_TARGET = "http://127.0.0.1:8000"
 npm run dev
 ```
 
-`.env.example` 中 Coach Provider 默认关闭且 Key 为空。此时 `/coach` 使用确定性 Fallback 展示可用的只读建议；安全 Demo 流程见 [Coach Agent Demo v1](docs/agent/coach-agent-demo-v1.md)。
-
-部署 Training Knowledge RAG 前先执行离线校验：
-
-```powershell
-python scripts/knowledge_corpus.py validate
-python scripts/knowledge_index.py validate --index-id <configured-index-id>
-python scripts/check_coach_rag_readiness.py --require-enabled
-python scripts/smoke_coach_rag.py
+```bash
+# Bash / zsh
+cd apps/web
+npm install
+VITE_DEV_API_PROXY_TARGET=http://127.0.0.1:8000 npm run dev
 ```
 
-Readiness 不访问网络且不输出凭据；Smoke 使用固定虚构只读 Fixture，不保存 Provider 原始回答。Alpha 使用、隐私与故障处理见 [v0.12.0 Alpha Onboarding](docs/alpha/gaitlogic-v0120-alpha-onboarding.md) 和 [Incident Runbook](docs/alpha/gaitlogic-v0120-alpha-incident-runbook.md)。
+打开 `http://127.0.0.1:5174`。如果本机已安装 MySQL 8 服务端程序且只想快速体验隔离合成数据，可直接参考 [apps/web/scripts/start-local-preview.ps1](apps/web/scripts/start-local-preview.ps1)（该脚本创建临时隔离库，不会改动现有业务库或 `.env`）。
 
-当前已经实现 Dense Exact、可选 Qdrant、BM25、Hybrid RRF 和可选 Reranker，各环境使用的策略以实际部署配置为准，不会因为组件更多就自动启用。当前仍没有长期记忆、Streaming 或多 Agent；Coach 公共工具保持只读，周计划写入只允许经 Proposal、人工确认和服务端复核完成；Quota 暂为进程内限制。训练知识库覆盖仍有限，Provider 或索引不可用时系统会保留确定性建议并安全降级。本功能不构成医疗诊断；竞赛私有标签确认和人工盲评仍需独立完成。
+> [!NOTE]
+> `apps/web/vite.config.ts` 在未设置 `VITE_DEV_API_PROXY_TARGET` 时会回退到远端默认地址。本地开发与联调时，请务必显式指定 `http://127.0.0.1:8000`。
 
-### MCP 接入与本地课表审批
+### 4. 默认功能开关（以 `.env.example` 为准）
 
-GaitLogic 默认通过六个 MCP 工具提供训练事实和公开训练知识，覆盖当前计划、近期训练、跑者状态、知识检索、单次活动详情和独立授权的恢复趋势。活动选择、来源限制和用户身份由服务端控制。
-
-仓库还提供默认关闭的 MCP 本地课表写入：支持结构化课表、同日多课和原子批量提案。缺少日期的旧 AI 周块仅在已有正式计划能证明日期归属时支持追加。默认要求站内确认；由账号持有人主动启用且客户端获得额外 OAuth 权限时，可受控直接写入。已执行、有设备关联或有真实训练数据的课表受保护。不向运动设备下发。
-
-具体配置见 [MCP 本地课表写入](docs/MCP_TRAINING_PLAN_WRITE.md)，验收证据见 [验收报告](docs/TRAINING_PLAN_WRITE_ACCEPTANCE.md)，线上发布状态见 [更新历史](docs/更新历史.md)。
-
-训练智能提供可选的活动目录、可核验分段、确定性训练评估和结构化课程预览。[个人课程库](docs/training/WORKOUT_LIBRARY.md)将模板版本与日历安排分开。[组合训练计划提案](docs/training/PLAN_PROPOSAL_V2.md)可在一次审批内调整周期、阶段、模板及多堂课；新周期只创建草稿，不自动激活，也不向设备下发。[多维训练证据](docs/training/RUNNER_STATE_VNEXT.md)区分实际训练、配速配置、恢复及新鲜度；恢复读取仍独立授权。显式 Garmin 活动同步仅提交后台任务，有独立权限与限流，不修改课表。新增能力默认关闭；详见[工具与权限](docs/mcp/TOOL_REGISTRY.md)、[跨端能力边界](docs/deployment/FEATURE_PARITY_MATRIX.md)与[集成验收](docs/evaluation/INTEGRATION_ACCEPTANCE_REPORT.md)。
-
-### 训练管理页面
-
-<details open>
-<summary><strong>登录与注册</strong></summary>
-
-用户首次使用需要注册账号。系统会为每个用户创建独立数据空间，不同用户之间的训练周期、训练计划、训练日志、配速规则和 AI 草稿互相隔离。
-
-![登录注册](docs/images/login.png)
-
-登录成功后，前端会保存认证状态，并在后续请求中自动携带 Token。后端根据当前登录用户绑定数据，前端不需要手动传递 `user_id`。
-
-</details>
-
-<details open>
-<summary><strong>今日训练</strong></summary>
-
-今日训练是普通用户的默认首页。
-
-![今日训练](docs/images/today-workout.png)
-
-它适合每天训练前查看：
-
-- 今天是否有训练；
-- 计划训练类型和距离；
-- 训练内容如何执行；
-- 当前日志完成状态；
-- 训练后快速填写日志。
-
-首页也会在新用户没有训练周期时显示首次使用指引，提供 AI 制定计划和 Excel 导入入口。
-
-</details>
-<details open>
-<summary><strong>新版今日工作台与待办中心</strong></summary>
-
-今日训练页面聚合当天课表、记录入口和待办事项，是日常训练闭环的主要入口。
-
-![新版今日训练工作台](docs/images/today-workspace.png)
-
-页面会聚合展示：
-
-* 今天的训练计划；
-* 当前需要处理的训练事项；
-* 最近同步的训练活动；
-* 训练日志填写入口；
-* 当前训练完成状态；
-* 主观训练反馈补充入口。
-
-当 Garmin 等设备数据已经同步时，系统会优先使用距离、时长、平均配速和平均心率等客观数据预填训练日志。用户只需要补充 RPE、身体感受、疼痛情况和一句复盘等设备无法直接获取的信息。
-
-待办中心用于集中呈现当前账号中仍需用户处理的训练事项。
-
-![训练待办中心](docs/images/todo-center.png)
-
-它的目标不是增加一套新的训练流程，而是把原本分散在计划、日志、同步和复盘页面中的待处理事项统一收束，帮助用户更快完成：
-
-```text
-查看今天训练
-  ↓
-处理同步活动
-  ↓
-补充主观反馈
-  ↓
-完成训练日志
-  ↓
-进入统计与复盘
-```
-
-</details>
-
-<details open>
-<summary><strong>训练日历</strong></summary>
-
-训练日历以月历形式展示每日计划和完成状态。
-
-![训练日历](docs/images/training-calendar.png)
-
-每天会显示：
-
-- 日期；
-- 主训练类型；
-- 计划距离；
-- 完成状态标记；
-- 今天高亮标记。
-
-状态标记：
-
-| 状态 | 标记 |
-| --- | --- |
-| completed_high | `✓✓` |
-| completed_normal | `✓` |
-| completed_adjusted | `△` |
-| missed | `×` |
-| rest | `休` |
-| not_started | 空 |
-
-页面顶部展示本月统计：
-
-- 计划跑量；
-- 已完成跑量；
-- 完成率；
-- 完成天数；
-- 未完成天数。
-
-点击某一天可以查看计划内容、实际距离、均配、均心率、RPE、一句复盘，并跳转编辑日志。
-
-</details>
-
-<details open>
-<summary><strong>我的训练计划与训练日志</strong></summary>
-
-我的训练计划用于维护每天应该完成的训练内容。
-
-![训练计划列表](docs/images/workout-list.png)
-
-一条计划通常包括：
-
-- 日期；
-- 所属训练周期；
-- 所属训练块；
-- 训练类型；
-- 计划距离；
-- 训练内容；
-- 重点说明。
-
-移动端不使用宽表格，改为卡片列表，方便查看和操作。
-
-训练完成后，用户可以填写训练日志，用于记录实际完成情况并和原计划对比。
-
-![训练日志填写](docs/images/workout-log-edit.png)
-
-基础字段默认展示：
-
-- 完成状态；
-- 实际距离；
-- 实际时长；
-- 平均配速；
-- 平均心率；
-- RPE；
-- 主课数据；
-- 一句复盘。
-
-高级字段折叠展示：
-
-- 有效公里；
-- 睡眠、HRV、晨脉、体重；
-- 腿感和疼痛；
-- 明日调整；
-- 训练警报。
-
-</details>
-
-<details open>
-<summary><strong>训练计划中心</strong></summary>
-
-训练计划中心是计划与周期的聚合入口。
-
-![训练计划中心](docs/images/training-plan-center.png)
-
-它将普通用户最常使用的计划能力集中到一个页面，减少在多个菜单之间来回切换。
-
-计划相关入口包括：
-
-* 查看当前训练计划；
-* 查看当前训练周期；
-* 进入每日训练安排；
-* 使用 AI 生成训练计划草稿；
-* 通过标准 Excel 模板导入训练计划；
-* 查看和管理已有计划。
-
-训练计划中心只负责组织和展示计划入口。AI 生成的内容仍然是草稿，必须经过用户确认后才能应用为正式训练计划。
-
-</details>
-
-
-<details open>
-<summary><strong>训练统计</strong></summary>
-
-训练统计用于查看训练数据概览，帮助用户快速了解近期训练状态。
-
-![训练统计](docs/images/dashboard.png)
-
-主要关注：
-
-- 最近跑了多少；
-- 计划完成率怎么样；
-- 不同训练类型比例是否合理；
-- 当前训练周期跑量趋势；
-- 是否存在训练堆积或长期缺课。
-
-</details>
-
-<details open>
-<summary><strong>训练周期与训练块</strong></summary>
-
-训练周期是最高层级的训练结构，适合管理一个完整备赛阶段，例如夏训、校运会周期、半马周期或马拉松周期。
-
-训练块是训练周期下的阶段划分：
-
-```text
-2026 夏训周期
-├── 基础有氧块
-├── 阈值提升块
-├── 专项强化块
-└── 减量调整块
-```
-
-这些能力被归入高级设置，避免干扰普通用户的日常路径。
-
-</details>
-<details open>
-<summary><strong>数据同步</strong></summary>
-
-Data Sync 采用通用数据同步框架，Garmin 通过 `garmin` provider 接入。
-
-![多平台训练数据同步](docs/images/data-sync.png)
-
-数据同步采用用户手动触发与后台任务队列结合的方式：
-
-```text
-用户创建同步任务
-  ↓
-系统安排后台执行
-  ↓
-页面轮询同步状态
-  ↓
-保存平台活动
-  ↓
-导入或合并训练日志
-  ↓
-关联训练计划、日历和统计
-```
-
-同步页面支持：
-
-* 手动创建同步任务；
-* 查看任务执行状态；
-* 刷新同步任务和活动列表；
-* 重试失败或部分成功的任务；
-* 查看同步后的训练活动；
-* 控制是否自动导入训练日志；
-* 手动重新处理已经同步的活动。
-
-默认开启“同步后自动导入训练计划”。同步活动会写入或合并到 `WorkoutLog`，并尝试关联对应的每日训练计划。
-
-关闭自动导入后，系统只保存平台活动，不会直接写入训练日志，用户可以稍后手动处理。
-
-同一天内连续完成的多段活动可以合并为一堂复合训练。系统无法可靠判断时，活动会进入待处理状态，由用户确认。
-
-当前通用 API：
-
-```text
-/api/data-sync/*
-```
-
-旧 Garmin 页面和接口继续保持兼容：
-
-```text
-/garmin-sync
-/api/integrations/garmin/*
-```
-
-后续接入其他运动平台时，可以通过新的 provider adapter 扩展，不需要重新实现完整的同步任务、状态管理和活动处理流程。
-
-</details>
-<details open>
-<summary><strong>数据管理</strong></summary>
-
-数据管理提供统一的数据入口。
-
-![训练数据管理](docs/images/data-management.png)
-
-该页面用于集中管理训练数据相关功能，包括：
-
-* 运动平台数据同步；
-* 已完成训练记录导入；
-* 同步任务和平台活动处理；
-* 训练数据补录；
-* 数据导入状态查看；
-* 需要人工确认的数据处理入口。
-
-数据管理与训练计划中心分别承担不同职责：
-
-| 页面     | 主要职责                |
-| ------ | ------------------- |
-| 训练计划中心 | 管理未来准备执行的训练安排       |
-| 数据管理   | 管理已经产生或从外部平台导入的训练数据 |
-
-通过拆分计划和数据入口，普通用户不需要理解底层训练周期、同步任务和数据表关系，也可以完成日常训练管理。
-
-</details>
-
-<details open>
-<summary><strong>Excel 标准模板导入</strong></summary>
-
-系统支持通过标准 Excel 模板批量导入训练数据。
-
-![Excel 导入](docs/images/excel-import.png)
-
-适合：
-
-- 已经在 Excel 中写好了完整训练计划；
-- 想批量导入训练周期、训练块、每日计划和日志；
-- 想从线下表格迁移到系统中管理。
-
-注意：系统只支持后端生成的标准 Excel 模板，不兼容任意非标准 Excel。请不要随意修改模板 Sheet 名称、表头字段和字段顺序。
-
-</details>
-
-<details open>
-<summary><strong>配速计算器、年龄参考与配速规则</strong></summary>
-
-系统内置 VDOT / 丹尼尔斯配速计算器，用于根据比赛成绩估算训练配速区间。
-
-![VDOT 配速计算器](docs/images/pace-calculator.png)
-
-用户输入比赛距离和比赛成绩后，系统会估算：
-
-- 近似 VDOT；
-- REC 恢复跑配速；
-- E 有氧跑配速；
-- M 马拉松配速；
-- T1 / T2 阈值配速；
-- I 间歇配速；
-- R 重复跑配速。
-
-配速建议用于训练参考，不代表必须严格执行。疲劳、天气、地形和身体状态都会影响实际配速。
-
-年龄 / 性别参考分析支持填写：
-
-- 年龄；
-- 性别：`male` / `female` / `unknown`。
-
-当前训练配速仍然基于实际比赛成绩推算。年龄和性别仅用于表现水平参考，不会直接替代当前训练能力，也不会覆盖原始 VDOT。
-
-系统会在“年龄参考分析”中单独展示年龄等级、公开组等效成绩、年龄系数和参考标签。该结果仅用于横向表现水平参考，不会混入训练配速区间。
-
-配速规则用于保存当前账号的训练配速体系。
-
-![配速规则](docs/images/pace-rules.png)
-
-示例：
-
-| 类型 | 含义 | 示例 |
+| 配置项 | 默认值 | 说明 |
 | --- | --- | --- |
-| REC | 恢复跑 | 5:10-5:50/km |
-| E | 有氧跑 | 4:35-5:05/km |
-| M | 马拉松配速 | 3:55-4:05/km |
-| T1 | 低阈值 | 3:38-3:45/km |
-| T2 | 高阈值 | 3:30-3:36/km |
-| I | 间歇 | 3:12-3:20/km |
-| R | 重复跑 | 68-75s/400m |
+| `SIMPLIFIED_WORKFLOW_ROLLOUT_MODE` | `all` | 简化日常训练闭环入口默认全量开启 |
+| `COACH_AGENT_ENABLED` | `false` | Gilo 教练外部模型默认关闭（关闭时走确定性只读回退） |
+| `COACH_AGENT_KNOWLEDGE_RETRIEVAL_ENABLED` | `false` | 训练知识 RAG 检索默认关闭，需离线构建索引后启用 |
+| `TRAINING_READINESS_ROLLOUT_MODE` | `off` | 负荷与恢复灰度默认关闭（可选 `off` / `allowlist` / `all`） |
+| `WORKOUT_IMPORT_ROLLOUT_MODE` | `off` | 训练记录补录导入灰度默认关闭 |
+| `GARMIN_SYNC_ROLLOUT_MODE` / `GARMIN_SMART_SYNC_ENABLED` | `off` / `false` | Garmin 同步与智能自动同步默认关闭 |
+| `MCP_HTTP_ENABLED` / `MCP_OAUTH_ENABLED` / `MCP_TRAINING_PLAN_WRITE_ENABLED` | `false` | 远端 MCP HTTP、OAuth 授权与课表写入默认关闭 |
+| `GILO_POST_RUN_ENABLED` / `GILO_PLAN_ACTIONS_ENABLED` | `false` | 跑后小结与 Web 课表操作默认关闭 |
+| `SECURITY_CONTROLS_ENABLED` | `false` | 增强安全准入与限流控制默认关闭（启用前需先执行迁移） |
 
-用户可以将某一次 VDOT 计算结果保存为配速档案，并一键应用到当前账号的配速规则中。
+### 5. 首次体验路径与本地验证
 
-</details>
+打开 `http://127.0.0.1:5174` 后，推荐按以下顺序体验闭环：
 
-<details open>
-<summary><strong>AI 制定计划、草稿导出与 AI 教练偏好</strong></summary>
+1. 注册并登录账号（多用户数据完全隔离），按需浏览新手引导；
+2. 进入 `训练工具箱`，通过 `AI 制定计划` 生成草稿、`数据管理` 导入标准 Excel 模板，或手动创建训练周期与课表；
+3. 每天在 `今日训练` 查看安排、填写 Session RPE / 完整日志与恢复打卡；
+4. 在 `训练中心`（进度 / 日历 / 活动）、`Gilo 教练` 与 `每周复盘与自适应调整` 中查看进展并规划下一周。
 
-AI 制定计划用于根据用户输入的跑者信息生成结构化训练计划草稿。
-
-![AI 教练偏好](docs/images/ai-preference.png)
-
-![AI 课表草稿](docs/images/ai-plan.png)
-
-用户通常需要填写：
-
-- 当前跑量；
-- 近期 PB；
-- 目标赛事；
-- 目标成绩；
-- 每周可训练天数；
-- 计划周数；
-- 当前训练水平；
-- 强度风格；
-- 训练偏好；
-- 伤病或限制说明。
-
-AI 不会直接覆盖正式计划。系统采用两步流程：
-
-```text
-生成 AI 草稿
-  ↓
-用户检查与确认
-  ↓
-点击“应用为正式计划”
-  ↓
-写入训练周期、训练块、每日训练计划和默认训练日志
-```
-
-默认规则：
-
-- 每个用户每天最多生成 3 次；
-- 同一用户两次生成至少间隔 60 秒；
-- 24 小时内相同输入优先命中缓存；
-- 草稿、调用记录和额度按当前登录用户隔离。
-
-AI 草稿生成后可以导出为多种文件：
-
-- Excel 工作簿；
-- CSV 表格；
-- Markdown 文档；
-- JSON 数据；
-- 日历 ICS；
-- Garmin / 高驰参考 CSV。
-
-其中 Garmin / 高驰参考 CSV 仅用于手动录入或二次转换，不会直连设备账号，也不代表官方本地课表导入格式。
-
-</details>
-
-<details open>
-<summary><strong>后台管理</strong></summary>
-
-后台管理仅 `role = admin` 用户可见。
-
-当前包含：
-
-- 用户管理：查看用户、编辑角色、启用/停用用户；
-- 系统设置：集中展示管理入口和系统范围说明；
-- AI 设置：配置模型服务、API Key、生成额度和调用参数。
-
-AI 设置支持 OpenAI-compatible 模型接口：
-
-- DeepSeek 仍作为默认预设；
-- 可填写任意兼容服务的 Base URL；
-- 可自定义模型名；
-- 可调整 temperature、top_p、timeout、max_tokens 和每日额度。
-
-</details>
-
-<details open>
-<summary><strong>内测反馈</strong></summary>
-
-系统提供内测反馈功能，方便用户提交问题和建议。
-
-可反馈内容：
-
-- 页面 Bug；
-- 数据异常；
-- Excel 导入问题；
-- AI 生成结果问题；
-- 功能建议；
-- 交互体验问题；
-- 训练逻辑建议。
-
-</details>
-
----
-
-## ✅ 测试
-
-后端：
+常用验证命令：
 
 ```bash
-python -m compileall -q planner_core server scripts tests
+# 后端（无隔离 MySQL 时集成测试会自动跳过，不会切换 SQLite）
 python -m pytest -q
-```
 
-前端：
-
-```bash
-cd web
+# 新版 Web
+cd apps/web
+npm run typecheck
+npm test
 npm run build
 ```
 
-数据库测试只使用 MySQL。如果当前环境无法连接 MySQL，相关集成测试会跳过，不会切换到 SQLite。
+## 文档入口
 
----
+| 分类 | 文档 |
+| --- | --- |
+| **总览与版本记录** | [完整文档中心](docs/README.md) · [更新历史](docs/更新历史.md) · [开发与工作区规范](docs/development/worktree-policy.md) |
+| **部署与数据库** | [部署说明](docs/DEPLOYMENT.md) · [重新部署脚本](docs/REDEPLOY.md) · [数据库设计](md/数据库设计.md) · [Excel 字段映射](md/Excel字段映射.md) · [后端学习指南](md/BACKEND_LEARNING_GUIDE.md) |
+| **训练状态与周复盘** | [Runner State 数据模型](docs/training-knowledge/runner-state-model-v1.md) · [Runner State 推断规则](docs/training-knowledge/runner-state-inference-v1.md) · [每周训练事实模型](docs/weekly-review/weekly-facts-domain-v1.md) · [每周训练数据质量](docs/weekly-review/weekly-facts-data-quality-v1.md) · [周复盘工作流](docs/weekly-review/langgraph-weekly-review-v1.md) |
+| **Gilo、RAG 与评测** | [Coach Agent 架构](docs/agent/coach-agent-architecture-v1.md) · [Coach 示例与启动](docs/agent/coach-agent-demo-v1.md) · [训练知识引用界面与边界](docs/rag/training-knowledge-reference-ui-v1.md) · [Coach 评测结果](docs/agent/evaluation/results/coach-agent-eval-v1.md) · [学习与架构资料索引](docs/learning/README.md) |
+| **设备同步与 MCP** | [Garmin Smart Sync](docs/deployment/garmin-smart-sync.md) · [MCP 本地课表写入](docs/MCP_TRAINING_PLAN_WRITE.md) · [MCP 工具与权限目录](docs/mcp/TOOL_REGISTRY.md) |
+| **开源与安全治理** | [LICENSE](LICENSE) · [开源与项目治理规则](OPEN_SOURCE_POLICY.md) · [贡献指南](CONTRIBUTING.md) · [安全策略](SECURITY.md) · [商标使用说明](TRADEMARK.md) |
 
-## 🚧 项目边界
+## 系统介绍
 
-当前项目范围聚焦训练计划和训练日志相关能力：
+以下截图均通过 Antigravity 浏览器在本地隔离演示环境中对新版 `apps/web/` 实拍，全部账号、课表、日志、恢复打卡与问答记录均为纯虚构演示数据，对应本地主工作区 `待发布 / Unreleased` 状态。
 
-- 训练计划制定与维护；
-- 每日训练日志填写；
-- 训练日历与完成状态可视化；
-- 训练统计与复盘；
-- 配速计算与配速规则；
-- Excel 标准模板导入；
-- Garmin 手动同步；
-- AI 训练计划草稿；
-- 管理后台基础配置。
+### 今日训练（桌面端）
 
-明确不做：
+![GaitLogic Planner 桌面端今日训练工作台，展示 4 项核心指标、当日 M 配速稳态跑课表、恢复摘要与滚动 7 天跑量图](docs/assets/readme/desktop-today.png)
 
-- 不做 Garmin / 高驰定时自动同步；
-- 不保存完整 GPS 轨迹或逐秒位置数据；
-- 不做 App / 小程序；
-- 不做广告系统；
-- 不做付费系统；
-- 不做社交功能；
-- 不让 AI 直接覆盖正式计划；
-- 不伪造年龄分级或训练能力修正。
+- **顶部 4 项互补指标条**：分离展示本自然周实际跑量（`17.2 km`）、近 7 天独立活动数（`5 条`）、近 7 天训练天数与课表完成数（`5 天`）以及近 7 天负荷变化（`+8.9%`）。
+- **当日主课表卡**：集中呈现训练内容（`M 配速稳态跑 10 km`）、目标配速、训练类型语义标签、按计划 / 按调整完成入口与 1–10 档 Session RPE 快捷反馈。
+- **Gilo 摘要与恢复状态**：右侧卡片聚焦当日可执行提示与「疲劳信号 / 跑者趋势 / 恢复打卡」3 项核心状态，详细规则与数据质量按需下钻查看。
+- **滚动跑量与后续安排**：直接复用训练中心的滚动 7/28 天跑量柱状图，并在右下侧列出接下来的课表预告。
 
----
+### 训练中心 · 日历（桌面端）
 
-## 🧠 开发原则
+![GaitLogic Planner 桌面端训练中心日历视图，展示月度汇总、12 月训练月历与选中日期 2026-12-29 的训练详情面板](docs/assets/readme/desktop-training-calendar.png)
 
-- 不让 AI 直接覆盖正式计划；
-- 不伪造年龄分级或训练能力修正；
-- 不把高级功能堆到普通用户默认路径；
-- 优先保证训练计划、训练日志、复盘统计的稳定性；
-- 数据库结构优先兼容后续 Excel 导入、网页制定计划、训练日志填写、统计复盘和设备同步扩展。
+- **三级视图合一**：顶部通过滑动分段控件在「进度 / 日历 / 活动」之间切换，同时保留「每日课表」与「更多统计」快捷入口。
+- **月度汇总口径清晰**：同时列出实际跑量 / 计划跑量（`198.3 km / 212.0 km`）、训练天数与独立活动条数（`24 天 / 24 条`）、课表完成天数（`24/26 天`）及里程完成率（`94%`）。
+- **状态图例清晰直观**：月历格明确区分「有实际活动」「有正式计划」「已确认休息日」与「今天」高亮，并支持在「月历 / 所选周」与不同训练周期之间切换。
+- **右侧选中日期详情**：点击任意日期（如 `2026-12-29`）即可对比计划内容、实际距离、均配、均心率、RPE 与当天活动列表，并一键进入编辑日志。
 
----
+### Gilo 教练与知识依据（桌面端）
 
-## 👐 开源治理
+![GaitLogic Planner 桌面端 Gilo 教练页面，展示一轮基于演示训练记录的问答、表格汇总、右侧训练上下文及展开的训练知识依据卡片](docs/assets/readme/desktop-gilo-coach.png)
 
-### 开源许可证
+- **单一持续主对话 + 实时上下文栏**：左侧保持简洁对话流，右侧固定展示今日计划、训练准备度与非自动写入说明，减少在会话和训练数据之间来回切换。
+- **事实先行的结构化回复**：将近期已完成训练整理为清晰对比表格，内联标注关键训练术语（如 `M 配速`、`RPE`），并明确给出保守执行建议与非医疗风险提示。
+- **可核验的训练知识依据**：回复底部默认折叠展示去重后的「训练知识依据」，展开后可查看标题、来源摘要、知识版本、证据等级（如「二手资料」）及适用限制，全部引用由服务端校验并物化。
+- **严格只读边界**：聊天界面不具备直接修改正式课表或数据库的权限，任何计划调整须经过独立授权与确认流程。
 
-当前仓库根目录尚未提供 `LICENSE` 文件，因此项目最终开源许可证尚未完成确认。
+### 手机网页端（今日训练）
 
-维护者正在评估使用 `AGPL-3.0-only`。在正式 `LICENSE` 文件加入仓库前，请不要将 README 或其他文档中的说明理解为已经完成许可证授权。
+<p align="center">
+  <img src="docs/assets/readme/mobile-today.png" alt="GaitLogic Planner 手机网页端今日训练页面，展示当日课表、Session RPE 快捷反馈、Gilo 摘要与底部导航栏" width="320" />
+</p>
 
-如果未来采用 AGPL-3.0-only，网络服务形式分发修改版时，需要按许可证要求向相应用户提供源代码。最终规则以根目录 `LICENSE` 文件为准。
+- **首屏优先秩序**：在 `390×844` 窄屏视口下自动收敛为单列等宽卡片，优先呈现日期与所属周期、当日课表、Session RPE 快捷打卡（`2×5` 触控布局）以及 Gilo 今日提示。
+- **底部浮动导航**：隐藏桌面侧边栏，切换为液态玻璃底部导航栏（`今日 / 训练 / Gilo / 工具 / 我的`），兼顾单手操作与内容呼吸感。
+- **统一视觉与交互语言**：顶栏集成设备同步状态、通知中心、深浅色切换与外观材质面板，桌面与手机网页端共享同一套 `apps/web/` 源码与设计令牌。
 
-### 开源范围
+### 导航与核心入口
 
-社区版聚焦当前已经在仓库中实现的训练管理能力：
+- **五项一级导航**：`今日训练`（`/today`）、`训练中心`（`/training-calendar`）、`Gilo 洛教练`（`/coach`）、`训练工具箱`（`/tools`）、`我的与设置`（`/my`）。
+- **训练工具箱核心入口**：`AI 制定计划`、`负荷与恢复`、`配速计算器`、`数据管理`，以及 `训练状态`、`配速规则`、`设备与同步`、`每周复盘与自适应调整`、`训练周期管理`。
+- **桌面效率增强**：支持 `Ctrl+K` 快捷导航面板、可折叠侧边栏、顶栏设备同步状态入口与全局铃铛通知中心。
 
-- 登录注册与用户数据隔离；
-- 训练周期、训练块、每日训练计划、今日训练、训练日历和训练日志；
-- Excel 标准模板下载与导入；
-- Dashboard / 训练统计；
-- 配速计算器和配速规则；
-- AI 课表草稿生成、预览、确认应用和 AI 教练偏好；
-- 反馈收集和基础管理后台；
-- 本地部署、测试和公开 API 数据结构。
+### 系统架构与目录结构
 
-不属于社区仓库必须公开的内容包括生产密钥、真实用户数据、官方云服务风控策略、私有训练模板库、生产环境完整 Prompt、支付系统和受第三方协议限制的设备商业接口。
+```text
+apps/web (Vue 3)  /  mobile (uni-app)
+              │  REST / SSE (/api/*)
+              ▼
+      server/ (FastAPI API Layer)
+   ┌──────────┼───────────┬────────────┐
+   ▼          ▼           ▼            ▼
+训练业务服务  确定性规则   Coach Agent   MCP 服务
+& 同步队列    & 周复盘     & RAG 校验    (默认只读)
+   └──────────┴───────────┴────────────┘
+              │
+              ▼
+   MySQL 8.0+  ·  版本化知识索引 (var/)
+```
 
-详细规则见 [OPEN_SOURCE_POLICY.md](OPEN_SOURCE_POLICY.md)。
+```text
+Gaitlogic-planner/
+├── apps/web/          # 新版标准 Web 工作台（Vue 3 + TypeScript + Vite）
+├── packages/shared/   # 共享设计令牌、动效与跨端契约
+├── server/            # FastAPI 路由、服务、Coach Agent、RAG 与 MCP
+├── planner_core/      # SQLAlchemy ORM 模型、配置与枚举
+├── knowledge/         # 训练知识语料清单、摘要文档与来源元数据
+├── sql/               # MySQL 表结构定义（暂不引入 Alembic）
+├── scripts/           # 数据库初始化、知识索引与评测脚本
+├── tests/             # pytest 单元测试与 MySQL 集成测试
+└── docs/              # 设计文档、验收报告、更新历史与截图资源
+```
 
-### 贡献入口
+| 层级 | 技术栈 |
+| --- | --- |
+| 前端 | Vue 3、TypeScript、Vite、Element Plus、ECharts、Axios |
+| 后端 | FastAPI、SQLAlchemy 2.x、MySQL 8.0+、PyMySQL、Pydantic 2.x、pydantic-settings |
+| AI / RAG / 工作流 | OpenAI-compatible SDK、LangGraph、BM25 / Dense Exact / Hybrid RRF（可选 Qdrant / Reranker） |
+| 导入与工具 | openpyxl、MCP、pytest |
+| 部署 | Gunicorn、Uvicorn Worker、Nginx |
 
-欢迎提交 Bug 修复、测试、文档、移动端体验、数据导入导出和合理的训练统计改进。
+## 项目边界与开源治理
 
-开始贡献前请阅读 [CONTRIBUTING.md](CONTRIBUTING.md)。提交 Issue 或 Pull Request 时，不要包含真实用户数据、密钥、Token、数据库备份或未脱敏日志。
+| 聚焦范围（In Scope） | 明确不做（Out of Scope） |
+| --- | --- |
+| 训练周期、训练块、每日课表与训练日志管理 | 社交广场、动态流、私信系统 |
+| VDOT 配速计算、配速档案与训练统计复盘 | 广告系统、付费订阅或商城 |
+| 标准 Excel 课表导入与已完成训练记录补录 | 完整 GPS 轨迹或逐秒位置数据存储 |
+| 负荷与恢复趋势、Runner State 与受控设备同步 | 医疗诊断、伤病概率预测或康复处方 |
+| AI 课表草稿、自适应周复盘提案与可解释 Gilo 教练 | 让 AI 未经用户确认直接修改正式训练计划 |
 
-### 安全报告入口
+- **版本说明**：产品 / 后端 / `apps/web/` 版本当前为 **`0.18.0`**（见 `pyproject.toml`、`server/main.py`、`apps/web/package.json`、`server/mcp/catalog.py`）；统一移动端工程（`web/`、`mobile/`）包版本当前为 **`0.1.0`**。
+- **开源许可证**：本项目采用 **`AGPL-3.0-only`** 许可证，完整条款以根目录 [LICENSE](LICENSE) 为准。使用、修改与分发须遵守对应条款；若通过网络向用户提供修改版服务，需按许可证要求向相应用户提供对应源代码。
+- **社区与治理**：[开源与项目治理规则](OPEN_SOURCE_POLICY.md) · [贡献指南](CONTRIBUTING.md) · [安全策略](SECURITY.md) · [商标使用说明](TRADEMARK.md)
 
-安全问题请不要直接公开完整利用细节。请优先使用仓库平台提供的私密安全报告功能，例如 GitHub Security Advisories / Private vulnerability reporting。
-
-当前项目尚未提供公开安全邮箱。详细说明见 [SECURITY.md](SECURITY.md)。
-
-### 社区版与未来官方服务的边界
-
-GaitLogic Planner Community 是可独立运行的开源社区版。未来可能存在的 GaitLogic Cloud、GaitLogic Coach Engine 或其他官方托管服务，可能包含运维、成本控制、私有训练模板、增强 Prompt、商业支持和品牌服务。
-
-代码许可证不自动授予 GaitLogic 名称和 Logo 使用权。Fork 或二次发行版本应使用可区分名称，不得冒充官方版本。详细规则见 [TRADEMARK.md](TRADEMARK.md)。
-
----
-
-## 📝 更新历史
-
-详细版本记录见：[更新历史](docs/更新历史.md)。
-
----
-
-## 🐣 说明
-
-GaitLogic Planner 仍处于持续开发阶段，当前版本更偏向个人训练管理和内测使用。
-
-如果你也是跑者、教练、体育科技开发者，或者对“跑步 + 软件系统 + AI 辅助训练”感兴趣，欢迎提出建议、提交 issue 或参与改进。
+提交 Issue 或 Pull Request 时，请勿附带真实用户数据、密钥、Token、数据库备份或未脱敏日志。发现安全漏洞请遵循 [SECURITY.md](SECURITY.md) 通过私密渠道报告。
