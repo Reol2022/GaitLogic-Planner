@@ -1350,3 +1350,159 @@ def test_canonicalization_does_not_drop_duration_when_daily_budget_is_set():
     assert normalized["weeks"][0]["workouts"][0]["planned_duration_minutes"] == 60
     with pytest.raises(service.AIPlanOutputError):
         service.validate_generated_plan(json.dumps(normalized), payload)
+
+
+def test_parallel_generation_compiles_prescription_intents_and_retries_pinpointed(monkeypatch):
+    import re
+    from planner_core.config import get_settings
+    from planner_core.enums import RaceDistance
+
+    start = date(2026, 11, 2)
+    race_day = start + timedelta(days=27)  # end of Week 4
+    payload = _make_payload(
+        start,
+        plan_weeks=4,
+        available_training_days_per_week=6,
+        require_structured_prescription=True,
+        include_pace_guidance=False,
+        target_race_date=race_day,
+        target_distance=RaceDistance.half_marathon,
+    )
+    settings = get_settings()
+    monkeypatch.setattr(settings, "ai_plan_parallel_generation_enabled", True)
+    monkeypatch.setattr(settings, "ai_plan_parallel_weeks_per_batch", 2)
+    monkeypatch.setattr(settings, "ai_plan_parallel_max_workers", 2)
+    monkeypatch.setattr(settings, "ai_plan_generation_thinking_mode", "disabled")
+    monkeypatch.setattr(settings, "provider_task_max_retries", 1)
+
+    batch2_calls = []
+
+    def fake_provider(system_prompt, user_prompt, plan_weeks, runtime, attempt=0):
+        if "阶段 1" in user_prompt:
+            outline = {
+                "outline_version": "1.0",
+                "title": "4周半马编译测试",
+                "goal": "安全完赛",
+                "summary": "基于教练处方编译的结构化测试计划。",
+                "risk_notes": ["结合当日恢复状态调整强度。"],
+                "weeks": [
+                    {
+                        "week_index": i,
+                        "block_name": f"Week {i + 1}",
+                        "phase_name": "强化期" if i < 3 else "比赛周",
+                        "focus": "有氧与专项",
+                        "target_distance_km": 20,
+                        "high_intensity_days": [],
+                    }
+                    for i in range(4)
+                ],
+            }
+            return service.DeepSeekResult(content=json.dumps(outline, ensure_ascii=False), finish_reason="stop")
+
+        match = re.search(r"第 \[([0-9, ]+)\] 周", user_prompt)
+        assert match is not None
+        week_nums = [int(x.strip()) for x in match.group(1).split(",")]
+        if week_nums == [3, 4]:
+            batch2_calls.append(user_prompt)
+
+        weeks = []
+        for wn in week_nums:
+            w_start = start + timedelta(days=(wn - 1) * 7)
+            workouts = [
+                {
+                    "date": w_start.isoformat(),
+                    "weekday": "周一",
+                    "planned_content": "轻松跑含加速跑",
+                    "focus_note": "目的：巩固有氧与步频；注意：轻松；降级：跳过加速跑",
+                    "planned_distance_km": 8.0,
+                    "main_type": "E",
+                    "target_pace_text": "",
+                    "prescription": {
+                        "name": "轻松跑含加速跑",
+                        "style": "continuous",
+                        "distance_km": 8,
+                        "strides": {"reps": 4, "distance_m": 100, "recovery_m": 100},
+                    },
+                },
+                {
+                    "date": (w_start + timedelta(days=2)).isoformat(),
+                    "weekday": "周三",
+                    "planned_content": "阈值间歇",
+                    "focus_note": "目的：提升阈值；注意：受控；降级：减为2组",
+                    "planned_distance_km": 8.0,
+                    "main_type": "T1",
+                    "target_pace_text": "",
+                    "prescription": {
+                        "name": "阈值间歇 3×1.5km",
+                        "style": "intervals",
+                        "warmup_km": 2,
+                        "reps": 3,
+                        "rep_distance_m": 1500,
+                        "recovery_s": 90,
+                        "cooldown_km": 1,
+                    },
+                },
+            ]
+            if wn == 4:
+                # On first attempt of batch [3, 4], return a real easy/quality mismatch to verify pinpointed retry.
+                if len(batch2_calls) == 1:
+                    workouts.append(
+                        {
+                            "date": race_day.isoformat(),
+                            "weekday": "周日",
+                            "planned_content": "半马比赛",
+                            "focus_note": "目的：完赛；注意：配速平稳；降级：放慢",
+                            "planned_distance_km": 21.1,
+                            "main_type": "E",
+                            "target_pace_text": "",
+                            "prescription": {
+                                "name": "半马比赛",
+                                "style": "segments",
+                                "segments": [{"role": "run", "distance_km": 21.1, "zone": "T1"}],
+                            },
+                        }
+                    )
+                else:
+                    workouts.append(
+                        {
+                            "date": race_day.isoformat(),
+                            "weekday": "周日",
+                            "planned_content": "半马比赛",
+                            "focus_note": "目的：完赛；注意：配速平稳；降级：放慢",
+                            "planned_distance_km": 21.1,
+                            "main_type": "M",
+                            "target_pace_text": "",
+                            "prescription": {
+                                "name": "半马比赛",
+                                "style": "continuous",
+                                "distance_km": 21.1,
+                            },
+                        }
+                    )
+            weeks.append(
+                {
+                    "block_name": f"Week {wn}",
+                    "phase_name": "强化期" if wn < 4 else "比赛周",
+                    "focus": "有氧与专项",
+                    "planned_distance_km": 16.0,
+                    "workouts": workouts,
+                }
+            )
+        return service.DeepSeekResult(content=json.dumps({"weeks": weeks}, ensure_ascii=False), finish_reason="stop")
+
+    monkeypatch.setattr(service, "call_deepseek", fake_provider)
+    output, _ = service.generate_validated_plan(
+        "sys",
+        "usr",
+        payload,
+        SimpleNamespace(ai_timeout_seconds=120),
+    )
+    assert len(batch2_calls) == 2
+    assert race_day.isoformat() in batch2_calls[1]
+    assert "prescription.strides" in batch2_calls[1]
+    assert output["prescription_validation"]["status"] == "STRUCTURED_CHECKED"
+    assert output["weeks"][0]["workouts"][0]["planned_distance_km"] == 8.7
+    assert output["weeks"][0]["workouts"][1]["planned_distance_km"] == 7.5
+    assert output["weeks"][0]["planned_distance_km"] == 16.2
+    assert output["weeks"][3]["workouts"][2]["planned_distance_km"] == 21.1
+    assert output["weeks"][3]["planned_distance_km"] == 37.3

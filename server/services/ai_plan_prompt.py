@@ -200,6 +200,35 @@ def _structured_prescription_contract_lines(pace_basis: str) -> list[str]:
     ]
 
 
+def _coach_prescription_intent_lines(pace_basis: str) -> list[str]:
+    if pace_basis in {"VERIFIED", "OBSERVED"}:
+        pace_rule = (
+            "可基于近期跑力在 prescription 中提供整数秒配速区间："
+            "pace_range_s:[最快秒/km,最慢秒/km]（或 intervals 用 work_pace_range_s / easy_pace_range_s）。"
+        )
+        continuous_example = '{"name":"轻松跑含加速跑","style":"continuous","distance_km":8,"pace_range_s":[300,330],"strides":{"reps":4,"distance_m":100,"recovery_m":100}}'
+        intervals_example = '{"name":"阈值间歇 4×2km","style":"intervals","warmup_km":2,"reps":4,"rep_distance_m":2000,"work_pace_range_s":[240,250],"recovery_m":400,"cooldown_km":1}'
+    else:
+        pace_rule = (
+            "当前无数值配速依据或已关闭配速建议：严禁在 prescription 中出现 pace_range_s / work_pace_range_s / easy_pace_range_s，"
+            "也严禁在任何文字字段中出现数值配速；若当天存在 daily_available_minutes 上限，请使用 duration_min（纯时长）而非 distance_km 以便校验。"
+        )
+        continuous_example = '{"name":"轻松跑含加速跑","style":"continuous","distance_km":8,"strides":{"reps":4,"distance_m":100,"recovery_m":100}}'
+        intervals_example = '{"name":"阈值间歇 4×2km","style":"intervals","warmup_km":2,"reps":4,"rep_distance_m":2000,"recovery_m":400,"cooldown_km":1}'
+    return [
+        '教练处方意图规范（服务端将自动编译为 "prescription_version":"1.0" 的 structured_workout 并精确计算距离与时长，你无需手写 structured_workout）：',
+        "1. 每个非 Rest 课程必须提供简洁的 prescription 对象（Rest 课程省略 prescription 或设为 null，且 planned_distance_km=0）。",
+        f"2. continuous（连续跑/轻松跑/长距离/比赛，支持可选 strides）：{continuous_example}",
+        f"3. intervals（间歇/重复/法特莱克）：{intervals_example}",
+        '4. segments（渐进/混合分段）：{"name":"渐进长距离","style":"segments","segments":[{"role":"run","distance_km":12,"zone":"E"},{"role":"run","distance_km":4,"zone":"M"}]}',
+        "5. " + pace_rule,
+        "6. 轻松跑或减量跑后如需加速跑，一律写入 continuous.strides，不要把主课改成 R 或在轻松课写 T1/T2/I/R 分段。",
+        "7. 比赛日（target_race_date）请让 main_type 与比赛强度一致（如全程/稳态用 M，半马/10K 可用 T1 或 Mixed）并配 style:\"continuous\"；切勿把高强度比赛日标为 E/LSD 后又标 T1/T2 分段。",
+        "8. 距离与时长由服务端依据 prescription 确定性计算，weeks/workout 中的 planned_distance_km 只需填合理参考值（无距离依据的纯时长课填 null）。",
+        "9. 保持输出紧凑：planned_content 简短即可，focus_note 控制在 45 字以内（目的/注意/降级）。",
+    ]
+
+
 def _pace_note_for_basis(pace_basis: str) -> str:
     if pace_basis in {"VERIFIED", "OBSERVED"}:
         return '可基于近期跑力提供有依据的配速范围。设备比赛记录是估算依据，勿将目标成绩当作当前跑力。'
@@ -487,7 +516,7 @@ def build_ai_plan_batch_prompt(
         last_date = selected_ranges[-1]["end_date"]
         boundary_notes.append(f"跨批安全红线：本批末日 {last_date} 严禁安排 T1/T2/I/R/Mixed 高强度训练。")
     structured_lines = (
-        _structured_prescription_contract_lines(pace_basis)
+        _coach_prescription_intent_lines(pace_basis)
         if request.require_structured_prescription
         else []
     )
@@ -500,6 +529,11 @@ def build_ai_plan_batch_prompt(
         ]
         if card_claims:
             compact_knowledge = "参考原则（仅作理论参考，不得覆盖硬约束）：" + "；".join(card_claims)
+    workout_fields_hint = (
+        "每条 workout 必含字段：date、weekday、planned_content、focus_note、planned_distance_km、main_type、target_pace_text，以及非 Rest 课程的 prescription（有每日时间上限时建议填 planned_duration_minutes）。"
+        if request.require_structured_prescription
+        else "每条 workout 必含字段：date、weekday、planned_content、focus_note、planned_distance_km、main_type、target_pace_text（以及有时间上限时的 planned_duration_minutes）。"
+    )
     lines = [
         f"现在处于【阶段 2：生成第 {[i + 1 for i in week_indices]} 周详细课表】。" + '请只输出包含 weeks 数组的 JSON 对象：{"weeks":[...]}，不要输出顶层 title/summary/risk_notes。',
         f"必须严格按顺序返回 {len(week_indices)} 周，每项含 block_name、phase_name、focus、planned_distance_km、workouts。",
@@ -508,7 +542,7 @@ def build_ai_plan_batch_prompt(
         _pace_note_for_basis(pace_basis),
         "硬约束：Rest 为 0km 且不计训练天数；每周非 Rest 训练天数 <= available_training_days_per_week；不得在 fixed_rest_days 安排训练；不得安排禁用课型；不得连续两天（含批内跨周）高强度训练；若不能双跑则同日仅 1 课；有每日时间上限时必须填 planned_duration_minutes。",
         *boundary_notes,
-        "每条 workout 必含字段：date、weekday、planned_content、focus_note、planned_distance_km、main_type、target_pace_text（以及有时间上限时的 planned_duration_minutes）。",
+        workout_fields_hint,
         *structured_lines,
         "跑者与约束摘要：" + json.dumps(summary, ensure_ascii=False, sort_keys=True, separators=(",", ":")),
     ]

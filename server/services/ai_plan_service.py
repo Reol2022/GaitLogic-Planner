@@ -64,6 +64,7 @@ from server.services.ai_plan_context_service import build_plan_context
 from server.services.ai_plan_constraints import validate_plan_constraints
 from server.services.ai_plan_calendar import plan_calendar
 from server.services.ai_plan_quality import PaceBasis, plan_pace_basis, plan_volume_warnings
+from server.services.workout_compiler import WorkoutCompileError, compile_plan_weeks
 
 MAX_INPUT_JSON_CHARS = 20000
 AI_PLAN_OUTPUT_CONTRACT = "2.4.0"
@@ -988,7 +989,12 @@ def _normalize_raw_llm_weeks(weeks: list[Any], payload: AIPlanGenerateRequest) -
             week.pop(key, None)
 
 
-def _normalize_raw_llm_plan_json(raw_content: str, payload: AIPlanGenerateRequest) -> str:
+def _normalize_raw_llm_plan_json(
+    raw_content: str,
+    payload: AIPlanGenerateRequest,
+    *,
+    pace_basis: PaceBasis = "INSUFFICIENT",
+) -> str:
     if not getattr(payload, "require_structured_prescription", False):
         return raw_content
     try:
@@ -998,6 +1004,12 @@ def _normalize_raw_llm_plan_json(raw_content: str, payload: AIPlanGenerateReques
     weeks = parsed.get("weeks")
     if not isinstance(weeks, list):
         return raw_content
+    try:
+        compile_plan_weeks(weeks, payload=payload, pace_basis=pace_basis)
+    except WorkoutCompileError as exc:
+        err = AIPlanOutputError("OUTPUT_SCHEMA_INVALID", exc.message)
+        err.safe_detail = exc.code
+        raise err from None
     _normalize_raw_llm_weeks(weeks, payload)
     return json.dumps(parsed, ensure_ascii=False, separators=(",", ":"))
 
@@ -1032,6 +1044,12 @@ def _validate_batch_weeks(
     except BadRequestError:
         raise AIPlanOutputError("OUTPUT_PARSE_FAILED", "批次返回内容不是完整有效的 JSON") from None
     if isinstance(parsed.get("weeks"), list):
+        try:
+            compile_plan_weeks(parsed["weeks"], payload=payload, pace_basis=pace_basis)
+        except WorkoutCompileError as exc:
+            err = AIPlanOutputError("OUTPUT_SCHEMA_INVALID", exc.message)
+            err.safe_detail = exc.code
+            raise err from None
         _normalize_raw_llm_weeks(parsed["weeks"], payload)
     try:
         validated = validate_ai_output(
@@ -1108,12 +1126,18 @@ def _validate_batch_weeks(
                         step.kind == "RUN" and step.intensity_zone in {"T1", "T2", "I", "R"}
                         for step in spec.expanded_steps()
                     ):
-                        raise AIPlanOutputError("OUTPUT_SCHEMA_INVALID", "轻松课包含高强度分段标签")
+                        raise AIPlanOutputError(
+                            "OUTPUT_SCHEMA_INVALID",
+                            f"{day.isoformat()}（{kind}）轻松课包含高强度分段标签；若含短加速跑请用 prescription.strides，若为比赛日或混合课请使用对应 main_type",
+                        )
                     if kind in {"T1", "T2", "I", "R"} and not any(
                         step.kind == "RUN" and step.intensity_zone == kind
                         for step in spec.expanded_steps()
                     ):
-                        raise AIPlanOutputError("OUTPUT_SCHEMA_INVALID", "质量课缺少对应 intensity_zone 的主课分段")
+                        raise AIPlanOutputError(
+                            "OUTPUT_SCHEMA_INVALID",
+                            f"{day.isoformat()}（{kind}）质量课缺少对应 intensity_zone 的主课分段",
+                        )
 
             if kind == "Rest":
                 if km != 0:
@@ -1183,7 +1207,8 @@ def _generate_batch_weeks(
 ) -> tuple[list[dict[str, Any]], list[DeepSeekResult]]:
     results: list[DeepSeekResult] = []
     prompt = base_prompt
-    for attempt in range(policy.max_attempts):
+    batch_max_attempts = max(policy.max_attempts, 3) if policy.max_attempts > 1 else policy.max_attempts
+    for attempt in range(batch_max_attempts):
         try:
             result = _invoke_provider(
                 system_prompt,
@@ -1200,8 +1225,8 @@ def _generate_batch_weeks(
             policy.wait(attempt=attempt)
             continue
         results.append(result)
-        if (result.finish_reason == "length" or not result.content.strip()) and attempt + 1 < policy.max_attempts:
-            prompt = base_prompt + "\n请输出紧凑完整的 JSON，缩短文字描述，保留本批全部课程与 structured_workout。"
+        if (result.finish_reason == "length" or not result.content.strip()) and attempt + 1 < batch_max_attempts:
+            prompt = base_prompt + "\n请输出紧凑完整的 JSON，缩短文字描述，保留本批全部课程与 prescription。"
             continue
         if result.finish_reason == "length":
             raise AIPlanOutputError("OUTPUT_TRUNCATED", "模型输出达到长度上限，课表正文不完整；可缩短本次计划周数后再试")
@@ -1219,7 +1244,7 @@ def _generate_batch_weeks(
             )
             return weeks, results
         except AIPlanOutputError as exc:
-            if attempt + 1 >= policy.max_attempts:
+            if attempt + 1 >= batch_max_attempts:
                 raise
             logger.warning(
                 "ai_plan_batch_retry weeks=%s category=%s detail=%s attempt=%s",
@@ -1229,7 +1254,8 @@ def _generate_batch_weeks(
                 attempt + 1,
             )
             structured_hint = (
-                '每个非 Rest 课程必须包含合法 structured_workout（仅 name/description/steps，严禁额外字段），距离算术必须精确。'
+                "请优先使用简洁的 prescription（continuous/intervals/segments），"
+                "轻松跑加加速跑请用 prescription.strides，比赛日请使用与强度匹配的 main_type（如 M/T1/Mixed）。"
                 if payload.require_structured_prescription
                 else ""
             )
@@ -1297,7 +1323,14 @@ def _run_parallel_generation(
     if _is_full_plan_json(outline_data, payload.plan_weeks):
         if progress_callback:
             progress_callback("validating", 90, "正在校验训练安全约束与结构化分段")
-        normalized_content = _normalize_raw_llm_plan_json(outline_result.content, payload)
+        pace_basis: PaceBasis = (
+            plan_pace_basis(payload, plan_context)
+            if getattr(payload, "require_structured_prescription", False)
+            else "INSUFFICIENT"
+        )
+        normalized_content = _normalize_raw_llm_plan_json(
+            outline_result.content, payload, pace_basis=pace_basis
+        )
         output = validate_generated_plan(
             normalized_content, payload, disabled_types, plan_context=plan_context
         )
@@ -1473,8 +1506,15 @@ def generate_validated_plan(
             raise AIPlanOutputError('OUTPUT_EMPTY', '模型未返回可用的课表正文')
         if progress_callback:
             progress_callback("validating", 88, "正在校验训练安全约束与结构化分段")
-        normalized_content = _normalize_raw_llm_plan_json(result.content, payload)
+        pace_basis: PaceBasis = (
+            plan_pace_basis(payload, plan_context)
+            if getattr(payload, "require_structured_prescription", False)
+            else "INSUFFICIENT"
+        )
         try:
+            normalized_content = _normalize_raw_llm_plan_json(
+                result.content, payload, pace_basis=pace_basis
+            )
             output = validate_generated_plan(normalized_content, payload, disabled_types, plan_context=plan_context)
         except AIPlanOutputError as exc:
             retry = attempt + 1 < policy.max_attempts and exc.category in {'OUTPUT_PARSE_FAILED', 'OUTPUT_SCHEMA_INVALID'}
