@@ -1,79 +1,43 @@
 <template>
-  <div v-if="blocks.length || questions.length || actions.length" class="structured">
-    <section
-      v-for="block in blocks"
-      :key="block.id"
-      class="response-card"
-      :class="`card-${block.type}`"
-    >
-      <header class="card-header">
-        <div class="card-title-row">
-          <span class="card-kind-pill">{{ blockTypeLabel(block.type) }}</span>
-          <strong>{{ block.title }}</strong>
-        </div>
-        <small class="card-source gl-num">
-          {{ block.source_label }}
-          <template v-if="block.range_start">
-            · {{ block.range_start }}
-            <template v-if="block.range_end && block.range_end !== block.range_start">
-              至 {{ block.range_end }}
-            </template>
-          </template>
-        </small>
-      </header>
+  <view v-if="blocks.length || questions.length || actions.length" class="structure">
+    <view v-for="block in blocks" :key="block.id" class="response-card">
+      <view class="card-head">
+        <text class="kind-pill">{{ blockTypeLabel(block.type) }}</text>
+        <text class="heading">{{ block.title }}</text>
+      </view>
+      <text class="source">{{ block.source_label }} {{ block.range_start ?? '' }} {{ block.range_end && block.range_end !== block.range_start ? '至 ' + block.range_end : '' }}</text>
+      <view v-for="row in block.rows" :key="row.label" class="metric-row">
+        <view class="metric-line">
+          <text class="row-label">{{ row.label }}</text>
+          <view class="metric-chips">
+            <text v-for="m in row.metrics" :key="m.label" class="metric-chip">{{ m.label }} {{ displayMetric(m) }}</text>
+          </view>
+        </view>
+        <view v-if="block.type === 'training_volume_chart' && row.metrics.length" class="track">
+          <view class="bar" :style="{ width: barWidth(block.rows.map(r => r.metrics[0]?.value ?? 0), row.metrics[0].value) }" />
+        </view>
+      </view>
+      <text v-if="block.detail" class="detail-copy">{{ block.detail }}</text>
+    </view>
 
-      <div class="card-rows">
-        <div v-for="row in block.rows" :key="row.label" class="metric-row">
-          <span class="row-label">{{ row.label }}</span>
-          <div class="row-metrics gl-num">
-            <span v-for="item in row.metrics" :key="item.label" class="metric-chip">
-              <small>{{ item.label }}</small>
-              <b>{{ displayMetric(item) }}</b>
-            </span>
-          </div>
-          <div v-if="block.type === 'training_volume_chart' && row.metrics.length" class="bar-track">
-            <div
-              class="bar"
-              :style="{ width: barWidth(block.rows.map((r) => r.metrics[0]?.value || 0), row.metrics[0].value) }"
-            />
-          </div>
-        </div>
-      </div>
+    <view v-for="action in actions" :key="action.proposal_id" class="proposal-card">
+      <text class="proposal-pill">训练计划草案 · 需确认</text>
+      <text class="proposal-hint">不会自动改动正式课表，请在复盘页核对后确认应用。</text>
+      <button class="proposal-button" @click="emit('proposal', action.proposal_id)">打开方案并核对 ↗</button>
+    </view>
 
-      <p v-if="block.detail" class="card-detail">{{ block.detail }}</p>
-    </section>
-
-    <div v-for="action in actions" :key="action.proposal_id" class="proposal-action-card">
-      <div class="proposal-action-copy">
-        <span class="proposal-badge">训练计划草案 · 需确认</span>
-        <p>该建议不会自动修改你的正式训练计划，请在复盘页核对差异后决定是否应用。</p>
-      </div>
-      <button
-        class="proposal-link"
-        type="button"
-        @click="emit('proposal', action.proposal_id)"
-      >
-        打开方案并核对 ↗
-      </button>
-    </div>
-
-    <div v-if="questions.length" class="suggested">
-      <button
-        v-for="question in questions"
-        :key="question.id"
-        type="button"
-        :disabled="disabled"
-        @click="emit('question', question)"
-      >
-        <span>{{ question.question }}</span>
-        <span class="suggest-arrow" aria-hidden="true">↗</span>
-      </button>
-    </div>
-  </div>
+    <button
+      v-for="question in questions"
+      :key="question.id"
+      class="suggestion"
+      :disabled="disabled"
+      @click="emit('question', question)"
+    >{{ question.question }} ↗</button>
+  </view>
 </template>
 
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed } from 'vue'
 import {
   visibleBlocks,
   visibleQuestions,
@@ -81,247 +45,51 @@ import {
   displayMetric,
   type CoachPresentation,
   type SuggestedQuestion,
-} from "../../../../mobile/utils/coachPresentation";
+} from '../../utils/coachPresentation'
 
-const props = defineProps<{ presentation?: CoachPresentation | null; disabled?: boolean }>();
-const emit = defineEmits<{ (e: "question", question: SuggestedQuestion): void; (e: "proposal", id: number): void }>();
+const props = defineProps<{ presentation?: CoachPresentation | null; disabled?: boolean }>()
+const emit = defineEmits<{ (e: 'question', question: SuggestedQuestion): void; (e: 'proposal', id: number): void }>()
 
-const blocks = computed(() => visibleBlocks(props.presentation).filter((block) => block.type !== "warning_card"));
-const actions = computed(() => visibleActions(props.presentation));
-const questions = computed(() => visibleQuestions(props.presentation));
+const blocks = computed(() => visibleBlocks(props.presentation).filter(b => b.type !== 'warning_card'))
+const actions = computed(() => visibleActions(props.presentation))
+const questions = computed(() => visibleQuestions(props.presentation))
 
 function blockTypeLabel(type: string): string {
   const labels: Record<string, string> = {
-    metric_card: "训练指标",
-    metric_comparison: "指标对比",
-    training_volume_chart: "跑量分布",
-    training_splits: "分段明细",
-    evidence_card: "训练事实",
-    knowledge_citation: "知识依据",
-    training_proposal: "计划草案",
-  };
-  return labels[type] || "结构化数据";
+    metric_card: '训练指标',
+    metric_comparison: '指标对比',
+    training_volume_chart: '跑量分布',
+    training_splits: '分段明细',
+    evidence_card: '训练事实',
+    knowledge_citation: '知识依据',
+    training_proposal: '计划草案',
+  }
+  return labels[type] || '结构化数据'
 }
 
-function barWidth(values: number[], value: number) {
-  const max = Math.max(...values, 1);
-  return `${Math.max(4, (value / max) * 100)}%`;
+function barWidth(values: number[], value: number): string {
+  return Math.max(4, (value / Math.max(...values, 1)) * 100) + '%'
 }
 </script>
 
 <style scoped>
-.structured {
-  display: grid;
-  gap: 10px;
-  margin-top: 14px;
-}
-
-.response-card {
-  padding: 14px 16px;
-  border: 1px solid var(--gl-border);
-  border-radius: var(--gl-radius-md);
-  background: var(--gl-bg-subtle);
-  overflow-wrap: anywhere;
-}
-
-.card-header {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin-bottom: 10px;
-}
-
-.card-title-row {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.card-kind-pill {
-  padding: 2px 8px;
-  border-radius: var(--gl-radius-pill);
-  background: var(--gl-primary-soft);
-  color: var(--gl-primary-strong);
-  font-size: 11px;
-  font-weight: 650;
-}
-
-.card-title-row strong {
-  color: var(--gl-text-primary);
-  font-size: 14px;
-  font-weight: 650;
-}
-
-.card-source {
-  color: var(--gl-text-muted);
-  font-size: 11.5px;
-}
-
-.card-rows {
-  display: grid;
-  gap: 6px;
-}
-
-.metric-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px 12px;
-  padding: 8px 0;
-  border-top: 1px solid var(--gl-border-subtle);
-  font-size: 13px;
-}
-
-.row-label {
-  color: var(--gl-text-secondary);
-  font-weight: 550;
-}
-
-.row-metrics {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 12px;
-}
-
-.metric-chip {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 5px;
-  padding: 3px 8px;
-  border: 1px solid var(--gl-border-subtle);
-  border-radius: var(--gl-radius-xs);
-  background: var(--gl-bg-surface);
-}
-
-.metric-chip small {
-  color: var(--gl-text-muted);
-  font-size: 11px;
-}
-
-.metric-chip b {
-  color: var(--gl-text-primary);
-  font-weight: 700;
-}
-
-.bar-track {
-  height: 7px;
-  border-radius: var(--gl-radius-pill);
-  background: var(--gl-border-subtle);
-  flex-basis: 100%;
-  overflow: hidden;
-}
-
-.bar {
-  height: 100%;
-  border-radius: var(--gl-radius-pill);
-  background: linear-gradient(90deg, var(--gl-brand), var(--gl-primary));
-}
-
-.card-detail {
-  margin: 8px 0 0;
-  padding-top: 8px;
-  border-top: 1px solid var(--gl-border-subtle);
-  color: var(--gl-text-secondary);
-  font-size: 12.5px;
-  line-height: 1.6;
-}
-
-.proposal-action-card {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 12px;
-  padding: 12px 16px;
-  border: 1px solid var(--gl-brand-border);
-  border-left: 3px solid var(--gl-brand);
-  border-radius: var(--gl-radius-md);
-  background: var(--gl-brand-soft);
-}
-
-.proposal-action-copy {
-  flex: 1 1 220px;
-  min-width: 0;
-}
-
-.proposal-badge {
-  display: inline-block;
-  margin-bottom: 4px;
-  padding: 2px 8px;
-  border-radius: var(--gl-radius-pill);
-  background: var(--gl-bg-surface);
-  color: var(--gl-brand-strong);
-  font-size: 11px;
-  font-weight: 700;
-}
-
-.proposal-action-copy p {
-  margin: 0;
-  color: var(--gl-text-secondary);
-  font-size: 12px;
-  line-height: 1.5;
-}
-
-.proposal-link {
-  padding: 8px 16px;
-  border: 1px solid var(--gl-brand);
-  border-radius: var(--gl-radius-sm);
-  background: var(--gl-brand);
-  color: #ffffff;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 650;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background var(--gl-duration-fast) var(--gl-ease);
-}
-
-.proposal-link:hover {
-  background: var(--gl-brand-strong);
-}
-
-.suggested {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding-top: 2px;
-}
-
-.suggested button {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  background: var(--gl-bg-surface);
-  border: 1px solid var(--gl-border);
-  border-radius: var(--gl-radius-pill);
-  padding: 7px 13px;
-  text-align: left;
-  color: var(--gl-text-secondary);
-  cursor: pointer;
-  font: inherit;
-  font-size: 12.5px;
-  font-weight: 500;
-  transition:
-    border-color var(--gl-duration-fast) var(--gl-ease),
-    background var(--gl-duration-fast) var(--gl-ease),
-    color var(--gl-duration-fast) var(--gl-ease);
-}
-
-.suggested button:hover:not(:disabled) {
-  border-color: var(--gl-brand);
-  background: var(--gl-brand-soft);
-  color: var(--gl-brand-strong);
-}
-
-.suggested button:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
-.suggest-arrow {
-  color: var(--gl-brand);
-  font-size: 12px;
-}
+.structure { margin-top: 12px; display: flex; flex-direction: column; }
+.response-card { padding: 13px 14px; border: 1px solid; border-color: var(--tone-line); border-radius: 12px; background-color: var(--tone-surface); margin-bottom: 10px; display: flex; flex-direction: column; }
+.card-head { display: flex; flex-direction: row; align-items: center; flex-wrap: wrap; margin-bottom: 4px; }
+.kind-pill { padding: 2px 8px; border-radius: 999px; background-color: var(--tone-primary-soft); color: var(--tone-primary-ink); font-size: 11px; font-weight: 600; margin-right: 8px; }
+.heading { font-size: 14px; font-weight: 700; color: var(--tone-text); }
+.source { font-size: 11px; color: var(--tone-muted); margin-bottom: 6px; font-variant-numeric: tabular-nums; }
+.metric-row { padding-top: 8px; padding-bottom: 8px; border-top: 1px solid; border-top-color: var(--tone-line); display: flex; flex-direction: column; }
+.metric-line { display: flex; flex-direction: row; justify-content: space-between; align-items: center; flex-wrap: wrap; }
+.row-label { font-size: 13px; color: var(--tone-text-secondary); font-weight: 600; margin-right: 8px; }
+.metric-chips { display: flex; flex-direction: row; flex-wrap: wrap; }
+.metric-chip { font-size: 12px; font-weight: 650; color: var(--tone-text); background-color: var(--tone-soft); padding: 3px 8px; border-radius: 6px; margin-left: 6px; margin-top: 2px; font-variant-numeric: tabular-nums; }
+.track { height: 7px; background-color: var(--tone-control); border-radius: 4px; margin-top: 7px; overflow: hidden; }
+.bar { height: 7px; background-color: var(--tone-primary); border-radius: 4px; }
+.detail-copy { font-size: 12px; color: var(--tone-text-secondary); line-height: 19px; margin-top: 6px; }
+.proposal-card { padding: 13px 14px; border: 1px solid; border-color: var(--tone-brand); border-left-width: 3px; border-radius: 12px; background-color: var(--tone-blue-soft); margin-bottom: 10px; display: flex; flex-direction: column; }
+.proposal-pill { align-self: flex-start; padding: 2px 8px; border-radius: 999px; background-color: var(--tone-surface); color: var(--tone-brand); font-size: 11px; font-weight: 700; margin-bottom: 6px; }
+.proposal-hint { font-size: 12px; color: var(--tone-text-secondary); line-height: 19px; margin-bottom: 10px; }
+.proposal-button { margin: 0; padding: 0 14px; line-height: 38px; border-radius: 9px; border: 0; background-color: var(--tone-brand); color: #ffffff; font-size: 13px; font-weight: 600; }
+.suggestion { padding: 9px 13px; margin: 0 0 7px; border-radius: 999px; border: 1px solid; border-color: var(--tone-line); background-color: var(--tone-surface); font-size: 13px; color: var(--tone-text); text-align: left; line-height: 20px; }
 </style>

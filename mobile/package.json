@@ -1,13 +1,37 @@
 {
-  "name": "gaitlogic-mobile",
-  "version": "0.1.0",
+  "name": "gaitlogic-unified-mobile",
   "private": true,
-  "description": "HBuilderX 5.34 uni-app x Vapor mobile foundation; native builds require HBuilderX",
+  "version": "0.1.0",
   "scripts": {
-    "typecheck": "node tools/check.cjs",
-    "test": "node tools/test.cjs",
-    "test:components": "node ../web/node_modules/vitest/vitest.mjs run --config vitest.config.mts --root .",
-    "verify": "npm run typecheck && npm test"
+    "dev": "uni -p h5",
+    "dev:h5": "uni -p h5",
+    "dev:mp-weixin": "uni -p mp-weixin",
+    "build:h5": "uni build -p h5",
+    "build:mp-weixin": "uni build -p mp-weixin && node output.cjs",
+    "build": "npm run build:h5 && npm run build:mp-weixin",
+    "typecheck": "vue-tsc --noEmit",
+    "test": "vitest run --config vitest.config.mts",
+    "verify": "npm run typecheck && npm run test",
+    "test:components": "npm --prefix ../legacy/mobile run test:components"
   },
-  "devDependencies": { "typescript": "5.9.3", "@vue/compiler-sfc": "3.5.35" }
+  "dependencies": {
+    "@dcloudio/uni-app": "3.0.0-alpha-5040120261223001",
+    "@dcloudio/uni-components": "3.0.0-alpha-5040120261223001",
+    "@dcloudio/uni-h5": "3.0.0-alpha-5040120261223001",
+    "@dcloudio/uni-mp-weixin": "3.0.0-alpha-5040120261223001",
+    "vue": "3.4.21",
+    "vue-i18n": "9.14.5"
+  },
+  "devDependencies": {
+    "@dcloudio/types": "3.4.31",
+    "@dcloudio/uni-cli-shared": "3.0.0-alpha-5040120261223001",
+    "@dcloudio/vite-plugin-uni": "3.0.0-alpha-5040120261223001",
+    "@vue/compiler-sfc": "3.4.21",
+    "miniprogram-automator": "0.12.1",
+    "playwright": "1.57.0",
+    "typescript": "5.9.3",
+    "vite": "5.2.8",
+    "vitest": "2.1.9",
+    "vue-tsc": "2.2.12"
+  }
 }

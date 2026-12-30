@@ -1,0 +1,614 @@
+/* GaitLogic V7.1 H5 Visual System: Liquid Glass, Ambient Orbs, Progressive Blur & Spring Motion */
+
+:root {
+  --seed: #ff732c;
+  --a: #a83c07;
+  --vivid: #ee6a24;
+  --icon-accent: #ee6a24;
+  --on: #ffffff;
+  --num-lg-ink: #c9591c;
+
+  --bg: #f3f5f8;
+  --paper: #ffffff;
+  --ink: #141921;
+  --mut: #5c626c;
+  --dim: #737a84;
+  --wash: #eff1f4;
+  --tint: #faece5;
+  --soft: #fdf0e9;
+  --mid: #e6b8a0;
+  --card-tint: #fff9f6;
+  --rule: rgba(20, 25, 33, 0.085);
+  --edge: rgba(20, 30, 45, 0.075);
+  --hi: rgba(255, 255, 255, 0.92);
+  --glass: rgba(255, 255, 255, 0.70);
+  --sheet: rgba(255, 255, 255, 0.86);
+  --glass-hi-a: rgba(255, 255, 255, 0.36);
+  --glass-hi-b: rgba(255, 255, 255, 0.16);
+  --vivid-glow: rgba(238, 106, 36, 0.24);
+  --pill-glass: rgba(238, 106, 36, 0.16);
+  --bg-74: rgba(243, 245, 248, 0.74);
+  --bg-52: rgba(243, 245, 248, 0.52);
+  --bg-78: rgba(243, 245, 248, 0.78);
+  --orb-a: 0.15;
+  --orb-b: 0.10;
+  --scroll-p: 0;
+  --scroll-y: 0;
+  --sh: 0 4px 18px rgba(15, 26, 42, 0.048);
+
+  --hero-bg: #2e2a28;
+  --hero-ink: #f8f8f5;
+  --hero-muted: #c4c8ca;
+  --hero-accent: #ffad82;
+  --hero-bar: #7c5c4a;
+  --hero-rule: rgba(255, 255, 255, 0.14);
+
+  --ok: #0d9488;
+  --warn: #b45309;
+  --err: #dc2626;
+  --info: #2563eb;
+
+  --z-REC: #38bdf8;
+  --z-E: #10b981;
+  --z-M: #3b82db;
+  --z-T1: #f59e0b;
+  --z-T2: #f97316;
+  --z-I: #e11d48;
+  --z-R: #8b5cf6;
+
+  --tone-brand: var(--a);
+  --tone-brand-strong: #8a3005;
+  --tone-primary: var(--vivid);
+  --tone-primary-ink: var(--a);
+  --tone-primary-soft: var(--soft);
+  --tone-on-primary: var(--on);
+  --tone-plan: var(--vivid);
+  --tone-canvas: var(--bg);
+  --tone-surface: var(--paper);
+  --tone-soft: var(--wash);
+  --tone-control: var(--wash);
+  --tone-blue-soft: var(--tint);
+  --tone-line: var(--rule);
+  --tone-field-line: #d5d9df;
+  --tone-text: var(--ink);
+  --tone-text-secondary: var(--mut);
+  --tone-muted: var(--dim);
+  --tone-accent: var(--a);
+  --tone-metric: var(--ink);
+  --tone-hero: var(--hero-bg);
+  --tone-success: var(--ok);
+  --tone-success-bg: #ecfdf5;
+  --tone-warning-bg: #fffbeb;
+  --tone-warning: var(--warn);
+  --tone-warning-line: #d97706;
+  --tone-error: var(--err);
+  --tone-danger-bg: #fef2f2;
+  --tone-purple-bg: var(--tint);
+  --tone-purple: var(--a);
+  --tone-tab-track: var(--wash);
+  --tone-active: var(--paper);
+  --tone-picker: #fafafa;
+  --tone-day-selected: var(--soft);
+  --tone-activity: var(--ok);
+  --tone-zone-easy: #059669;
+  --tone-zone-threshold: #d97706;
+  --tone-zone-interval: #e11d48;
+  --tone-zone-long: #2563eb;
+  --tone-backdrop: rgba(15, 23, 42, 0.38);
+
+  --gl-orange: var(--vivid);
+  --gl-coffee: var(--hero-bg);
+  --gl-tint: var(--card-tint);
+  --gl-glow: rgba(238, 106, 36, 0.16);
+  --gl-orb-b: rgba(196, 86, 26, 0.11);
+  --gl-shadow: var(--sh);
+  --gl-number: "Roboto Condensed", "DIN Alternate", "Arial Narrow", "Avenir Next Condensed", "Helvetica Neue", Arial, sans-serif;
+  --gl-curve: cubic-bezier(0.22, 0.68, 0.2, 1);
+  --gl-spring: cubic-bezier(0.32, 1.28, 0.52, 1);
+  --gl-radius: 20px;
+  --gl-radius-sm: 12px;
+  --gl-radius-lg: 22px;
+  --gl-space: 16px;
+}
+
+/* ==========================================================================
+   1. Real Liquid Glass Surface (Refraction + Specular Rim + Inner Glow)
+   ========================================================================== */
+.liquid-glass {
+  background-color: var(--glass) !important;
+  background-image: linear-gradient(
+    135deg,
+    var(--glass-hi-a) 0%,
+    transparent 42%,
+    transparent 68%,
+    var(--glass-hi-b) 100%
+  );
+  backdrop-filter: blur(26px) saturate(180%);
+  -webkit-backdrop-filter: blur(26px) saturate(180%);
+  border: 1px solid var(--edge);
+  box-shadow:
+    inset 0 1px 1px var(--hi),
+    inset 0 -1px 2px rgba(0, 0, 0, 0.07),
+    0 10px 30px rgba(8, 14, 24, 0.14);
+}
+
+/* ==========================================================================
+   2. Ambient Parallax Orbs (Pseudo-elements => Zero DOM Box Overflow at 320px)
+   ========================================================================== */
+.ambient {
+  display: block !important;
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  overflow: hidden;
+}
+.ambient::before,
+.ambient::after {
+  content: "";
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+  will-change: transform;
+  transition: background-color 0.45s ease, opacity 0.4s ease;
+}
+.ambient::before {
+  width: 260px;
+  height: 220px;
+  top: -55px;
+  right: -60px;
+  background: var(--vivid);
+  opacity: var(--orb-a);
+  filter: blur(56px);
+  transform: translate3d(0, calc(var(--scroll-y, 0) * -0.15px), 0);
+}
+.ambient::after {
+  width: 220px;
+  height: 220px;
+  top: 300px;
+  left: -85px;
+  background: var(--a);
+  opacity: var(--orb-b);
+  filter: blur(58px);
+  transform: translate3d(0, calc(var(--scroll-y, 0) * -0.09px), 0);
+}
+
+/* Keep foreground page layers cleanly above ambient orbs */
+.screen,
+.chat-shell,
+.page {
+  position: relative;
+  z-index: 1;
+}
+.screen {
+  background-color: transparent !important;
+}
+
+/* ==========================================================================
+   3. Desktop Frosted Sidebar, Scroll-Reactive Topbar & Feathered Frost Skirt
+   ========================================================================== */
+@media (min-width: 1024px) {
+  .ambient::before {
+    width: 460px;
+    height: 360px;
+    top: -110px;
+    right: 8%;
+    filter: blur(84px);
+    transform: translate3d(0, calc(var(--scroll-y, 0) * -0.12px), 0);
+  }
+  .ambient::after {
+    width: 380px;
+    height: 380px;
+    top: auto;
+    bottom: -120px;
+    left: 18%;
+    filter: blur(88px);
+    transform: translate3d(0, calc(var(--scroll-y, 0) * -0.06px), 0);
+  }
+  .desk {
+    background-color: var(--sheet) !important;
+    backdrop-filter: blur(22px) saturate(165%);
+    -webkit-backdrop-filter: blur(22px) saturate(165%);
+    box-shadow: inset -1px 0 0 var(--hi), 4px 0 24px rgba(10, 18, 28, 0.04);
+  }
+  .desk-top {
+    background-color: var(--bg-74) !important;
+    background-image: linear-gradient(
+      180deg,
+      var(--glass-hi-a) 0%,
+      transparent 100%
+    );
+    backdrop-filter: blur(calc(12px + var(--scroll-p, 0) * 14px)) saturate(calc(140% + var(--scroll-p, 0) * 45%));
+    -webkit-backdrop-filter: blur(calc(12px + var(--scroll-p, 0) * 14px)) saturate(calc(140% + var(--scroll-p, 0) * 45%));
+    box-shadow: 0 1px 0 var(--rule);
+  }
+  .desk-top::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 100%;
+    height: 18px;
+    pointer-events: none;
+    opacity: calc(0.28 + var(--scroll-p, 0) * 0.72);
+    background: linear-gradient(to bottom, var(--bg-52), transparent);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    mask-image: linear-gradient(to bottom, #000 0%, transparent 100%);
+    -webkit-mask-image: linear-gradient(to bottom, #000 0%, transparent 100%);
+    transition: opacity 0.2s ease;
+  }
+  .finder,
+  .chip {
+    background-color: var(--glass) !important;
+    backdrop-filter: blur(16px) saturate(150%);
+    -webkit-backdrop-filter: blur(16px) saturate(150%);
+    box-shadow: inset 0 1px 0 var(--hi), var(--sh);
+  }
+  .chip.warm {
+    background-color: var(--soft) !important;
+  }
+  .mobile-bottom-blur {
+    display: none !important;
+  }
+}
+
+/* ==========================================================================
+   4. Mobile Scroll-Reactive Header, 3-Layer Bottom Blur & Liquid Capsule Dock
+   ========================================================================== */
+@media (max-width: 1023px) {
+  .tab-heading {
+    position: sticky;
+    top: 0;
+    z-index: 120;
+    background-color: var(--bg-74) !important;
+    backdrop-filter: blur(calc(10px + var(--scroll-p, 0) * 14px)) saturate(calc(135% + var(--scroll-p, 0) * 45%));
+    -webkit-backdrop-filter: blur(calc(10px + var(--scroll-p, 0) * 14px)) saturate(calc(135% + var(--scroll-p, 0) * 45%));
+    box-shadow: 0 1px 0 rgba(128, 128, 128, calc(var(--scroll-p, 0) * 0.14));
+    transition: background-color 0.2s ease, box-shadow 0.2s ease;
+  }
+  .tab-heading::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 100%;
+    height: 18px;
+    pointer-events: none;
+    opacity: calc(0.18 + var(--scroll-p, 0) * 0.82);
+    background: linear-gradient(to bottom, var(--bg-52), transparent);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    mask-image: linear-gradient(to bottom, #000 0%, transparent 100%);
+    -webkit-mask-image: linear-gradient(to bottom, #000 0%, transparent 100%);
+  }
+
+  /* 3-Layer Progressive Bottom Blur Curtain (matches Mobile V7.1) */
+  .mobile-bottom-blur {
+    display: block;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: calc(104px + env(safe-area-inset-bottom));
+    pointer-events: none;
+    z-index: 90;
+  }
+  .mobile-bottom-blur .blur-l1,
+  .mobile-bottom-blur .blur-l2,
+  .mobile-bottom-blur .blur-l3 {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+  .mobile-bottom-blur .blur-l1 {
+    backdrop-filter: blur(2px);
+    -webkit-backdrop-filter: blur(2px);
+    mask-image: linear-gradient(to bottom, transparent 0%, #000 30%, #000 100%);
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 30%, #000 100%);
+  }
+  .mobile-bottom-blur .blur-l2 {
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    mask-image: linear-gradient(to bottom, transparent 24%, #000 58%, #000 100%);
+    -webkit-mask-image: linear-gradient(to bottom, transparent 24%, #000 58%, #000 100%);
+  }
+  .mobile-bottom-blur .blur-l3 {
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    mask-image: linear-gradient(to bottom, transparent 48%, #000 84%, #000 100%);
+    -webkit-mask-image: linear-gradient(to bottom, transparent 48%, #000 84%, #000 100%);
+    background: linear-gradient(to bottom, transparent 14%, var(--bg-78) 76%, var(--bg) 100%);
+  }
+
+  /* Floating Liquid-Glass Capsule Dock */
+  uni-tabbar {
+    z-index: 100 !important;
+  }
+  uni-tabbar .uni-tabbar {
+    position: relative;
+    margin: 0 14px max(10px, env(safe-area-inset-bottom));
+    border-radius: 42px;
+    overflow: hidden;
+    border: 1px solid var(--edge);
+    background-color: var(--glass) !important;
+    background-image: linear-gradient(
+      135deg,
+      var(--glass-hi-a) 0%,
+      transparent 42%,
+      transparent 68%,
+      var(--glass-hi-b) 100%
+    );
+    backdrop-filter: blur(26px) saturate(180%);
+    -webkit-backdrop-filter: blur(26px) saturate(180%);
+    box-shadow:
+      inset 0 1px 1px var(--hi),
+      inset 0 -1px 2px rgba(0, 0, 0, 0.08),
+      0 12px 32px rgba(8, 14, 24, 0.18);
+    padding: 5px;
+    box-sizing: content-box;
+    --at: 0;
+    --mx: 50%;
+    --my: 50%;
+    --glow: 0;
+  }
+  uni-tabbar .uni-tabbar::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    border-radius: inherit;
+    opacity: var(--glow, 0);
+    background: radial-gradient(
+      110px circle at var(--mx, 50%) var(--my, 50%),
+      var(--glass-hi-a),
+      transparent 70%
+    );
+    transition: opacity 0.25s ease;
+    z-index: 1;
+  }
+  uni-tabbar .uni-tabbar.gl-dock-ready::before {
+    content: "";
+    position: absolute;
+    left: 5px;
+    top: 5px;
+    width: calc((100% - 10px) / 5);
+    height: calc(100% - 10px);
+    border-radius: 34px;
+    background: var(--pill-glass);
+    box-shadow:
+      inset 0 1px 1.5px var(--hi),
+      inset 0 -1px 2px rgba(0, 0, 0, 0.06),
+      0 2px 10px var(--vivid-glow);
+    transform: translateX(calc(var(--at, 0) * 100%));
+    transition: transform 0.24s var(--gl-curve);
+    pointer-events: none;
+    z-index: 0;
+  }
+  uni-tabbar .uni-tabbar.gl-dock-ready.stretching::before {
+    transform: translateX(calc(var(--at, 0) * 100%));
+  }
+  uni-tabbar .uni-tabbar__item {
+    position: relative;
+    z-index: 2;
+    border-radius: 28px;
+    transition: background-color 0.22s ease, opacity 0.14s ease;
+  }
+  uni-tabbar .uni-tabbar.gl-dock-ready .uni-tabbar__item,
+  uni-tabbar .uni-tabbar.gl-dock-ready .uni-tabbar__item.uni-tabbar__item--active,
+  uni-tabbar .uni-tabbar.gl-dock-ready .uni-tabbar__item:has(img[src*="-active"]) {
+    background-color: transparent !important;
+  }
+  uni-tabbar .uni-tabbar__icon img {
+    transition: opacity 0.2s ease, filter 0.2s ease;
+  }
+  uni-tabbar .uni-tabbar__item:active {
+    opacity: 0.86;
+  }
+}
+
+/* ==========================================================================
+   5. Signature V7.1 Keyframes & Motion
+   ========================================================================== */
+@keyframes gl-fade-up {
+  from {
+    opacity: 0.25;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes gl-draw-lane {
+  from {
+    stroke-dashoffset: 460;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes gl-msg-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+@keyframes gl-confirm-glow {
+  0% {
+    box-shadow: 0 0 0 0 rgba(13, 148, 136, 0.48), var(--sh);
+  }
+  40% {
+    box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.48), 0 8px 26px rgba(13, 148, 136, 0.22);
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent, var(--sh);
+  }
+}
+@keyframes gl-backdrop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes gl-modal-in {
+  from {
+    opacity: 0.2;
+    transform: scale(0.94) translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+@keyframes gl-sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+.page,
+.today-grid,
+.progress-grid,
+.calendar-panel,
+.activity-list {
+  animation: gl-fade-up 0.26s var(--gl-curve);
+}
+.track-svg .lane-active {
+  stroke-dasharray: 460;
+  stroke-dashoffset: 460;
+  animation: gl-draw-lane 0.95s var(--gl-curve) forwards;
+}
+.ring-progress-circle {
+  transition: stroke-dasharray 0.75s var(--gl-curve);
+}
+.user-message,
+.coach-message {
+  animation: gl-msg-in 0.28s var(--gl-spring);
+}
+.just-confirmed {
+  animation: gl-confirm-glow 1.2s ease;
+}
+
+/* Modals & Sheets */
+.finder-mask,
+.term-backdrop,
+.drawer-mask {
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  animation: gl-backdrop-in 0.2s ease;
+}
+.results {
+  animation: gl-modal-in 0.26s var(--gl-spring);
+}
+.term-sheet {
+  animation: gl-sheet-in 0.3s var(--gl-spring);
+}
+@media (min-width: 768px) {
+  .term-sheet {
+    animation: gl-modal-in 0.26s var(--gl-spring);
+  }
+}
+.thread-open {
+  animation: gl-modal-in 0.24s var(--gl-spring);
+}
+
+/* ==========================================================================
+   6. Tactile Card Highlights, Hover Lifts & Spring Micro-Interactions
+   ========================================================================== */
+.card,
+.zone,
+.tool-card,
+.tool-tile,
+.activity-card,
+.ai-banner {
+  transition: transform 0.2s var(--gl-curve), border-color 0.2s ease, box-shadow 0.24s var(--gl-curve), background-color 0.2s ease;
+}
+.card,
+.zone {
+  box-shadow: inset 0 1px 0 var(--hi), var(--sh);
+}
+.card:hover,
+.zone:hover {
+  border-color: var(--rule);
+}
+.tool-card:hover,
+.tool-tile:hover,
+.activity-card:hover,
+.ai-banner:hover {
+  transform: translateY(-1.5px);
+  border-color: var(--mid);
+  box-shadow: inset 0 1px 0 var(--hi), 0 8px 24px rgba(10, 18, 28, 0.08);
+}
+
+.primary {
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.26), 0 4px 14px var(--vivid-glow);
+}
+.seg-bar .seg-pill,
+.seg-thumb {
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.09), inset 0 1px 0 var(--hi) !important;
+}
+
+.score {
+  transition: background-color 0.18s ease, color 0.16s ease, opacity 0.14s ease;
+}
+.score:hover {
+  background-color: var(--tint);
+}
+.score:active {
+  opacity: 0.86;
+}
+
+.day-cell.selected,
+.day-cell.is-selected {
+  box-shadow: 0 4px 14px var(--vivid-glow);
+}
+
+.today-grid .plan-zone,
+.today-grid .feedback-zone,
+.today-grid .ask-zone {
+  transition: box-shadow 0.25s var(--gl-curve), border-color 0.25s ease;
+}
+.today-grid.coach-linked .plan-zone,
+.today-grid.coach-linked .feedback-zone,
+.today-grid.coach-linked .ask-zone {
+  box-shadow: 0 0 0 1.5px var(--mid), inset 0 1px 0 var(--hi), var(--sh);
+}
+
+.swatch {
+  transition: transform 0.18s var(--gl-spring), border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.swatch.picked {
+  transform: scale(1.16);
+  box-shadow: 0 0 0 2px var(--paper), 0 0 0 3.5px var(--ink);
+  border-color: transparent !important;
+}
+
+/* ==========================================================================
+   7. Reduced Motion (User Toggle + OS Preference)
+   ========================================================================== */
+.reduced-motion *,
+.reduced-motion *::before,
+.reduced-motion *::after {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  #app *,
+  #app *::before,
+  #app *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

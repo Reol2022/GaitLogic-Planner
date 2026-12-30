@@ -88,6 +88,36 @@
         "isIntegration": false
       },
       {
+        "id": "rag2-verification",
+        "kind": "unit",
+        "argv": [
+          ".venv/Scripts/pytest.exe",
+          "tests/test_rag2_source_governance.py",
+          "tests/test_rag2_knowledge_cards.py",
+          "tests/test_rag2_context_hybrid_retrieval.py",
+          "tests/test_rag2_evidence_engine.py",
+          "tests/test_rag2_integrations.py",
+          "tests/test_rag2_evaluation_ablation.py",
+          "tests/test_knowledge_corpus_loader.py",
+          "tests/test_knowledge_corpus_manifest.py",
+          "tests/test_knowledge_corpus_chunker.py",
+          "tests/test_knowledge_index.py",
+          "tests/test_training_knowledge_retriever.py",
+          "tests/test_training_knowledge_retrieval_metrics.py",
+          "tests/test_evidence_validator.py",
+          "tests/test_agent_validator.py",
+          "tests/test_mcp_knowledge.py",
+          "-q",
+          "--tb=short"
+        ],
+        "cwd": ".",
+        "timeoutSec": 180,
+        "required": true,
+        "affects": ["server/knowledge_retrieval/**", "server/services/evidence_engine.py", "server/services/ai_plan_knowledge_service.py", "knowledge/**", "tests/test_rag2_*.py"],
+        "isMock": false,
+        "isIntegration": false
+      },
+      {
         "id": "web-typecheck",
         "kind": "typecheck",
         "argv": ["node", "node_modules/vue-tsc/bin/vue-tsc.js", "--noEmit", "-p", "tsconfig.json"],

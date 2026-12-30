@@ -1,33 +1,6 @@
-import { fileURLToPath, URL } from "node:url";
-
-import vue from "@vitejs/plugin-vue";
-import { defineConfig } from "vite";
-
-const apiProxyTarget = process.env.VITE_DEV_API_PROXY_TARGET || "http://127.0.0.1:8000";
-
+import { defineConfig } from 'vite'
+import uni from '@dcloudio/vite-plugin-uni'
 export default defineConfig({
-  plugins: [vue()],
-  resolve: {
-    alias: {
-      "@": fileURLToPath(new URL("./src", import.meta.url)),
-    },
-  },
-  server: {
-    port: 5173,
-    proxy: {
-      "/api": {
-        target: apiProxyTarget,
-        changeOrigin: true,
-      },
-    },
-  },
-  preview: {
-    port: 5173,
-    proxy: {
-      "/api": {
-        target: apiProxyTarget,
-        changeOrigin: true,
-      },
-    },
-  },
-});
+  plugins:[uni()],
+  server:{port:5173,proxy:{'/api':{target:process.env.VITE_DEV_API_PROXY_TARGET || 'http://127.0.0.1:8000',changeOrigin:true}}}
+})

@@ -1,0 +1,25 @@
+{
+    "name" : "GaitLogic",
+    "appid" : "__UNI__GAITLOGIC",
+    "versionName" : "0.1.0",
+    "versionCode" : "100",
+    "vueVersion" : "3",
+    "h5" : {
+        "router" : {
+            "mode" : "hash"
+        }
+    },
+    "mp-weixin" : {
+        "appid" : "wxfb022681ce696f6d",
+        "setting" : {
+            "urlCheck" : true,
+            "es6" : true,
+            "minified" : true
+        },
+        "usingComponents" : true,
+        "darkmode" : true
+    },
+    "uniStatistics" : {
+        "enable" : false
+    }
+}

@@ -1,0 +1,15 @@
+node_modules/
+dist/
+evidence/
+*.log
+.env*
+*.local
+*.pem
+*.key
+__pycache__/
+project.private.config.json
+
+# Only the TS adapter is source. Keep runtime storage ignored.
+!/src/adapters/storage/
+/src/adapters/storage/*
+!/src/adapters/storage/uni.ts

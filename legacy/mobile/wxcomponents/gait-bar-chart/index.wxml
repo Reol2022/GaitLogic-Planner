@@ -1,0 +1,8 @@
+<view class="chart">
+  <view id="plot" class="plot" bindtouchstart="startTouch" bindtouchmove="moveTouch"
+    bindtouchend="endTouch" bindtouchcancel="cancelTouch" bindtap="tapFallback"
+    aria-label="{{mode === 'donut' ? '训练类型分布，轻点扇区查看公里数和次数' : mode === 'stack' ? '训练类型堆叠柱状图，轻点查看各类型公里数' : mode === 'line' ? '训练负荷折线图，轻点数据点查看负荷' : '训练柱状图，轻点查看单日数值'}}">
+    <image wx:if="{{frame}}" class="frame" src="{{frame}}" mode="scaleToFill" bindload="imageReady" binderror="unavailable" />
+  </view>
+  <text wx:if="{{hasEarlier || hasLater}}" class="hint {{dark ? 'dark' : ''}}">左右滑动查看{{mode === 'stack' ? '其他分组' : '其他日期'}}</text>
+</view>

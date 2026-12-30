@@ -1,14 +1,18 @@
 node_modules/
+dist/
+evidence/
 unpackage/
 .checks/
 .test-build/
 .hbuilderx/
+*.local
 *.local.*
 *.keystore
 *.jks
 *.p12
 *.mobileprovision
 project.private.config.json
+*.log
 logs/
 .env
 .env.*
@@ -16,3 +20,9 @@ logs/
 *.pem
 *.key
 *.pfx
+__pycache__/
+
+# Only the TS adapter is source. Keep runtime storage ignored.
+!/src/adapters/storage/
+/src/adapters/storage/*
+!/src/adapters/storage/uni.ts

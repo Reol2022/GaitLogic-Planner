@@ -1,0 +1,317 @@
+/* GaitLogic V7.1 MP-WEIXIN Default Tokens & Reduced-Motion Rules (Zero WXSS-unsafe selectors) */
+page {
+  --seed: #ff732c;
+  --a: #a83c07;
+  --vivid: #ee6a24;
+  --icon-accent: #ee6a24;
+  --on: #ffffff;
+  --num-lg-ink: #c9591c;
+
+  --bg: #f3f5f8;
+  --paper: #ffffff;
+  --ink: #141921;
+  --mut: #5c626c;
+  --dim: #737a84;
+  --wash: #eff1f4;
+  --tint: #faece5;
+  --soft: #fdf0e9;
+  --mid: #e6b8a0;
+  --card-tint: #fff9f6;
+  --rule: rgba(20, 25, 33, 0.085);
+  --edge: rgba(20, 30, 45, 0.075);
+  --hi: rgba(255, 255, 255, 0.92);
+  --glass: rgba(255, 255, 255, 0.72);
+  --sheet: rgba(255, 255, 255, 0.86);
+  --glass-hi-a: rgba(255, 255, 255, 0.36);
+  --glass-hi-b: rgba(255, 255, 255, 0.16);
+  --vivid-glow: rgba(238, 106, 36, 0.24);
+  --pill-glass: rgba(238, 106, 36, 0.16);
+  --bg-74: rgba(243, 245, 248, 0.76);
+  --bg-52: rgba(243, 245, 248, 0.54);
+  --bg-78: rgba(243, 245, 248, 0.80);
+  --orb-a: 0.15;
+  --orb-b: 0.10;
+  --sh: 0 4px 18px rgba(15, 26, 42, 0.048);
+
+  --hero-bg: #2e2a28;
+  --hero-ink: #f8f8f5;
+  --hero-muted: #c4c8ca;
+  --hero-accent: #ffad82;
+  --hero-bar: #7c5c4a;
+  --hero-rule: rgba(255, 255, 255, 0.14);
+
+  --mileage-hero-bg-start: #fffcf8;
+  --mileage-hero-bg-end: #ffefe0;
+  --mileage-hero-border: rgba(238, 106, 36, 0.18);
+  --mileage-hero-ink: #1f242c;
+  --mileage-hero-muted: #635b55;
+  --mileage-hero-bar: #6ec5b8;
+  --mileage-hero-bar-active: #ee6a24;
+  --mileage-hero-grid: rgba(31, 36, 44, 0.10);
+  --mileage-hero-seg-bg: rgba(31, 36, 44, 0.06);
+  --mileage-hero-badge-bg: rgba(238, 106, 36, 0.12);
+
+  --ok: #0d9488;
+  --warn: #b45309;
+  --err: #dc2626;
+  --info: #2563eb;
+
+  /* 7-Zone VDOT Intensity Palette */
+  --z-REC: #38bdf8;
+  --z-E: #10b981;
+  --z-M: #3b82db;
+  --z-T1: #f59e0b;
+  --z-T2: #f97316;
+  --z-I: #e11d48;
+  --z-R: #8b5cf6;
+
+  /* Legacy --tone-* aliases */
+  --tone-brand: var(--a);
+  --tone-brand-strong: #8a3005;
+  --tone-primary: var(--vivid);
+  --tone-primary-ink: var(--a);
+  --tone-primary-soft: var(--soft);
+  --tone-on-primary: var(--on);
+  --tone-plan: var(--vivid);
+  --tone-canvas: var(--bg);
+  --tone-surface: var(--paper);
+  --tone-soft: var(--wash);
+  --tone-control: var(--wash);
+  --tone-blue-soft: var(--tint);
+  --tone-line: var(--rule);
+  --tone-field-line: #d5d9df;
+  --tone-text: var(--ink);
+  --tone-text-secondary: var(--mut);
+  --tone-muted: var(--dim);
+  --tone-accent: var(--a);
+  --tone-metric: var(--ink);
+  --tone-hero: var(--hero-bg);
+  --tone-success: var(--ok);
+  --tone-success-bg: #ecfdf5;
+  --tone-warning-bg: #fffbeb;
+  --tone-warning: var(--warn);
+  --tone-warning-line: #d97706;
+  --tone-error: var(--err);
+  --tone-danger-bg: #fef2f2;
+  --tone-purple-bg: var(--tint);
+  --tone-purple: var(--a);
+  --tone-tab-track: var(--wash);
+  --tone-active: var(--paper);
+  --tone-picker: #fafafa;
+  --tone-day-selected: var(--soft);
+  --tone-activity: var(--ok);
+  --tone-zone-easy: #059669;
+  --tone-zone-threshold: #d97706;
+  --tone-zone-interval: #e11d48;
+  --tone-zone-long: #2563eb;
+  --tone-backdrop: rgba(15, 23, 42, 0.38);
+
+  --gl-orange: var(--vivid);
+  --gl-coffee: var(--hero-bg);
+  --gl-tint: var(--card-tint);
+  --gl-glow: rgba(238, 106, 36, 0.16);
+  --gl-orb-b: rgba(196, 86, 26, 0.11);
+  --gl-shadow: var(--sh);
+  --gl-number: "Roboto Condensed", "DIN Alternate", "Arial Narrow", "Avenir Next Condensed", "Helvetica Neue", Arial, sans-serif;
+  --gl-curve: cubic-bezier(0.22, 0.68, 0.2, 1);
+  --gl-spring: cubic-bezier(0.32, 1.28, 0.52, 1);
+  --gl-spring-snappy: cubic-bezier(0.28, 1.18, 0.46, 1);
+  --dur-micro: 110ms;
+  --dur-fast: 180ms;
+  --dur-base: 240ms;
+  --dur-spring: 360ms;
+  --press-scale: 0.97;
+  --press-scale-tight: 0.94;
+  --press-scale-card: 0.985;
+  --gl-radius: 20px;
+  --gl-radius-sm: 12px;
+  --gl-radius-lg: 22px;
+  --gl-space: 16px;
+}
+
+.liquid-glass {
+  background-color: var(--glass);
+  background-image: linear-gradient(
+    135deg,
+    var(--glass-hi-a) 0%,
+    transparent 45%,
+    transparent 72%,
+    var(--glass-hi-b) 100%
+  );
+  backdrop-filter: blur(24px) saturate(175%);
+  -webkit-backdrop-filter: blur(24px) saturate(175%);
+  border: 1px solid var(--edge);
+  box-shadow: inset 0 1px 1px var(--hi), 0 10px 28px rgba(8, 14, 24, 0.12);
+}
+
+/* Keep foreground shells cleanly above AmbientBackdrop orbs */
+.screen,
+.chat-shell {
+  position: relative;
+}
+.tab-heading,
+.tab-content,
+.coach-page-head,
+.chat-feed,
+.composer,
+.chat-note {
+  position: relative;
+  z-index: 1;
+}
+
+/* Frosted glass chrome & scroll-reactive surface elevation */
+.tab-heading,
+.coach-page-head {
+  background-color: var(--bg-74);
+  backdrop-filter: blur(14px) saturate(150%);
+  -webkit-backdrop-filter: blur(14px) saturate(150%);
+  transition: background-color var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
+}
+.tab-heading.is-scrolled {
+  background-color: var(--sheet);
+  backdrop-filter: blur(22px) saturate(175%);
+  -webkit-backdrop-filter: blur(22px) saturate(175%);
+  box-shadow: 0 1px 0 var(--rule), 0 6px 18px rgba(10, 18, 28, 0.06);
+}
+
+.card,
+.zone,
+.sync-pill,
+.calc-card,
+.tool-list-card,
+.ai-banner {
+  background-color: var(--glass);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  box-shadow: inset 0 1px 0 var(--hi), var(--sh);
+  animation: mpRiseIn 0.34s var(--gl-curve) both;
+}
+
+.plan-zone {
+  background-color: var(--card-tint);
+}
+.ask-zone {
+  background-color: var(--soft);
+}
+
+.composer {
+  background-color: var(--bg);
+}
+
+/* Floating dock clearance in Coach tab (collapses cleanly when keyboard opens) */
+.chat-shell .composer-dock {
+  padding-bottom: calc(84px + env(safe-area-inset-bottom));
+}
+.chat-shell.kb-open .composer-dock {
+  padding-bottom: 6px;
+}
+
+/* Tactile spring press feedback */
+.primary,
+.secondary,
+.sync-pill,
+.calc-card,
+.ai-banner,
+.tool-tile,
+.account-link,
+.pending-strip,
+.rpe-chip,
+.starter,
+.head-pill {
+  transition: transform 0.16s var(--gl-curve), background-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.primary:active,
+.secondary:active,
+.sync-pill:active,
+.calc-card:active,
+.ai-banner:active,
+.tool-tile:active,
+.account-link:active,
+.pending-strip:active,
+.rpe-chip:active,
+.starter:active,
+.head-pill:active {
+  opacity: 0.86;
+}
+
+.is-refreshing {
+  opacity: 0.78;
+  transition: opacity var(--dur-fast) ease;
+}
+
+.mp-refresh-bar {
+  position: relative;
+  height: 2px;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 999px;
+  background-color: var(--wash);
+  margin: 0 0 8px;
+}
+
+.mp-refresh-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 44%;
+  border-radius: 999px;
+  background-color: var(--vivid);
+  animation: mpRefreshSlide 1.1s var(--gl-curve) infinite;
+}
+
+@keyframes mpRiseIn {
+  0% {
+    opacity: 0.01;
+    transform: translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes mpShimmer {
+  0% { opacity: 0.45; }
+  50% { opacity: 0.88; }
+  100% { opacity: 0.45; }
+}
+
+@keyframes mpRefreshSlide {
+  0% { transform: translateX(-110%); }
+  100% { transform: translateX(240%); }
+}
+
+@keyframes mpPopIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.92) translateY(4px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+/* Performance degradation tier: trims heavy blur without disabling core interactions */
+.perf-low .card,
+.perf-low .zone,
+.perf-low .liquid-glass,
+.perf-low .tab-heading,
+.perf-low .coach-page-head {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background-color: var(--paper);
+}
+
+/* Reduced motion keeps subtle opacity changes for clarity without slide/bounce loops */
+.reduced-motion view,
+.reduced-motion text,
+.reduced-motion button,
+.reduced-motion image {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-property: opacity, color, background-color, border-color !important;
+  transition-duration: 100ms !important;
+}

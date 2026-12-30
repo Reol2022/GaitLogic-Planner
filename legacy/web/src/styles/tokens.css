@@ -1,0 +1,229 @@
+/* ==========================================================================
+   GaitLogic Design System — Design Tokens (Web)
+   Principles: Professional · Minimal · Athletic · Intelligent
+   Shared semantic vocabulary with mobile/styles/tokens.css
+   ========================================================================== */
+
+:root {
+  /* ---- Brand Colors ---- */
+  --gl-brand: #1976d2;
+  --gl-brand-strong: #125ea8;
+  --gl-brand-deep: #0b4682;
+  --gl-brand-soft: #eaf3fc;
+  --gl-brand-border: #bfd9f2;
+
+  /* Endurance Teal (Activity / Actual / Gilo Intelligence Accent) */
+  --gl-primary: #0d9488;
+  --gl-primary-strong: #0f766e;
+  --gl-primary-deep: #115e59;
+  --gl-primary-soft: #e6f6f4;
+  --gl-primary-border: #a7dfd8;
+
+  /* Athletic Energy Accent (Highlights / Threshold / Sparingly used) */
+  --gl-accent: #d97706;
+  --gl-accent-soft: #fff7e6;
+
+  /* ---- Neutral Surfaces & Canvas ---- */
+  --gl-bg-canvas: #f5f7fa;
+  --gl-bg-surface: #ffffff;
+  --gl-bg-subtle: #f8fafc;
+  --gl-bg-muted: #f1f5f9;
+  --gl-bg-control: #eef3f8;
+  --gl-bg-hover: #f3f6fa;
+
+  /* Dark Athletic Workspace Rail */
+  --gl-rail-bg: #0f172a;
+  --gl-rail-surface: #162033;
+  --gl-rail-hover: #1e293b;
+  --gl-rail-active: #233248;
+  --gl-rail-border: #1e293b;
+  --gl-rail-text: #cbd5e1;
+  --gl-rail-text-muted: #8494aa;
+  --gl-rail-text-strong: #f8fafc;
+
+  /* ---- Text Hierarchy ---- */
+  --gl-text-primary: #172033;
+  --gl-text-secondary: #475569;
+  --gl-text-muted: #64748b;
+  --gl-text-faint: #94a3b8;
+  --gl-text-inverse: #ffffff;
+
+  /* ---- Borders ---- */
+  --gl-border: #e0e6ec;
+  --gl-border-subtle: #edf2f7;
+  --gl-border-strong: #cbd5e1;
+  --gl-border-focus: #1976d2;
+
+  /* ---- Semantic Status Colors ---- */
+  --gl-success: #059669;
+  --gl-success-text: #065f46;
+  --gl-success-bg: #ecfdf5;
+  --gl-success-border: #a7f3d0;
+
+  --gl-info: #0284c7;
+  --gl-info-text: #075985;
+  --gl-info-bg: #f0f9ff;
+  --gl-info-border: #bae6fd;
+
+  --gl-warning: #d97706;
+  --gl-warning-text: #92400e;
+  --gl-warning-bg: #fffbeb;
+  --gl-warning-border: #fde68a;
+
+  --gl-danger: #dc2626;
+  --gl-danger-text: #991b1b;
+  --gl-danger-bg: #fef2f2;
+  --gl-danger-border: #fecaca;
+
+  --gl-neutral-status: #64748b;
+  --gl-neutral-status-bg: #f1f5f9;
+  --gl-neutral-status-border: #cbd5e1;
+
+  /* ---- Training Type Semantic Colors ---- */
+  --gl-zone-easy: #059669;
+  --gl-zone-easy-bg: #ecfdf5;
+  --gl-zone-easy-border: #a7f3d0;
+
+  --gl-zone-recovery: #0284c7;
+  --gl-zone-recovery-bg: #f0f9ff;
+  --gl-zone-recovery-border: #bae6fd;
+
+  --gl-zone-threshold: #d97706;
+  --gl-zone-threshold-bg: #fffbeb;
+  --gl-zone-threshold-border: #fde68a;
+
+  --gl-zone-interval: #e11d48;
+  --gl-zone-interval-bg: #fff1f2;
+  --gl-zone-interval-border: #fecdd3;
+
+  --gl-zone-long: #1976d2;
+  --gl-zone-long-bg: #eaf3fc;
+  --gl-zone-long-border: #bfd9f2;
+
+  --gl-zone-race: #4f46e5;
+  --gl-zone-race-bg: #eef2ff;
+  --gl-zone-race-border: #c7d2fe;
+
+  --gl-zone-strength: #475569;
+  --gl-zone-strength-bg: #f1f5f9;
+  --gl-zone-strength-border: #cbd5e1;
+
+  --gl-zone-rest: #64748b;
+  --gl-zone-rest-bg: #f8fafc;
+  --gl-zone-rest-border: #e2e8f0;
+
+  /* ---- Typography ---- */
+  --gl-font-sans:
+    "Inter", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei",
+    system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --gl-font-mono:
+    "JetBrains Mono", "SFMono-Regular", Menlo, Monaco, Consolas, monospace;
+
+  --gl-text-xs: 12px;
+  --gl-text-sm: 13px;
+  --gl-text-base: 14px;
+  --gl-text-md: 15px;
+  --gl-text-lg: 17px;
+  --gl-text-xl: 20px;
+  --gl-text-2xl: 24px;
+  --gl-text-metric: 28px;
+  --gl-text-metric-lg: 34px;
+
+  /* ---- Spacing Scale (4px base) ---- */
+  --gl-space-1: 4px;
+  --gl-space-2: 8px;
+  --gl-space-3: 12px;
+  --gl-space-4: 16px;
+  --gl-space-5: 20px;
+  --gl-space-6: 24px;
+  --gl-space-8: 32px;
+  --gl-space-12: 48px;
+
+  /* ---- Border Radius ---- */
+  --gl-radius-xs: 6px;
+  --gl-radius-sm: 8px;
+  --gl-radius-md: 12px;
+  --gl-radius-lg: 16px;
+  --gl-radius-pill: 999px;
+
+  /* ---- Elevation / Shadows ---- */
+  --gl-shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --gl-shadow-sm: 0 2px 8px rgba(15, 23, 42, 0.05), 0 1px 2px rgba(15, 23, 42, 0.03);
+  --gl-shadow-md: 0 8px 24px rgba(15, 23, 42, 0.08), 0 2px 6px rgba(15, 23, 42, 0.04);
+  --gl-shadow-pop: 0 14px 36px rgba(15, 23, 42, 0.14), 0 2px 8px rgba(15, 23, 42, 0.06);
+
+  /* ---- Motion ---- */
+  --gl-duration-fast: 140ms;
+  --gl-duration-base: 200ms;
+  --gl-duration-slow: 250ms;
+  --gl-ease: cubic-bezier(0.2, 0, 0, 1);
+
+  /* ---- Z-index Layers ---- */
+  --gl-z-sticky: 20;
+  --gl-z-header: 40;
+  --gl-z-nav: 2200;
+  --gl-z-popover: 2600;
+  --gl-z-menu: 3000;
+
+  /* ---- Layout Geometry ---- */
+  --gl-sidebar-width: 248px;
+  --gl-sidebar-collapsed: 68px;
+  --gl-header-height: 58px;
+  --gl-content-max-width: 1320px;
+
+  /* ---- Element Plus Token Alignment ---- */
+  --el-color-primary: var(--gl-brand);
+  --el-color-primary-dark-2: var(--gl-brand-strong);
+  --el-color-primary-light-3: #5aa0e6;
+  --el-color-primary-light-5: #88bbea;
+  --el-color-primary-light-7: #b7d7f5;
+  --el-color-primary-light-8: #d2e6f9;
+  --el-color-primary-light-9: var(--gl-brand-soft);
+  --el-color-success: var(--gl-success);
+  --el-color-warning: var(--gl-warning);
+  --el-color-danger: var(--gl-danger);
+  --el-color-info: var(--gl-text-muted);
+  --el-text-color-primary: var(--gl-text-primary);
+  --el-text-color-regular: var(--gl-text-secondary);
+  --el-text-color-secondary: var(--gl-text-muted);
+  --el-border-color: var(--gl-border);
+  --el-border-color-light: var(--gl-border-subtle);
+  --el-bg-color: var(--gl-bg-surface);
+  --el-bg-color-page: var(--gl-bg-canvas);
+  --el-fill-color-light: var(--gl-bg-subtle);
+  --el-fill-color-lighter: var(--gl-bg-subtle);
+  --el-border-radius-base: var(--gl-radius-sm);
+
+  /* ---- Backward-compatible legacy variable aliases ---- */
+  --surface: var(--gl-bg-surface);
+  --surface-muted: var(--gl-bg-subtle);
+  --line: var(--gl-border);
+  --line-soft: var(--gl-border-subtle);
+  --text: var(--gl-text-primary);
+  --muted: var(--gl-text-muted);
+  --sidebar: var(--gl-rail-bg);
+  --sidebar-2: #0b1120;
+  --primary: var(--gl-brand);
+  --primary-strong: var(--gl-brand-strong);
+  --primary-2: var(--gl-brand);
+  --accent: #f59e0b;
+  --accent-soft: var(--gl-warning-bg);
+  --danger: var(--gl-danger);
+  --success: var(--gl-success);
+  --blue-soft: var(--gl-brand-soft);
+  --green-soft: var(--gl-success-bg);
+  --yellow-soft: var(--gl-warning-bg);
+  --shadow-sm: var(--gl-shadow-sm);
+  --shadow-md: var(--gl-shadow-md);
+  --card-border: var(--gl-border);
+  --card-radius: var(--gl-radius-md);
+  --card-shadow: var(--gl-shadow-xs);
+}
+
+/* Athletic Tabular Numeric Utility */
+.gl-num,
+.metric-value,
+.kpi-value {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1, "lnum" 1;
+}

@@ -1,0 +1,140 @@
+/* Shared layout. Content widths are independent from the navigation state. */
+view,text,button,scroll-view {box-sizing:border-box;min-width:0}
+text {overflow-wrap:anywhere}
+button::after {border:0}
+button[disabled] {opacity:.72}
+.page button.primary[disabled],.page button.secondary[disabled],.composer button[disabled] {background-color:var(--tone-control);color:var(--tone-text-secondary)}
+
+.page {width:100%;margin:0 auto;max-width:840px}
+.page .card {margin-bottom:14px}
+.page .primary,.composer .primary {background:var(--tone-primary);color:var(--tone-on-primary)}
+.page .field-label {margin-bottom:7px}
+.page .row {gap:6px}
+.page .subtitle,.page .muted,.page .body,.page .item-title,.page .section-title,.tool-title,.tool-description,.page .field-label,.page .error-text,.page .notice-text {display:block}
+.page .section-title {margin-top:20px}
+.tab-heading {padding-top:6px}
+.tab-content,.chat-feed,.threads {height:0;flex:1;min-height:0}
+.tab-heading,.composer,.chat-note,.coach-page-head {flex-shrink:0}
+.zone {margin-top:14px;border:1px solid var(--tone-line);background:var(--tone-surface);border-radius:var(--gl-radius);padding:16px}
+.zone .card {background:transparent;border:0;padding:0;margin:12px 0 0}
+.zone .today-section,.zone .section-title,.zone .section-heading {margin-top:0}
+.zone .recovery-preview {padding:14px 0;background:transparent}
+.plan-zone {background:var(--tone-primary-soft);border-color:transparent}
+.week-zone .today-more {text-align:left}
+.page .ui-link {align-self:center}
+.zone .ui-link {text-align:left}
+.thread-pane {display:none}
+.thread-open {display:flex;position:absolute;flex-direction:column;z-index:10;inset:60px 12px auto;padding:12px 16px 18px;border-radius:14px;background:var(--tone-surface);box-shadow:0 12px 48px rgba(15,35,40,.18);height:57%}
+.thread {margin:4px 0;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:44px;font-size:14px;color:var(--tone-text-secondary);background:transparent}
+.thread.chosen {background:var(--tone-primary-soft);color:var(--tone-primary-ink)}
+.threads {margin-top:14px}
+.intro,.calendar-label {display:none}
+.login-page {max-width:452px}
+.login-page .brand-row {margin-bottom:38px}
+.login-page .login-title {font-size:30px}
+.login-page .login-form {margin-top:10px}
+@media(max-width:359px){
+ .page {--gl-space:12px}
+ .page .card,.zone {padding:12px}
+ .recovery-stat {min-width:0;flex:1}
+ .page .title {font-size:23px}
+ .page .primary,.page .secondary {padding:0 9px;font-size:14px}
+}
+/* #ifdef H5 */
+.browser-month {font:inherit;font-size:16px;font-weight:650;color:var(--tone-text);background:transparent;border:0;max-width:165px}
+.browser-field {font-family:inherit;min-width:0}
+.theme-dark .browser-field,.theme-dark .browser-month {color-scheme:dark}
+html,body,#app,uni-app,uni-page,uni-page-wrapper,uni-page-body {height:100%}
+uni-page-body {display:flex;flex-direction:column}
+uni-page-body>.screen,uni-page-body>.chat-shell {height:100%;min-height:0;flex:1}
+uni-page-body .page {box-sizing:border-box}
+uni-view,uni-text,uni-button,uni-scroll-view {box-sizing:border-box;min-width:0}
+uni-button {cursor:pointer}
+uni-button:focus-visible,[role=button]:focus-visible {outline:2px solid #ff732c;outline-offset:2px}
+uni-button:not([disabled]):hover {filter:brightness(.96)}
+uni-button:after {border:0}
+uni-text {overflow-wrap:anywhere}
+uni-tabbar .uni-tabbar {box-shadow:0 -1px 0 rgba(25,48,48,.07)}
+.tab-heading {padding-top:max(12px,env(safe-area-inset-top))}
+.auth-layout {min-height:100%;display:flex;align-items:center;justify-content:center}
+@media(min-width:768px){
+ page,.theme-light,.theme-dark {--gl-space:28px}
+ .page {padding-top:28px}
+ .page.shell-page,.page.analytics-layout {max-width:1480px}
+ .page .title {font-size:29px;line-height:40px}
+ .today-grid,.progress-grid,.tools-layout,.analytics-layout {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+ .tools-layout>.title,.analytics-layout>*:not(.card),.analytics-layout>.card:last-of-type,.progress-grid>*:not(.mileage-panel) {grid-column:1/-1}
+ .tools-layout .section-title {margin-top:0}
+ .tools-layout .tool-grid {border:1px solid var(--tone-line);padding:8px 16px}
+ .tools-layout .calculation-grid {background:var(--tone-surface)}
+ .tool-grid>.tool-tile:last-child {border-bottom:0}
+ .tool-tile {cursor:pointer}
+ .tool-tile:hover,.thread:hover {background:var(--tone-primary-soft)}
+ .today-grid {margin:20px 0}
+ .today-grid .zone {padding:22px;margin:0}
+ .training-screen .switcher {max-width:456px}
+ .training-screen .mileage-panel {margin:0}
+ .progress-grid {align-items:start}
+ .calendar-label {display:block;font-size:12px;line-height:16px;max-width:100%;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;color:var(--tone-primary-ink)}
+ .chat-shell .feed-pad,.chat-shell .send-row {max-width:860px;width:100%;margin:auto}
+ .chat-shell .coach-welcome {padding:7vh 12px 24px}
+ .chat-shell .welcome-title {display:block;font-size:30px;margin-bottom:18px}
+ .chat-shell .starter {max-width:490px}
+ .chat-shell .chat-note {padding-bottom:16px}
+}
+@media(min-width:1024px){
+ #app {--rail:208px}
+ #app:has(.desk.compact) {--rail:76px}
+ #app uni-page-body:has(.desk) {padding-left:var(--rail);box-sizing:border-box}
+ #app uni-tabbar {display:none}
+ #app .uni-app--showtabbar uni-page-wrapper:has(.desk) {height:100%}
+ #app .uni-app--showtabbar uni-page-wrapper:has(.desk)::after {display:none}
+ #app .page .primary {max-width:390px}
+ #app .zone .primary {max-width:280px}
+ #app .coach-page-head .product-header {padding-left:12px}
+ #app .chat-shell .coach-welcome {padding-top:9vh}
+ #app .chat-shell .starter {border-radius:12px}
+ #app .chat-shell .chat-input {min-height:50px}
+ #app .uni-picker-container {z-index:1200}
+ #app uni-page-wrapper {--window-bottom:0px!important;--tab-bar-height:0px!important}
+ #app uni-page-head:has(+uni-page-wrapper .desk) .uni-page-head {left:var(--rail)}
+ #app .tab-heading {display:none}
+ #app .shell-page {padding-top:32px}
+ #app .page.shell-page:not(.tools-layout):not(.today-page):not(.training-screen *) {max-width:950px}
+ #app .chat-shell {display:grid;grid-template-columns:clamp(208px,19vw,310px) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto auto}
+ .chat-shell .coach-page-head {grid-column:2;grid-row:1;padding:16px 26px;border-bottom:1px solid var(--tone-line)}
+ .chat-shell .chat-toggle {display:none}
+ .chat-shell .thread-pane {position:static;display:flex;flex-direction:column;grid-row:1/5;grid-column:1;height:auto;min-height:0;padding:12px 16px 22px;border-right:1px solid var(--tone-line);background:var(--tone-surface);box-shadow:none;border-radius:0}
+ .chat-shell .chat-feed {height:100%;grid-row:2;grid-column:2}
+ .chat-shell .composer {padding:18px 28px 8px}
+ .chat-shell .composer,.chat-shell .chat-note {grid-column:2}
+ .auth-layout {display:grid;grid-template-columns:1fr 1fr;align-items:stretch;min-height:100vh}
+ .auth-layout .login-page {align-self:center}
+ .intro {display:flex;position:relative;overflow:hidden;flex-direction:column;justify-content:center;padding:0 8vw;color:white;background:linear-gradient(140deg,#231c16 15%,#8c451c 98%)}
+ .intro-title {white-space:pre-line;font-size:clamp(44px,4vw,78px);font-weight:700;letter-spacing:-.03em;line-height:1.4;z-index:1}
+ .intro-sub {margin-top:25px;color:#ffd0ae;letter-spacing:.14em;z-index:1}
+ .orbit {position:absolute;left:35%;top:43%;width:45vw;height:92vh;transform:rotate(37deg);border:2px solid #ff995555;border-radius:50%}
+ .orbit.second {left:38%;top:45%}
+ .orbit.third {left:41%;top:47%}
+}
+@media(min-width:1280px){
+ .calendar-workspace {display:grid;grid-template-columns:minmax(0,2fr) minmax(290px,1fr);gap:14px;align-items:start}
+ .calendar-workspace .calendar-toolbar,.calendar-workspace .calendar-mode,.calendar-workspace .calendar-panel {grid-column:1}
+ .calendar-workspace .summary-panel {grid-column:2;grid-row:1/3;margin:0}
+ .calendar-workspace .calendar-day-detail {grid-column:2;grid-row:3;margin:0}
+ .tools-layout {grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(min-width:1440px){
+ #app {--rail:234px}
+ .theme-light,.theme-dark {--gl-space:40px}
+ .today-grid {grid-template-columns:1.2fr 1fr}
+ .page .zone {padding:26px}
+}
+@media(min-width:1920px){
+ #app {--rail:258px}
+ #app .page.shell-page,#app .page.analytics-layout {max-width:1640px}
+ .today-grid {grid-template-columns:repeat(3,minmax(0,1fr))}
+
+
+}
+/* #endif */
