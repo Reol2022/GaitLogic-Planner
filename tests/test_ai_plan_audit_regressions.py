@@ -1,3 +1,4 @@
+import json
 from datetime import date, timedelta
 from pathlib import Path
 from unittest.mock import patch
@@ -305,3 +306,169 @@ def test_structured_workout_distance_aggregation_and_timed_recovery_unknown():
     timed_totals = prescription_totals(timed_spec)
     assert timed_totals.distance_m.kind == "UNKNOWN"
     assert timed_totals.distance_m.lower is None
+
+
+def _week_with_training_days(start: date, run_offsets: list[int], rest_offsets: list[int]) -> dict:
+    weekdays = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"]
+    workouts = []
+    for offset in sorted(set(run_offsets + rest_offsets)):
+        day = start + timedelta(days=offset)
+        if offset in rest_offsets:
+            workouts.append(
+                {
+                    "date": day.isoformat(),
+                    "weekday": weekdays[day.weekday()],
+                    "planned_content": "休息",
+                    "focus_note": "恢复",
+                    "planned_distance_km": 0,
+                    "main_type": "Rest",
+                    "target_pace_text": "",
+                }
+            )
+        else:
+            workouts.append(
+                {
+                    "date": day.isoformat(),
+                    "weekday": weekdays[day.weekday()],
+                    "planned_content": "轻松跑 8 km",
+                    "focus_note": "有氧基础",
+                    "planned_distance_km": 8,
+                    "main_type": "E",
+                    "target_pace_text": "",
+                }
+            )
+    return {
+        "block_name": "基础周",
+        "phase_name": "基础期",
+        "focus": "有氧",
+        "planned_distance_km": len(run_offsets) * 8,
+        "workouts": workouts,
+    }
+
+
+def test_validate_batch_weeks_reports_training_days_exceeded_with_actionable_hint():
+    from server.services.ai_plan_service import AIPlanOutputError, _validate_batch_weeks
+
+    req = _base_request(
+        plan_start_date=date(2026, 12, 31),
+        target_race_date=date(2027, 2, 28),
+        plan_weeks=9,
+        available_training_days_per_week=5,
+        fixed_rest_days=["周六"],
+        require_structured_prescription=False,
+    )
+    # Week index 4 is 2027-01-28 (Thu) .. 2027-02-03 (Wed); Sat is offset 2 (2027-01-30)
+    w5_start = date(2027, 1, 28)
+    raw = json.dumps(
+        {"weeks": [_week_with_training_days(w5_start, [0, 1, 3, 4, 5, 6], [2])]},
+        ensure_ascii=False,
+    )
+    with pytest.raises(AIPlanOutputError) as exc_info:
+        _validate_batch_weeks(
+            raw,
+            req,
+            [4],
+            forbid_first_high=False,
+            forbid_last_high=False,
+            pace_basis="INSUFFICIENT",
+        )
+    exc = exc_info.value
+    assert exc.safe_detail == "TRAINING_DAYS_EXCEEDED"
+    assert "实际 6 天，上限 5 天" in exc.message
+    assert exc.retry_hint is not None
+    assert "选 1 天改为休息日" in exc.retry_hint
+    assert "2027-01-28" in exc.retry_hint
+    assert "2027-02-03" in exc.retry_hint
+
+
+def test_generate_batch_weeks_uses_targeted_retry_hint_without_strides_noise(monkeypatch):
+    from server.provider_reliability import RetryPolicy
+    from server.services import ai_plan_service as svc
+    from server.services.ai_plan_service import DeepSeekResult, _generate_batch_weeks
+
+    req = _base_request(
+        plan_start_date=date(2026, 12, 31),
+        target_race_date=date(2027, 2, 28),
+        plan_weeks=9,
+        available_training_days_per_week=5,
+        fixed_rest_days=["周六"],
+        require_structured_prescription=True,
+    )
+    w5_start = date(2027, 1, 28)
+
+    def _with_prescription(week: dict) -> dict:
+        out = dict(week)
+        items = []
+        for w in week["workouts"]:
+            item = dict(w)
+            if item["main_type"] != "Rest":
+                item["prescription"] = {
+                    "kind": "continuous",
+                    "zone": "E",
+                    "end": {"kind": "DISTANCE", "meters": 8000},
+                }
+            items.append(item)
+        out["workouts"] = items
+        return out
+
+    bad_payload = json.dumps(
+        {"weeks": [_with_prescription(_week_with_training_days(w5_start, [0, 1, 3, 4, 5, 6], [2]))]},
+        ensure_ascii=False,
+    )
+    good_payload = json.dumps(
+        {"weeks": [_with_prescription(_week_with_training_days(w5_start, [0, 1, 3, 4, 6], [2, 5]))]},
+        ensure_ascii=False,
+    )
+    prompts_seen: list[str] = []
+
+    def fake_invoke(system_prompt, user_prompt, *args, **kwargs):
+        prompts_seen.append(user_prompt)
+        return DeepSeekResult(content=bad_payload if len(prompts_seen) == 1 else good_payload)
+
+    monkeypatch.setattr(svc, "_invoke_provider", fake_invoke)
+
+    weeks, results = _generate_batch_weeks(
+        "sys",
+        "BASE_PROMPT",
+        req,
+        runtime=None,  # type: ignore[arg-type]
+        week_indices=[4],
+        forbid_first_high=False,
+        forbid_last_high=False,
+        pace_basis="INSUFFICIENT",
+        batch_timeout=30.0,
+        policy=RetryPolicy(max_retries=2, initial_backoff_seconds=0.0, max_backoff_seconds=0.0),
+    )
+    assert len(results) == 2
+    assert len(weeks) == 1
+    assert len(prompts_seen) == 2
+    assert "选 1 天改为休息日" in prompts_seen[1]
+    assert "prescription.strides" not in prompts_seen[1]
+
+
+def test_assert_no_completed_cycle_overlap_provides_actionable_guidance():
+    from types import SimpleNamespace
+
+    from planner_core.enums import TrainingCycleStatus
+    from server.services.ai_plan_service import _assert_no_completed_cycle_overlap
+
+    completed = SimpleNamespace(
+        name="冬训",
+        status=TrainingCycleStatus.completed,
+        start_date=date(2026, 12, 28),
+        end_date=date(2027, 2, 28),
+        actual_start_date=date(2026, 12, 28),
+        actual_end_date=date(2026, 12, 31),
+    )
+    with pytest.raises(BadRequestError) as exc_info:
+        _assert_no_completed_cycle_overlap([completed], date(2026, 12, 30), date(2027, 2, 28))
+    msg = exc_info.value.message
+    assert "冬训" in msg
+    assert "2026-12-28 至 2026-12-31" in msg
+    assert "2026-12-30 至 2027-02-28" in msg
+    assert "归档" in msg
+    assert "2027-01-01" in msg
+
+    archived = SimpleNamespace(**{**completed.__dict__, "status": TrainingCycleStatus.archived})
+    _assert_no_completed_cycle_overlap([archived], date(2026, 12, 30), date(2027, 2, 28))
+    _assert_no_completed_cycle_overlap([completed], date(2027, 1, 1), date(2027, 2, 28))

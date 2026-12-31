@@ -104,8 +104,17 @@ class DeepSeekResult:
 
 
 class AIPlanOutputError(BadRequestError):
-    def __init__(self, category: str, reason: str):
+    def __init__(
+        self,
+        category: str,
+        reason: str,
+        *,
+        safe_detail: str | None = None,
+        retry_hint: str | None = None,
+    ):
         self.category = category
+        self.safe_detail = safe_detail
+        self.retry_hint = retry_hint
         super().__init__(
             f'模型已返回课表，但{reason}。本次未保存为可应用草稿，未扣除成功生成额度。',
             error_code='AI_PLAN_' + category,
@@ -1183,7 +1192,20 @@ def _validate_batch_weeks(
             by_day.setdefault(day, []).append(workout)
 
         if len(training_days) > payload.available_training_days_per_week:
-            raise AIPlanOutputError("OUTPUT_SCHEMA_INVALID", f"第 {global_idx + 1} 周训练天数超过上限")
+            excess = len(training_days) - payload.available_training_days_per_week
+            scheduled_dates = "、".join(day.isoformat() for day in sorted(training_days))
+            raise AIPlanOutputError(
+                "OUTPUT_SCHEMA_INVALID",
+                f"第 {global_idx + 1} 周训练天数超过上限（实际 {len(training_days)} 天，上限 {payload.available_training_days_per_week} 天）",
+                safe_detail="TRAINING_DAYS_EXCEEDED",
+                retry_hint=(
+                    f"第 {global_idx + 1} 周实际安排了 {len(training_days)} 个训练日"
+                    f"（{scheduled_dates}），超出上限 {payload.available_training_days_per_week} 天。"
+                    f"请从上述非关键/轻松训练日中选 {excess} 天改为休息日"
+                    '（main_type="Rest"，planned_distance_km=0，不写 prescription），'
+                    f"确保本周非 Rest 训练日 <= {payload.available_training_days_per_week} 天，并同步更新该周 planned_distance_km。"
+                ),
+            )
         if total_km is None:
             week["planned_distance_km"] = None
         else:
@@ -1266,16 +1288,23 @@ def _generate_batch_weeks(
                 getattr(exc, "safe_detail", None) or exc.category,
                 attempt + 1,
             )
-            structured_hint = (
-                "请优先使用简洁的 prescription（continuous/intervals/segments），"
-                "轻松跑加加速跑请用 prescription.strides，比赛日请使用与强度匹配的 main_type（如 M/T1/Mixed）。"
-                if payload.require_structured_prescription
-                else ""
-            )
-            prompt = (
-                base_prompt
-                + f"\n\n上次输出未通过校验：{exc.message}。{structured_hint}请重新输出本批完整 JSON。"
-            )
+            targeted_hint = getattr(exc, "retry_hint", None)
+            if targeted_hint:
+                prompt = (
+                    base_prompt
+                    + f"\n\n上次输出未通过校验：{targeted_hint}请重新输出本批完整 JSON。"
+                )
+            else:
+                structured_hint = (
+                    "请优先使用简洁的 prescription（continuous/intervals/segments），"
+                    "轻松跑加加速跑请用 prescription.strides，比赛日请使用与强度匹配的 main_type（如 M/T1/Mixed）。"
+                    if payload.require_structured_prescription
+                    else ""
+                )
+                prompt = (
+                    base_prompt
+                    + f"\n\n上次输出未通过校验：{exc.message}。{structured_hint}请重新输出本批完整 JSON。"
+                )
     raise AssertionError("unreachable")
 
 
@@ -2609,6 +2638,25 @@ def confirm_draft_application(
         raise
 
 
+def _assert_no_completed_cycle_overlap(
+    cycles: list[TrainingCycle],
+    draft_start: date,
+    draft_end: date,
+) -> None:
+    for item in cycles:
+        if item.status == TrainingCycleStatus.completed:
+            start = item.actual_start_date or item.start_date
+            end = item.actual_end_date or item.end_date
+            if start and end and start <= draft_end and end >= draft_start:
+                next_day = (end + timedelta(days=1)).isoformat()
+                raise BadRequestError(
+                    f"新计划（{draft_start.isoformat()} 至 {draft_end.isoformat()}）"
+                    f"与已完成周期「{item.name}」（{start.isoformat()} 至 {end.isoformat()}）日期重叠。"
+                    f"可先在训练周期页将「{item.name}」归档（保留全部历史记录）后再启用，"
+                    f"或将新计划开始日期调整至 {next_day} 及以后。"
+                )
+
+
 def _apply_draft_transaction(
     db: Session, draft_id: int, user_id: int, *, activate: bool, confirmed: bool = False, commit: bool = True,
 ) -> TrainingCycle:
@@ -2649,12 +2697,7 @@ def _apply_draft_transaction(
         cycles = list(db.scalars(select(TrainingCycle).where(TrainingCycle.user_id == user_id).with_for_update()))
         if any(item.status == TrainingCycleStatus.active for item in cycles):
             raise BadRequestError('已有启用周期，请先结束当前周期；或选择“仅保存，暂不启用”。')
-        for item in cycles:
-            if item.status == TrainingCycleStatus.completed:
-                start = item.actual_start_date or item.start_date
-                end = item.actual_end_date or item.end_date
-                if start and end and start <= draft.end_date and end >= draft.start_date:
-                    raise BadRequestError('新计划与已完成周期的日期重叠，请先调整日期。')
+        _assert_no_completed_cycle_overlap(cycles, draft.start_date, draft.end_date)
     existing = db.scalar(
         select(TrainingCycle).where(TrainingCycle.user_id == user_id, TrainingCycle.name == draft.title)
     )

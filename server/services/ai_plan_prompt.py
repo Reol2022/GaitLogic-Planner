@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from datetime import date
 from typing import Any
 
 from server.knowledge_retrieval.sanitizer import frame_untrusted_knowledge_excerpt
@@ -492,20 +493,30 @@ def build_ai_plan_outline_prompt(
     calendar = plan_calendar(request.plan_start_date, request.plan_weeks, request.target_race_date)
     pace_basis = plan_pace_basis(request, plan_context)
     summary = _compact_context_summary(request, coach_preference, plan_context)
+    avail_days = request.available_training_days_per_week
+    fixed_rest = request.fixed_rest_days
+    fixed_rest_text = "、".join(fixed_rest) if fixed_rest else "无"
+    min_rest_full_week = max(0, 7 - avail_days)
+    extra_rest = max(0, min_rest_full_week - len(fixed_rest))
+    extra_rest_rule = (
+        f"每个 7 天完整周除固定休息日（{fixed_rest_text}）外，还必须额外预留至少 {extra_rest} 天 rest_days（全周 Rest 不少于 {min_rest_full_week} 天）。"
+        if extra_rest > 0
+        else f"固定休息日（{fixed_rest_text}）必须列入 rest_days。"
+    )
     contract = {
         "start_date": request.plan_start_date.isoformat(),
         "end_date": calendar.end.isoformat(),
         "plan_weeks": request.plan_weeks,
         "week_date_ranges": calendar.week_ranges,
-        "fixed_rest_days": request.fixed_rest_days,
-        "available_training_days_per_week": request.available_training_days_per_week,
+        "fixed_rest_days": fixed_rest,
+        "available_training_days_per_week": avail_days,
         "numeric_pace_basis": pace_basis,
     }
     schema_example = (
         '{"outline_version":"1.0","title":"简洁计划标题","goal":"训练目标","summary":"<=120字总述",'
         '"risk_notes":["风险提示1"],'
         '"weeks":[{"week_index":0,"block_name":"Week 1：基础建立","phase_name":"基础期",'
-        '"focus":"<=25字重点","target_distance_km":40,"high_intensity_days":["YYYY-MM-DD"]}]}'
+        '"focus":"<=25字重点","target_distance_km":40,"rest_days":["YYYY-MM-DD"],"high_intensity_days":["YYYY-MM-DD"]}]}'
     )
     lines = [
         "现在处于【阶段 1：规划宏观周期骨架】。请只输出极简 JSON 大纲，不要生成每日 workouts。",
@@ -513,9 +524,10 @@ def build_ai_plan_outline_prompt(
         schema_example,
         "硬约束：",
         f"1. weeks 数组长度必须严格等于 {request.plan_weeks}，week_index 从 0 到 {request.plan_weeks - 1} 连续递增。",
-        "2. high_intensity_days 必须是对应周日期范围内的 YYYY-MM-DD，不得落在 fixed_rest_days，每周不超过 2 天，且任意相邻两天（包括跨周边界如周日与下周一）不得同时为高强度日。",
-        "3. target_distance_km 若缺乏距离依据（如关闭配速建议且纯按时长安排）可填 null，否则填合理周跑量数字。",
-        "4. risk_notes 提供 1-4 条简洁中文提示，不得包含数值配速（当 numeric_pace_basis 为 DISABLED 或 INSUFFICIENT 时）；summary 不超过 120 字，且不得含数值配速。",
+        f"2. 每周非 Rest 训练日期数必须严格 <= {avail_days} 天（以本次设置上限 {avail_days} 天为准，不得按历史训练频率超排）。请为每周规划 rest_days：{extra_rest_rule}",
+        "3. high_intensity_days 必须是对应周日期范围内的 YYYY-MM-DD，不得落在 fixed_rest_days 或 rest_days，每周不超过 2 天，且任意相邻两天（包括跨周边界如周日与下周一）不得同时为高强度日。",
+        "4. target_distance_km 若缺乏距离依据（如关闭配速建议且纯按时长安排）可填 null，否则填合理周跑量数字。",
+        "5. risk_notes 提供 1-4 条简洁中文提示，不得包含数值配速（当 numeric_pace_basis 为 DISABLED 或 INSUFFICIENT 时）；summary 不超过 120 字，且不得含数值配速。",
         "服务端契约：" + json.dumps(contract, ensure_ascii=False, separators=(",", ":")),
         "跑者与约束摘要：" + json.dumps(summary, ensure_ascii=False, sort_keys=True, separators=(",", ":")),
         *_knowledge_prompt_lines(knowledge_bundle),
@@ -541,9 +553,25 @@ def build_ai_plan_batch_prompt(
     outline_weeks = outline.get("weeks") or []
     selected_outline = []
     selected_ranges = []
+    avail_days = request.available_training_days_per_week
+    fixed_rest = request.fixed_rest_days
+    fixed_rest_text = "、".join(fixed_rest) if fixed_rest else "无"
+    min_rest_full_week = max(0, 7 - avail_days)
+    extra_rest = max(0, min_rest_full_week - len(fixed_rest))
     for idx in week_indices:
         week_range = calendar.week_ranges[idx]
-        selected_ranges.append({"week_index": idx, **week_range})
+        span_days = (
+            date.fromisoformat(week_range["end_date"])
+            - date.fromisoformat(week_range["start_date"])
+        ).days + 1
+        selected_ranges.append(
+            {
+                "week_index": idx,
+                **week_range,
+                "max_training_days": min(avail_days, span_days),
+                "min_rest_days": max(0, span_days - avail_days),
+            }
+        )
         if idx < len(outline_weeks) and isinstance(outline_weeks[idx], dict):
             selected_outline.append(outline_weeks[idx])
     boundary_notes: list[str] = []
@@ -572,13 +600,18 @@ def build_ai_plan_batch_prompt(
         if request.require_structured_prescription
         else "每条 workout 必含字段：date、weekday、planned_content、focus_note、planned_distance_km、main_type、target_pace_text（以及有时间上限时的 planned_duration_minutes）。"
     )
+    extra_rest_clause = (
+        f'每个 7 天完整周除固定休息日外，还必须额外安排至少 {extra_rest} 天 main_type="Rest"（planned_distance_km=0、不写 prescription），使全周 Rest 不少于 {min_rest_full_week} 天；'
+        if extra_rest > 0
+        else ""
+    )
     lines = [
         f"现在处于【阶段 2：生成第 {[i + 1 for i in week_indices]} 周详细课表】。" + '请只输出包含 weeks 数组的 JSON 对象：{"weeks":[...]}，不要输出顶层 title/summary/risk_notes。',
         f"必须严格按顺序返回 {len(week_indices)} 周，每项含 block_name、phase_name、focus、planned_distance_km、workouts。",
         "每周日期范围（严格对齐，不得超界或遗漏最后一周减量截止日）：" + json.dumps(selected_ranges, ensure_ascii=False, separators=(",", ":")),
         "本批宏观骨架参考：" + json.dumps(selected_outline, ensure_ascii=False, separators=(",", ":")),
         _pace_note_for_basis(pace_basis),
-        "硬约束：Rest 为 0km 且不计训练天数；每周非 Rest 训练天数 <= available_training_days_per_week；不得在 fixed_rest_days 安排训练；不得安排禁用课型；不得连续两天（含批内跨周）高强度训练；若不能双跑则同日仅 1 课；有每日时间上限时必须填 planned_duration_minutes。",
+        f"硬约束：Rest 为 0km 且不计训练天数；每周非 Rest 训练日期数严格 <= {avail_days} 天（以本次设置上限 {avail_days} 天为准，不得按历史训练天数超排）；不得在 fixed_rest_days（{fixed_rest_text}）安排训练；{extra_rest_clause}不得安排禁用课型；不得连续两天（含批内跨周）高强度训练；若不能双跑则同日仅 1 课；有每日时间上限时必须填 planned_duration_minutes。",
         *boundary_notes,
         workout_fields_hint,
         *structured_lines,

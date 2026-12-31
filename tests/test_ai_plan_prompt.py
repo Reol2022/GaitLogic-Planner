@@ -130,3 +130,41 @@ def test_outline_and_batch_prompts_include_boundary_and_structure_rules() -> Non
     assert "跨批安全红线" in batch_prompt
     assert '"prescription_version":"1.0"' in batch_prompt
     assert "structured_workout" in batch_prompt
+
+
+def test_outline_and_batch_prompts_state_explicit_training_and_rest_day_budgets() -> None:
+    req = make_request().model_copy(
+        update={
+            "plan_start_date": date(2026, 12, 31),
+            "target_race_date": date(2027, 2, 28),
+            "plan_weeks": 9,
+            "available_training_days_per_week": 5,
+            "fixed_rest_days": ["周六"],
+            "require_structured_prescription": True,
+        }
+    )
+    outline_prompt = build_ai_plan_outline_prompt(req)
+    assert '"rest_days":["YYYY-MM-DD"]' in outline_prompt
+    assert "<= 5 天" in outline_prompt
+    assert "至少 1 天 rest_days" in outline_prompt
+
+    outline = {
+        "weeks": [
+            {"week_index": i, "block_name": f"Week {i+1}", "phase_name": "基础期", "focus": "有氧", "target_distance_km": 50, "high_intensity_days": []}
+            for i in range(9)
+        ]
+    }
+    batch_prompt = build_ai_plan_batch_prompt(
+        req,
+        None,
+        None,
+        None,
+        outline=outline,
+        week_indices=[4, 5],
+    )
+    assert '"max_training_days":5' in batch_prompt
+    assert '"min_rest_days":2' in batch_prompt
+    assert "<= 5 天" in batch_prompt
+    assert "不得按历史训练天数超排" in batch_prompt
+    assert "额外安排至少 1 天" in batch_prompt
+    assert "周六" in batch_prompt
