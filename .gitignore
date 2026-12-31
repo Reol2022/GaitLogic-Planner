@@ -164,3 +164,6 @@ web/evidence/
 mobile/evidence/
 .audit-private/
 .codex-remote-attachments/
+
+# Local review copies of retired documentation assets
+/local-review/

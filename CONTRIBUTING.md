@@ -48,12 +48,12 @@ http://127.0.0.1:8000/docs
 - npm
 
 ```bash
-cd web
-npm install
-npm run dev
+cd apps/web
+npm ci
+npm run dev -- --host 127.0.0.1
 ```
 
-前端默认通过 `/api` 访问后端。开发代理可通过 `VITE_DEV_API_PROXY_TARGET` 配置。
+标准工作台默认通过 `/api` 访问本地 `http://127.0.0.1:8000`。代理覆盖、隔离预览与开关见[本地配置](docs/local-setup.md)。根目录 `web/` 和 `mobile/` 用于跨端工程。
 
 ## 分支和提交规范
 
@@ -117,7 +117,9 @@ python -m pytest -q
 如果修改了前端，还应运行：
 
 ```bash
-cd web
+cd apps/web
+npm run typecheck
+npm test
 npm run build
 ```
 

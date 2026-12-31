@@ -1,0 +1,143 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1680" height="1040" viewBox="0 0 1680 1040" font-family="Microsoft YaHei, sans-serif"><title>周复盘与自适应计划调整</title><defs>
+<marker id="m0" markerWidth="13" markerHeight="13" refX="11" refY="6.5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 1L12 6.5L0 12L3 6.5Z" fill="#566f80"/></marker>
+<marker id="m1" markerWidth="13" markerHeight="13" refX="11" refY="6.5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 1L12 6.5L0 12L3 6.5Z" fill="#198378"/></marker>
+<marker id="m2" markerWidth="13" markerHeight="13" refX="11" refY="6.5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 1L12 6.5L0 12L3 6.5Z" fill="#416caa"/></marker>
+<marker id="m3" markerWidth="13" markerHeight="13" refX="11" refY="6.5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 1L12 6.5L0 12L3 6.5Z" fill="#7861aa"/></marker>
+<marker id="m4" markerWidth="13" markerHeight="13" refX="11" refY="6.5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 1L12 6.5L0 12L3 6.5Z" fill="#b36634"/></marker>
+</defs>
+<rect x="0" y="0" width="1680" height="1040" rx="0" fill="white" stroke="none" stroke-width="2"/>
+<text x="55" y="73" text-anchor="start" font-size="43" font-weight="700" fill="#20394e">周复盘与自适应计划调整</text>
+<text x="1620" y="69" text-anchor="end" font-size="30" font-weight="700" fill="#198378">GaitLogic</text>
+<path d="M55 102H1625" stroke="#cbd9e1" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<text x="279" y="177" text-anchor="middle" font-size="32" font-weight="700" fill="#416caa">本周计划与完成量</text>
+<text x="841" y="177" text-anchor="middle" font-size="32" font-weight="700" fill="#198378">证据评估与复盘</text>
+<text x="1399" y="177" text-anchor="middle" font-size="32" font-weight="700" fill="#7861aa">下周课表差异</text>
+<path d="M545 145V659M1130 145V659" stroke="#cbd9e1" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="5 10"/>
+<path d="M113 502H488" stroke="#cbd9e1" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<text x="94" y="510" text-anchor="middle" font-size="20" font-weight="400" fill="#566f80">0</text>
+<path d="M113 430H488" stroke="#cbd9e1" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<text x="94" y="438" text-anchor="middle" font-size="20" font-weight="400" fill="#566f80">4</text>
+<path d="M113 358H488" stroke="#cbd9e1" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<text x="94" y="366" text-anchor="middle" font-size="20" font-weight="400" fill="#566f80">8</text>
+<path d="M113 286H488" stroke="#cbd9e1" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<text x="94" y="294" text-anchor="middle" font-size="20" font-weight="400" fill="#566f80">12</text>
+<text x="110" y="246" text-anchor="middle" font-size="21" font-weight="400" fill="#566f80">公里</text>
+<rect x="125" y="394" width="16" height="108" rx="4" fill="#a5c3e7" stroke="none" stroke-width="2"/>
+<rect x="145" y="394" width="16" height="108" rx="4" fill="#198378" stroke="none" stroke-width="2"/>
+<text x="143" y="538" text-anchor="middle" font-size="22" font-weight="400" fill="#566f80">一</text>
+<rect x="178" y="358" width="16" height="144" rx="4" fill="#a5c3e7" stroke="none" stroke-width="2"/>
+<rect x="198" y="394" width="16" height="108" rx="4" fill="#198378" stroke="none" stroke-width="2"/>
+<text x="196" y="538" text-anchor="middle" font-size="22" font-weight="400" fill="#566f80">二</text>
+<text x="249" y="538" text-anchor="middle" font-size="22" font-weight="400" fill="#566f80">三</text>
+<rect x="284" y="322" width="16" height="180" rx="4" fill="#a5c3e7" stroke="none" stroke-width="2"/>
+<rect x="304" y="358" width="16" height="144" rx="4" fill="#198378" stroke="none" stroke-width="2"/>
+<text x="302" y="538" text-anchor="middle" font-size="22" font-weight="400" fill="#566f80">四</text>
+<rect x="337" y="412" width="16" height="90" rx="4" fill="#a5c3e7" stroke="none" stroke-width="2"/>
+<rect x="357" y="412" width="16" height="90" rx="4" fill="#198378" stroke="none" stroke-width="2"/>
+<text x="355" y="538" text-anchor="middle" font-size="22" font-weight="400" fill="#566f80">五</text>
+<text x="408" y="538" text-anchor="middle" font-size="22" font-weight="400" fill="#566f80">六</text>
+<rect x="443" y="286" width="16" height="216" rx="4" fill="#a5c3e7" stroke="none" stroke-width="2"/>
+<rect x="463" y="340" width="16" height="162" rx="4" fill="#198378" stroke="none" stroke-width="2"/>
+<text x="461" y="538" text-anchor="middle" font-size="22" font-weight="400" fill="#566f80">日</text>
+<rect x="110" y="582" width="20" height="20" rx="4" fill="#a5c3e7" stroke="none" stroke-width="2"/>
+<text x="206" y="601" text-anchor="middle" font-size="22" font-weight="400" fill="#20394e">计划 41 公里</text>
+<rect x="303" y="582" width="20" height="20" rx="4" fill="#198378" stroke="none" stroke-width="2"/>
+<text x="399" y="601" text-anchor="middle" font-size="22" font-weight="400" fill="#20394e">完成 34 公里</text>
+<text x="278" y="651" text-anchor="middle" font-size="23" font-weight="400" fill="#566f80">训练日志  +  恢复打卡</text>
+<path d="M492 395H568V289H600" stroke="#566f80" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#m0)" stroke-dasharray="none"/>
+<circle cx="663" cy="289" r="54" fill="#dfebfa" stroke="none" stroke-width="2"/>
+<path d="M636 269l5 5 9 -10" stroke="#416caa" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<path d="M659 269h30" stroke="#416caa" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<path d="M636 289l5 5 9 -10" stroke="#416caa" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<path d="M659 289h30" stroke="#416caa" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<path d="M636 309l5 5 9 -10" stroke="#416caa" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<path d="M659 309h30" stroke="#416caa" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<text x="663" y="381" text-anchor="middle" font-size="23" font-weight="700" fill="#416caa">核对缺失项</text>
+<path d="M724 289h54" stroke="#566f80" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#m0)" stroke-dasharray="none"/>
+<circle cx="840" cy="289" r="54" fill="#d5f1e9" stroke="none" stroke-width="2"/>
+<circle cx="834" cy="283" r="21" fill="white" stroke="#198378" stroke-width="4"/>
+<path d="M850 300l18 18" stroke="#198378" stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<text x="840" y="381" text-anchor="middle" font-size="23" font-weight="700" fill="#198378">复查证据</text>
+<path d="M901 289h54" stroke="#566f80" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#m0)" stroke-dasharray="none"/>
+<circle cx="1017" cy="289" r="54" fill="#fce9d6" stroke="none" stroke-width="2"/>
+<path d="M988 270h58" stroke="#b36634" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<circle cx="1029" cy="270" r="6" fill="white" stroke="#b36634" stroke-width="3"/>
+<path d="M988 290h58" stroke="#b36634" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<circle cx="1004" cy="290" r="6" fill="white" stroke="#b36634" stroke-width="3"/>
+<path d="M988 310h58" stroke="#b36634" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<circle cx="1023" cy="310" r="6" fill="white" stroke="#b36634" stroke-width="3"/>
+<text x="1017" y="381" text-anchor="middle" font-size="23" font-weight="700" fill="#b36634">执行周规则</text>
+<path d="M1017 396V432Q1017 451 996 451H687Q663 451 663 478V497" stroke="#198378" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#m1)" stroke-dasharray="none"/>
+<text x="838" y="441" text-anchor="middle" font-size="22" font-weight="400" fill="#198378">检索训练知识</text>
+<g transform="translate(667 560) scale(0.52)">
+<rect x="-51" y="-98" width="152" height="159" rx="10" fill="#dfebfa" stroke="#7861aa" stroke-width="2"/>
+<rect x="-69" y="-86" width="152" height="159" rx="10" fill="#ece6fa" stroke="#7861aa" stroke-width="2"/>
+<rect x="-87" y="-74" width="152" height="159" rx="10" fill="white" stroke="#7861aa" stroke-width="2"/>
+<circle cx="-60" cy="-42" r="9" fill="#198378" stroke="none" stroke-width="2"/>
+<path d="M-38 -46h75" stroke="#566f80" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<path d="M-38 -34h49" stroke="#cbd9e1" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<circle cx="-60" cy="1" r="9" fill="#416caa" stroke="none" stroke-width="2"/>
+<path d="M-38 -3h75" stroke="#566f80" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<path d="M-38 9h49" stroke="#cbd9e1" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<circle cx="-60" cy="44" r="9" fill="#7861aa" stroke="none" stroke-width="2"/>
+<path d="M-38 40h75" stroke="#566f80" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<path d="M-38 52h49" stroke="#cbd9e1" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<circle cx="59" cy="46" r="36" fill="#d5f1e9" stroke="#198378" stroke-width="5"/>
+<path d="M85 73l31 31" stroke="#198378" stroke-width="11" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<path d="M40 50l12 -13 11 13 14 -22" stroke="#198378" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+</g>
+<text x="853" y="548" text-anchor="middle" font-size="26" font-weight="700" fill="#7861aa">生成周复盘</text>
+<text x="853" y="593" text-anchor="middle" font-size="22" font-weight="400" fill="#566f80">事实与结构校验</text>
+<path d="M943 559H1074V395H1182" stroke="#198378" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#m1)" stroke-dasharray="none"/>
+<text x="1027" y="523" text-anchor="middle" font-size="22" font-weight="400" fill="#198378">通过</text>
+<path d="M840 614v48" stroke="#b36634" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#m4)" stroke-dasharray="5 6"/>
+<text x="841" y="695" text-anchor="middle" font-size="22" font-weight="400" fill="#b36634">未通过时仅返回保守复盘</text>
+<text x="1342" y="250" text-anchor="middle" font-size="24" font-weight="700" fill="#566f80">原计划</text>
+<text x="1536" y="250" text-anchor="middle" font-size="24" font-weight="700" fill="#566f80">调整提案</text>
+<text x="1220" y="332" text-anchor="middle" font-size="23" font-weight="700" fill="#20394e">周二</text>
+<text x="1342" y="323" text-anchor="middle" font-size="23" font-weight="700" fill="#416caa">8 公里</text>
+<rect x="1272" y="339" width="140" height="14" rx="7" fill="#dfebfa" stroke="none" stroke-width="2"/>
+<rect x="1272" y="339" width="80" height="14" rx="7" fill="#416caa" stroke="none" stroke-width="2"/>
+<text x="1536" y="323" text-anchor="middle" font-size="23" font-weight="700" fill="#7861aa">6 公里</text>
+<rect x="1466" y="339" width="140" height="14" rx="7" fill="#ece6fa" stroke="none" stroke-width="2"/>
+<rect x="1466" y="339" width="60" height="14" rx="7" fill="#7861aa" stroke="none" stroke-width="2"/>
+<path d="M1418 318h39" stroke="#566f80" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#m0)" stroke-dasharray="none"/>
+<text x="1220" y="435" text-anchor="middle" font-size="23" font-weight="700" fill="#20394e">周四</text>
+<text x="1342" y="426" text-anchor="middle" font-size="23" font-weight="700" fill="#416caa">10 公里</text>
+<rect x="1272" y="442" width="140" height="14" rx="7" fill="#dfebfa" stroke="none" stroke-width="2"/>
+<rect x="1272" y="442" width="100" height="14" rx="7" fill="#416caa" stroke="none" stroke-width="2"/>
+<text x="1536" y="426" text-anchor="middle" font-size="23" font-weight="700" fill="#7861aa">8 公里</text>
+<rect x="1466" y="442" width="140" height="14" rx="7" fill="#ece6fa" stroke="none" stroke-width="2"/>
+<rect x="1466" y="442" width="80" height="14" rx="7" fill="#7861aa" stroke="none" stroke-width="2"/>
+<path d="M1418 421h39" stroke="#566f80" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#m0)" stroke-dasharray="none"/>
+<text x="1220" y="538" text-anchor="middle" font-size="23" font-weight="700" fill="#20394e">周日</text>
+<text x="1342" y="529" text-anchor="middle" font-size="23" font-weight="700" fill="#416caa">14 公里</text>
+<rect x="1272" y="545" width="140" height="14" rx="7" fill="#dfebfa" stroke="none" stroke-width="2"/>
+<rect x="1272" y="545" width="140" height="14" rx="7" fill="#416caa" stroke="none" stroke-width="2"/>
+<text x="1536" y="529" text-anchor="middle" font-size="23" font-weight="700" fill="#7861aa">12 公里</text>
+<rect x="1466" y="545" width="140" height="14" rx="7" fill="#ece6fa" stroke="none" stroke-width="2"/>
+<rect x="1466" y="545" width="120" height="14" rx="7" fill="#7861aa" stroke="none" stroke-width="2"/>
+<path d="M1418 524h39" stroke="#566f80" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#m0)" stroke-dasharray="none"/>
+<text x="1405" y="616" text-anchor="middle" font-size="23" font-weight="400" fill="#566f80">其余训练日保持不变</text>
+<path d="M1398 646V737" stroke="#7861aa" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#m3)" stroke-dasharray="none"/>
+<path d="M55 760H1625" stroke="#cbd9e1" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<circle cx="1398" cy="760" r="13" fill="#7861aa" stroke="white" stroke-width="3"/>
+<text x="1398" y="835" text-anchor="middle" font-size="29" font-weight="700" fill="#7861aa">用户审阅</text>
+<text x="1398" y="880" text-anchor="middle" font-size="23" font-weight="400" fill="#566f80">修订、拒绝或批准</text>
+<path d="M1356 760h-315" stroke="#566f80" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#m0)" stroke-dasharray="none"/>
+<circle cx="989" cy="760" r="13" fill="#b36634" stroke="white" stroke-width="3"/>
+<text x="989" y="835" text-anchor="middle" font-size="29" font-weight="700" fill="#b36634">写入前复核</text>
+<text x="989" y="880" text-anchor="middle" font-size="23" font-weight="400" fill="#566f80">核对归属与数据时效</text>
+<path d="M947 760h-315" stroke="#566f80" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#m0)" stroke-dasharray="none"/>
+<circle cx="584" cy="760" r="13" fill="#198378" stroke="white" stroke-width="3"/>
+<text x="584" y="835" text-anchor="middle" font-size="29" font-weight="700" fill="#198378">事务写入</text>
+<text x="584" y="880" text-anchor="middle" font-size="23" font-weight="400" fill="#566f80">保存新计划版本</text>
+<path d="M542 760h-315" stroke="#566f80" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#m0)" stroke-dasharray="none"/>
+<circle cx="186" cy="760" r="13" fill="#416caa" stroke="white" stroke-width="3"/>
+<text x="186" y="835" text-anchor="middle" font-size="29" font-weight="700" fill="#416caa">版本管理</text>
+<text x="186" y="880" text-anchor="middle" font-size="23" font-weight="400" fill="#566f80">审计与回滚</text>
+<text x="1193" y="741" text-anchor="middle" font-size="22" font-weight="400" fill="#7861aa">批准</text>
+<path d="M55 930H1625" stroke="#cbd9e1" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<text x="57" y="986" text-anchor="start" font-size="22" font-weight="400" fill="#566f80">示例数据仅用于展示计划差异</text>
+<text x="1620" y="986" text-anchor="end" font-size="23" font-weight="700" fill="#b36634">拒绝或复核失败时，原计划保持不变</text>
+</svg>

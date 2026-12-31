@@ -1,0 +1,170 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1680" height="993" viewBox="0 0 1680 993" font-family="Microsoft YaHei, sans-serif"><title>Gilo 教练的证据检索与推理机制</title><defs>
+<marker id="m0" markerWidth="13" markerHeight="13" refX="11" refY="6.5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 1L12 6.5L0 12L3 6.5Z" fill="#566f80"/></marker>
+<marker id="m1" markerWidth="13" markerHeight="13" refX="11" refY="6.5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 1L12 6.5L0 12L3 6.5Z" fill="#198378"/></marker>
+<marker id="m2" markerWidth="13" markerHeight="13" refX="11" refY="6.5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 1L12 6.5L0 12L3 6.5Z" fill="#416caa"/></marker>
+<marker id="m3" markerWidth="13" markerHeight="13" refX="11" refY="6.5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 1L12 6.5L0 12L3 6.5Z" fill="#7861aa"/></marker>
+<marker id="m4" markerWidth="13" markerHeight="13" refX="11" refY="6.5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 1L12 6.5L0 12L3 6.5Z" fill="#b36634"/></marker>
+</defs>
+<rect x="0" y="0" width="1680" height="993" rx="0" fill="white" stroke="none" stroke-width="2"/>
+<text x="55" y="73" text-anchor="start" font-size="43" font-weight="700" fill="#20394e">Gilo 教练的证据检索与推理机制</text>
+<text x="1620" y="69" text-anchor="end" font-size="30" font-weight="700" fill="#198378">GaitLogic</text>
+<path d="M55 102H1625" stroke="#cbd9e1" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<path d="M952.196 344.234L1013.2 250.303A318 318 0 0 0 690.708 236.223L686 305.038L743.289 335.113A206 206 0 0 1 952.196 344.234Z" stroke="white" stroke-width="2" fill="#dfebfa" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<path d="M933.323 229.781A302 302 0 0 0 731.773 235.059" stroke="#416caa" stroke-width="2.7" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#m2)" stroke-dasharray="none"/>
+<text x="840.0" y="266.0" text-anchor="middle" font-size="23" font-weight="700" fill="#416caa">任务识别</text>
+<path d="M710.36 356.908L639.876 269.868A318 318 0 0 0 526.831 572.22L590.823 597.962L637.13 552.772A206 206 0 0 1 710.36 356.908Z" stroke="white" stroke-width="2" fill="#d5f1e9" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<path d="M595.677 339.489A302 302 0 0 0 538.414 532.805" stroke="#198378" stroke-width="2.7" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#m1)" stroke-dasharray="none"/>
+<text x="606.9911535076874" y="450.29083637813784" text-anchor="middle" font-size="23" font-weight="700" fill="#198378">只读取数</text>
+<path d="M647.682 590.824L543.121 630.961A318 318 0 0 0 795.743 831.905L840 779L811.33 720.995A206 206 0 0 1 647.682 590.824Z" stroke="white" stroke-width="2" fill="#d5f1e9" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<path d="M595.677 694.511A302 302 0 0 0 761.837 808.71" stroke="#198378" stroke-width="2.7" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#m1)" stroke-dasharray="none"/>
+<text x="687.175834403957" y="736.3444185374863" text-anchor="middle" font-size="23" font-weight="700" fill="#198378">证据评估</text>
+<path d="M850.781 722.718L856.643 834.564A318 318 0 0 0 1125.82 656.402L1089.18 597.962L1025.15 607.304A206 206 0 0 1 850.781 722.718Z" stroke="white" stroke-width="2" fill="#ece6fa" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<path d="M933.323 804.219A302 302 0 0 0 1093.28 681.481" stroke="#7861aa" stroke-width="2.7" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#m3)" stroke-dasharray="none"/>
+<text x="992.8241655960429" y="736.3444185374864" text-anchor="middle" font-size="23" font-weight="700" fill="#7861aa">模型推理</text>
+<path d="M1038.98 570.317L1147.16 599.304A318 318 0 0 0 1060.9 288.25L994 305.038L983.1 368.816A206 206 0 0 1 1038.98 570.317Z" stroke="white" stroke-width="2" fill="#fce9d6" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<path d="M1142 517A302 302 0 0 0 1074.7 326.945" stroke="#b36634" stroke-width="2.7" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#m4)" stroke-dasharray="none"/>
+<text x="1073.0088464923126" y="450.29083637813795" text-anchor="middle" font-size="23" font-weight="700" fill="#b36634">输出校验</text>
+<g transform="translate(840 469) scale(1.09)">
+<path d="M-66 -5L-33 -57" stroke="#9384bf" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<path d="M-33 -57L27 -47" stroke="#9384bf" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<path d="M27 -47L65 8" stroke="#9384bf" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<path d="M65 8L9 63" stroke="#9384bf" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<path d="M9 63L-43 43" stroke="#9384bf" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<path d="M-43 43L-66 -5" stroke="#9384bf" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<path d="M-66 -5L0 0" stroke="#9384bf" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<path d="M27 -47L0 0" stroke="#9384bf" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<path d="M9 63L0 0" stroke="#9384bf" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<path d="M-33 -57L-43 43" stroke="#9384bf" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<path d="M27 -47L9 63" stroke="#9384bf" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<path d="M0 0L65 8" stroke="#9384bf" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<circle cx="-66" cy="-5" r="13" fill="#dfebfa" stroke="#7861aa" stroke-width="3"/>
+<circle cx="-33" cy="-57" r="13" fill="#d5f1e9" stroke="#7861aa" stroke-width="3"/>
+<circle cx="27" cy="-47" r="13" fill="#ece6fa" stroke="#7861aa" stroke-width="3"/>
+<circle cx="65" cy="8" r="13" fill="#dfebfa" stroke="#7861aa" stroke-width="3"/>
+<circle cx="9" cy="63" r="13" fill="#d5f1e9" stroke="#7861aa" stroke-width="3"/>
+<circle cx="-43" cy="43" r="13" fill="#ece6fa" stroke="#7861aa" stroke-width="3"/>
+<circle cx="0" cy="0" r="21" fill="#dfebfa" stroke="#7861aa" stroke-width="3"/>
+</g>
+<text x="840" y="603" text-anchor="middle" font-size="32" font-weight="700" fill="#20394e">教练智能体</text>
+<text x="840" y="642" text-anchor="middle" font-size="22" font-weight="400" fill="#566f80">上下文与调用预算</text>
+<path d="M595 680Q464 629 532 495" stroke="#198378" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#m1)" stroke-dasharray="7 7"/>
+<text x="510" y="724" text-anchor="middle" font-size="22" font-weight="700" fill="#198378">补查</text>
+<text x="510" y="752" text-anchor="middle" font-size="22" font-weight="700" fill="#198378">证据</text>
+<text x="840" y="150" text-anchor="middle" font-size="28" font-weight="700" fill="#20394e">跑者提问</text>
+<path d="M840 160V192" stroke="#566f80" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#m0)" stroke-dasharray="none"/>
+<text x="255" y="171" text-anchor="middle" font-size="30" font-weight="700" fill="#198378">可用证据</text>
+<g transform="translate(147 291) scale(0.57)">
+<path d="M-132 -70h264" stroke="#cbd9e1" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<path d="M-132 -20h264" stroke="#cbd9e1" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<path d="M-132 30h264" stroke="#cbd9e1" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<path d="M-132 80h264" stroke="#cbd9e1" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<path d="M-132 80V36C-95 37 -99 -67 -59 -46S-15 33 22 -8S57 -90 91 -61T132 -27V80Z" stroke="none" stroke-width="0" fill="#d5f1e9" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<path d="M-132 36C-95 37 -99 -67 -59 -46S-15 33 22 -8S57 -90 91 -61T132 -27" stroke="#198378" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<path d="M-132 20Q-47 4 0 -5T132 -38" stroke="#416caa" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="8 8"/>
+<rect x="-119" y="55" width="17" height="25" rx="4" fill="#8bb4dd" stroke="none" stroke-width="2"/>
+<rect x="-82" y="31" width="17" height="49" rx="4" fill="#8bb4dd" stroke="none" stroke-width="2"/>
+<rect x="-45" y="47" width="17" height="33" rx="4" fill="#8bb4dd" stroke="none" stroke-width="2"/>
+<rect x="-8" y="62" width="17" height="18" rx="4" fill="#8bb4dd" stroke="none" stroke-width="2"/>
+<rect x="29" y="36" width="17" height="44" rx="4" fill="#8bb4dd" stroke="none" stroke-width="2"/>
+<rect x="66" y="2" width="17" height="78" rx="4" fill="#8bb4dd" stroke="none" stroke-width="2"/>
+<rect x="103" y="42" width="17" height="38" rx="4" fill="#8bb4dd" stroke="none" stroke-width="2"/>
+</g>
+<g transform="translate(144 470) scale(0.79)">
+<path d="M-62 40v26a62 18 0 0 0 124 0v-26" stroke="#416caa" stroke-width="2" fill="#dfebfa" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<ellipse cx="0" cy="40" rx="62" ry="18" fill="white" stroke="#416caa" stroke-width="2"/>
+<circle cx="40" cy="67" r="3" fill="#416caa" stroke="none" stroke-width="2"/>
+<path d="M-62 11v26a62 18 0 0 0 124 0v-26" stroke="#416caa" stroke-width="2" fill="#dfebfa" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<ellipse cx="0" cy="11" rx="62" ry="18" fill="white" stroke="#416caa" stroke-width="2"/>
+<circle cx="40" cy="38" r="3" fill="#416caa" stroke="none" stroke-width="2"/>
+<path d="M-62 -18v26a62 18 0 0 0 124 0v-26" stroke="#416caa" stroke-width="2" fill="#dfebfa" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<ellipse cx="0" cy="-18" rx="62" ry="18" fill="white" stroke="#416caa" stroke-width="2"/>
+<circle cx="40" cy="9" r="3" fill="#416caa" stroke="none" stroke-width="2"/>
+</g>
+<g transform="translate(147 689) scale(0.64)">
+<rect x="-51" y="-98" width="152" height="159" rx="10" fill="#dfebfa" stroke="#7861aa" stroke-width="2"/>
+<rect x="-69" y="-86" width="152" height="159" rx="10" fill="#ece6fa" stroke="#7861aa" stroke-width="2"/>
+<rect x="-87" y="-74" width="152" height="159" rx="10" fill="white" stroke="#7861aa" stroke-width="2"/>
+<circle cx="-60" cy="-42" r="9" fill="#198378" stroke="none" stroke-width="2"/>
+<path d="M-38 -46h75" stroke="#566f80" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<path d="M-38 -34h49" stroke="#cbd9e1" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<circle cx="-60" cy="1" r="9" fill="#416caa" stroke="none" stroke-width="2"/>
+<path d="M-38 -3h75" stroke="#566f80" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<path d="M-38 9h49" stroke="#cbd9e1" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<circle cx="-60" cy="44" r="9" fill="#7861aa" stroke="none" stroke-width="2"/>
+<path d="M-38 40h75" stroke="#566f80" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<path d="M-38 52h49" stroke="#cbd9e1" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<circle cx="59" cy="46" r="36" fill="#d5f1e9" stroke="#198378" stroke-width="5"/>
+<path d="M85 73l31 31" stroke="#198378" stroke-width="11" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<path d="M40 50l12 -13 11 13 14 -22" stroke="#198378" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+</g>
+<text x="249" y="285" text-anchor="start" font-size="26" font-weight="700" fill="#20394e">训练事实</text>
+<text x="249" y="324" text-anchor="start" font-size="21" font-weight="400" fill="#566f80">计划、活动与恢复</text>
+<text x="249" y="484" text-anchor="start" font-size="26" font-weight="700" fill="#20394e">个人记忆</text>
+<text x="249" y="523" text-anchor="start" font-size="21" font-weight="400" fill="#566f80">偏好与会话事实</text>
+<text x="249" y="684" text-anchor="start" font-size="26" font-weight="700" fill="#20394e">训练知识</text>
+<text x="249" y="723" text-anchor="start" font-size="21" font-weight="400" fill="#566f80">检索与来源核验</text>
+<path d="M77 389H423M77 586H423" stroke="#cbd9e1" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<path d="M451 291Q477 291 477 317V664Q477 689 451 689M451 491H477" stroke="#566f80" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<path d="M477 491L534 444" stroke="#566f80" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#m0)" stroke-dasharray="none"/>
+<path d="M1136 401L1220 302H1240" stroke="#7861aa" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#m3)" stroke-dasharray="none"/>
+<text x="1147" y="320" text-anchor="middle" font-size="21" font-weight="700" fill="#7861aa">通过</text>
+<text x="1420" y="171" text-anchor="middle" font-size="30" font-weight="700" fill="#7861aa">答复与操作</text>
+<g transform="translate(1312 294) scale(1)">
+<path d="M-71 -43H47Q69 -43 69 -21V20Q69 42 47 42H-22L-53 63V42H-62Q-82 42 -82 22V-21Q-82 -43 -71 -43Z" stroke="#7861aa" stroke-width="2.5" fill="#ece6fa" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<path d="M-55 -20h92" stroke="#7861aa" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<path d="M-55 0h80" stroke="#7861aa" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<path d="M-55 20h68" stroke="#7861aa" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<circle cx="59" cy="37" r="19.09" fill="#198378" stroke="none" stroke-width="2"/>
+<path d="M49.870000000000005 37l6.64 6.64l12.45 -14.11" stroke="white" stroke-width="3.32" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+</g>
+<g transform="translate(1302 692) scale(0.53)">
+<rect x="-119" y="-87" width="238" height="179" rx="16" fill="white" stroke="#416caa" stroke-width="2"/>
+<rect x="-118" y="-86" width="236" height="42" rx="14" fill="#dfebfa" stroke="none" stroke-width="2"/>
+<path d="M-70 -99v26" stroke="#416caa" stroke-width="8" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<path d="M70 -99v26" stroke="#416caa" stroke-width="8" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<rect x="-100" y="-32" width="22" height="28" rx="5" fill="#dfebfa" stroke="none" stroke-width="2"/>
+<rect x="-70" y="-32" width="22" height="28" rx="5" fill="#dfebfa" stroke="none" stroke-width="2"/>
+<path d="M-65 -17l4 4 8 -10" stroke="#198378" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<rect x="-40" y="-32" width="22" height="28" rx="5" fill="#dfebfa" stroke="none" stroke-width="2"/>
+<rect x="-10" y="-32" width="22" height="28" rx="5" fill="#ece6fa" stroke="none" stroke-width="2"/>
+<rect x="20" y="-32" width="22" height="28" rx="5" fill="#d5f1e9" stroke="none" stroke-width="2"/>
+<path d="M25 -17l4 4 8 -10" stroke="#198378" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<rect x="50" y="-32" width="22" height="28" rx="5" fill="#d5f1e9" stroke="none" stroke-width="2"/>
+<rect x="80" y="-32" width="22" height="28" rx="5" fill="#fce9d6" stroke="none" stroke-width="2"/>
+<rect x="-100" y="6" width="22" height="28" rx="5" fill="#d5f1e9" stroke="none" stroke-width="2"/>
+<rect x="-70" y="6" width="22" height="28" rx="5" fill="#fce9d6" stroke="none" stroke-width="2"/>
+<rect x="-40" y="6" width="22" height="28" rx="5" fill="#dfebfa" stroke="none" stroke-width="2"/>
+<path d="M-35 21l4 4 8 -10" stroke="#198378" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<rect x="-10" y="6" width="22" height="28" rx="5" fill="#dfebfa" stroke="none" stroke-width="2"/>
+<rect x="20" y="6" width="22" height="28" rx="5" fill="#dfebfa" stroke="none" stroke-width="2"/>
+<rect x="50" y="6" width="22" height="28" rx="5" fill="#ece6fa" stroke="none" stroke-width="2"/>
+<path d="M55 21l4 4 8 -10" stroke="#198378" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<rect x="80" y="6" width="22" height="28" rx="5" fill="#d5f1e9" stroke="none" stroke-width="2"/>
+<rect x="-100" y="44" width="22" height="28" rx="5" fill="#ece6fa" stroke="none" stroke-width="2"/>
+<rect x="-70" y="44" width="22" height="28" rx="5" fill="#d5f1e9" stroke="none" stroke-width="2"/>
+<path d="M-65 59l4 4 8 -10" stroke="#198378" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<rect x="-40" y="44" width="22" height="28" rx="5" fill="#d5f1e9" stroke="none" stroke-width="2"/>
+<rect x="-10" y="44" width="22" height="28" rx="5" fill="#fce9d6" stroke="none" stroke-width="2"/>
+<rect x="20" y="44" width="22" height="28" rx="5" fill="#dfebfa" stroke="none" stroke-width="2"/>
+<rect x="50" y="44" width="22" height="28" rx="5" fill="#dfebfa" stroke="none" stroke-width="2"/>
+<path d="M55 59l4 4 8 -10" stroke="#198378" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<rect x="80" y="44" width="22" height="28" rx="5" fill="#dfebfa" stroke="none" stroke-width="2"/>
+<circle cx="103" cy="78" r="28.75" fill="#198378" stroke="none" stroke-width="2"/>
+<path d="M89.25 78l10.0 10.0l18.75 -21.25" stroke="white" stroke-width="5.0" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+</g>
+<path d="M1246 539L1300 436L1354 539Z" stroke="#b36634" stroke-width="3" fill="#fce9d6" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<path d="M1300 471v31" stroke="#b36634" stroke-width="7" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<circle cx="1300" cy="519" r="4" fill="#b36634" stroke="none" stroke-width="2"/>
+<text x="1415" y="284" text-anchor="start" font-size="26" font-weight="700" fill="#7861aa">教练答复</text>
+<text x="1415" y="324" text-anchor="start" font-size="22" font-weight="400" fill="#566f80">建议与依据</text>
+<text x="1415" y="483" text-anchor="start" font-size="26" font-weight="700" fill="#b36634">保守回退</text>
+<text x="1415" y="523" text-anchor="start" font-size="22" font-weight="400" fill="#566f80">证据不足或异常</text>
+<text x="1415" y="682" text-anchor="start" font-size="26" font-weight="700" fill="#416caa">排课草稿</text>
+<text x="1415" y="722" text-anchor="start" font-size="22" font-weight="400" fill="#566f80">用户确认后应用</text>
+<path d="M1238 390H1614M1238 586H1614" stroke="#cbd9e1" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<path d="M1151 470L1236 483" stroke="#b36634" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#m4)" stroke-dasharray="6 7"/>
+<path d="M977 242Q1052 194 1115 194H1628Q1650 194 1650 219V690H1610" stroke="#416caa" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#m2)" stroke-dasharray="7 8"/>
+<text x="1115" y="174" text-anchor="middle" font-size="21" font-weight="400" fill="#416caa">排课请求</text>
+<path d="M55 899H1625" stroke="#cbd9e1" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<text x="840" y="948" text-anchor="middle" font-size="24" font-weight="400" fill="#566f80">工具调用受次数与上下文预算限制，正式课表变更需用户确认</text>
+</svg>

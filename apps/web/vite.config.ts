@@ -5,7 +5,7 @@ import { defineConfig } from 'vite'
 
 const require = createRequire(import.meta.url)
 const pkg = require('./package.json') as { version: string }
-const apiProxyTarget = process.env.VITE_DEV_API_PROXY_TARGET || 'https://backgait.reol2020.cn'
+const apiProxyTarget = process.env.VITE_DEV_API_PROXY_TARGET || 'http://127.0.0.1:8000'
 
 function managementEntry() {
   const aliases = new Map<string, string>([

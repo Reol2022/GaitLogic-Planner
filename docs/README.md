@@ -8,9 +8,10 @@ README 介绍产品定位、核心能力与使用入口；本目录保存设计�
 
 - [系统界面与功能介绍](../README.md#系统介绍)
 - [快速开始](../README.md#快速开始)
-- [数据库设计](../md/数据库设计.md)
-- [Excel 字段映射](../md/Excel字段映射.md)
-- [后端学习指南](../md/BACKEND_LEARNING_GUIDE.md)
+- [本地预览与功能开关](local-setup.md)
+- [数据库设计](learning/03-核心数据模型与数据库设计.md) · [MySQL 表结构](../sql/schema.sql)
+- [Excel 课表模板](../templates/plan-import-template.xlsx) · [导入字段定义](../server/schemas/plan_import.py)
+- [后端架构与调用链](learning/02-系统架构与核心调用链.md) · [架构图集](architecture/GaitLogic-Layered.pdf)
 
 ## 训练事实与风险边界
 

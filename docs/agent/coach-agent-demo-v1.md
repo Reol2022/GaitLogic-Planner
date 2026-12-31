@@ -23,9 +23,9 @@ COACH_AGENT_API_KEY=
 ## 启动前端
 
 ```powershell
-cd web
+cd apps/web
 npm ci
-npm run dev
+npm run dev -- --host 127.0.0.1
 ```
 
 登录本地虚构 Demo 账号后访问 `/coach`。不要在生产数据库创建演示数据。

@@ -7,6 +7,7 @@ import datetime as dt
 import os
 from pathlib import Path
 import secrets
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -19,11 +20,11 @@ import uvicorn
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 APP_WEB_ROOT = Path(__file__).resolve().parents[1]
-MYSQL_BIN = (
-    Path(sys.argv[1]).resolve(strict=True)
-    if len(sys.argv) > 1
-    else Path(r"D:\MySQL Server 8.0\bin\mysqld.exe")
-)
+mysql_command = sys.argv[1] if len(sys.argv) > 1 else os.getenv("GAITLOGIC_MYSQLD") or "mysqld"
+mysql_path = shutil.which(mysql_command)
+if not mysql_path:
+    raise SystemExit("MySQL server not found. Set GAITLOGIC_MYSQLD to the mysqld executable or add it to PATH.")
+MYSQL_BIN = Path(mysql_path).resolve(strict=True)
 STOP_FILE = APP_WEB_ROOT / ".stop-backend"
 MYSQL_PORT = 33972
 API_PORT = 18732

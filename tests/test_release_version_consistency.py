@@ -10,6 +10,7 @@ from server.mcp.catalog import MCP_SERVER_VERSION, PRODUCT_VERSION
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
+WEB = PROJECT_ROOT / "apps" / "web"
 EXPECTED_VERSION = "0.18.0"
 
 
@@ -30,10 +31,10 @@ def test_release_version_declarations_are_consistent() -> None:
         (PROJECT_ROOT / "pyproject.toml").read_text(encoding="utf-8")
     )
     package_json = json.loads(
-        (PROJECT_ROOT / "web" / "package.json").read_text(encoding="utf-8")
+        (WEB / "package.json").read_text(encoding="utf-8")
     )
     package_lock = json.loads(
-        (PROJECT_ROOT / "web" / "package-lock.json").read_text(encoding="utf-8")
+        (WEB / "package-lock.json").read_text(encoding="utf-8")
     )
 
     assert pyproject["project"]["version"] == EXPECTED_VERSION
@@ -45,26 +46,24 @@ def test_release_version_declarations_are_consistent() -> None:
     assert PRODUCT_VERSION == EXPECTED_VERSION
     assert MCP_SERVER_VERSION.startswith(f"{EXPECTED_VERSION}-")
 
-    # Mobile app maintains its own independent version track; validate internal consistency.
-    mobile_pkg = json.loads(
-        (PROJECT_ROOT / "mobile" / "package.json").read_text(encoding="utf-8")
-    )
-    mobile_env = (PROJECT_ROOT / "mobile" / "config" / "environment.ts").read_text(
-        encoding="utf-8"
-    )
-    match = re.search(r"export const mobileVersion\s*=\s*'([^']+)'", mobile_env)
-    assert match is not None
-    assert mobile_pkg["version"] == match.group(1)
+    # The two uni-app packages have a separate release track.
+    for folder in ("mobile", "web"):
+        root = PROJECT_ROOT / folder
+        version = json.loads((root / "package.json").read_text(encoding="utf-8"))["version"]
+        lock = json.loads((root / "package-lock.json").read_text(encoding="utf-8"))
+        manifest = (root / "src" / "manifest.json").read_text(encoding="utf-8")
+        assert lock["version"] == lock["packages"][""]["version"] == version
+        assert re.search(r'"versionName"\s*:\s*"' + re.escape(version) + '"', manifest)
 
 
 def test_frontend_version_is_derived_from_package_json() -> None:
-    vite_config = (PROJECT_ROOT / "vite.web.config.mjs").read_text(encoding="utf-8")
-    app_config = (PROJECT_ROOT / "web" / "src" / "config" / "app.ts").read_text(
+    vite_config = (WEB / "vite.config.ts").read_text(encoding="utf-8")
+    app_config = (WEB / "src" / "config" / "app.ts").read_text(
         encoding="utf-8"
     )
 
-    assert "packageJson.version" in vite_config
-    assert "__APP_VERSION__" in vite_config
+    assert "require('./package.json')" in vite_config
+    assert "__APP_VERSION__: JSON.stringify(pkg.version)" in vite_config
     assert "__APP_VERSION__" in app_config
 
 
@@ -88,8 +87,8 @@ def test_release_documents_declare_current_version_and_preserve_history() -> Non
     for document in (readme, readme_en):
         assert "docs/更新历史.md" in document
         assert not re.search(r"^#{2,4}\s+v\d+\.\d+", document, re.MULTILINE)
-    assert readme.index("## 📘 系统介绍") > readme.index("## 🚀 快速开始")
-    assert readme_en.index("## 📘 System Introduction") > readme_en.index("## 🚀 Quick Start")
+    assert readme.index("## 系统介绍") > readme.index("## 快速开始")
+    assert readme_en.index("## System Introduction") > readme_en.index("## Quick Start")
     assert "## v0.16.3" in changelog
     assert "# GaitLogic Planner v0.16.3" in release_notes
     assert "# GaitLogic Planner v0.16.0" in historical_release_notes
